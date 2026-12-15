@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Clean Phase 1 DTBO for Xiaomi Redmi Note 9 Pro 5G (gauguin / SM7225).
+ * Prevents ABL from applying the incompatible 4.19 DTBO on /dev/block/sde45.
+ */
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	model = "Xiaomi Redmi Note 9 Pro 5G (gauguin)";
+	compatible = "xiaomi,gauguin", "qcom,sm7225";
+	qcom,msm-id = <434 0x10000>, <459 0x10000>;
+	qcom,board-id = <0x23 0>;
+};

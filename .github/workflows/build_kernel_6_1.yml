@@ -1,0 +1,224 @@
+name: Build Linux 6.1 Kernel for gauguin (Phase 1 No-Root)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: 1. Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 2. Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache cpio curl \
+            device-tree-compiler flex git libelf-dev libssl-dev lld llvm \
+            python3 rsync unzip wget xz-utils zip zstd
+
+      - name: 3. Setup ccache and AOSP Clang (r487747c)
+        id: cache-clang
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/clang
+          key: aosp-clang-r487747c-v1
+
+      - name: 3.1. Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: gauguin-6.1-p1-ccache-${{ github.sha }}
+          restore-keys: |
+            gauguin-6.1-p1-ccache-
+
+      - name: 3.2. Download AOSP Clang (r487747c)
+        if: steps.cache-clang.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/clang"
+          curl -fsSL "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android14-release/clang-r487747c.tar.gz" -o clang.tar.gz
+          tar -xzf clang.tar.gz -C "$GITHUB_WORKSPACE/clang"
+          rm -f clang.tar.gz
+
+      - name: 3.3. Verify Clang version
+        run: |
+          "$GITHUB_WORKSPACE/clang/bin/clang" --version
+
+      - name: 4. Configure and verify monolithic Phase 1 options
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+          MAKE_ARGS=(
+            O=out
+            ARCH=arm64
+            SUBARCH=arm64
+            LLVM=1
+            LLVM_IAS=1
+          )
+          make "${MAKE_ARGS[@]}" gki_defconfig vendor/gauguin_6_1.config
+
+          REQUIRED_Y=(
+            CONFIG_SM_GCC_6350
+            CONFIG_SM_DISPCC_6350
+            CONFIG_SM_GPUCC_6350
+            CONFIG_PINCTRL_SM6350
+            CONFIG_PINCTRL_QCOM_SPMI_PMIC
+            CONFIG_INTERCONNECT_QCOM_SM6350
+            CONFIG_SPMI_MSM_PMIC_ARB
+            CONFIG_REGULATOR_QCOM_RPMH
+            CONFIG_SCSI_UFS_QCOM
+            CONFIG_PHY_QCOM_QMP_UFS
+            CONFIG_USB_DWC3_QCOM
+            CONFIG_PHY_QCOM_QUSB2
+            CONFIG_FB_SIMPLE
+            CONFIG_PSTORE_RAM
+            CONFIG_MTD_BLOCK2MTD
+            CONFIG_MTD_OOPS
+            CONFIG_EROFS_FS
+            CONFIG_F2FS_FS
+            CONFIG_ZRAM
+          )
+          FAILED=0
+          for sym in "${REQUIRED_Y[@]}"; do
+            if ! grep -q "^${sym}=y$" out/.config; then
+              echo "MISSING OR NOT BUILT-IN (=y): ${sym} -> $(grep "^# ${sym}\\|^${sym}=" out/.config || echo 'absent')"
+              FAILED=1
+            fi
+          done
+          if grep -qE "^CONFIG_KSU=|^CONFIG_KSU_MANUAL_HOOK=" out/.config; then
+            echo "ERROR: Root config detected in no-root build!"
+            FAILED=1
+          fi
+          [ "$FAILED" -eq 0 ]
+
+      - name: 5. Compile Image and sm7225-xiaomi-gauguin.dtb
+        run: |
+          export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export CCACHE_DIR="$HOME/.ccache"
+          export CCACHE_COMPILERCHECK="string:aosp-clang-r487747c"
+          export CCACHE_BASEDIR="$GITHUB_WORKSPACE"
+          export CCACHE_NOHASHDIR=true
+          export CCACHE_SLOPPINESS="time_macros,file_macro"
+          ccache -M 5G
+          ccache -z
+          MAKE_ARGS=(
+            O=out
+            ARCH=arm64
+            SUBARCH=arm64
+            CC="ccache clang"
+            LLVM=1
+            LLVM_IAS=1
+          )
+          make -j$(nproc) "${MAKE_ARGS[@]}" Image qcom/sm7225-xiaomi-gauguin.dtb
+          ccache -s
+
+      - name: 6. Build clean Phase 1 DTBO image
+        run: |
+          dtc -@ -I dts -O dtb -o out/gauguin-overlay.dtbo \
+            arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin-overlay.dts
+          python3 - <<'PY'
+          import struct
+
+          with open("out/gauguin-overlay.dtbo", "rb") as f:
+              dtbo = f.read()
+
+          header_size = 32
+          entry_size = 32
+          entry_count = 1
+          dt_offset = header_size + entry_size * entry_count
+          total_size = dt_offset + len(dtbo)
+          page_size = 4096
+
+          # Android dt_table_header (v0) + single dt_table_entry (id/rev=0 -> ABL reads FDT msm-id/board-id)
+          table_hdr = struct.pack(
+              ">8I",
+              0xD7B7AB1E,
+              total_size,
+              header_size,
+              0,
+              entry_size,
+              entry_count,
+              header_size,
+              page_size,
+          )
+          entry_hdr = struct.pack(">8I", len(dtbo), dt_offset, 0, 0, 0, 0, 0, 0)
+
+          with open("out/dtbo.img", "wb") as f:
+              f.write(table_hdr)
+              f.write(entry_hdr)
+              f.write(dtbo)
+          print(f"Built out/dtbo.img: total_size={total_size} bytes, dtbo={len(dtbo)} bytes")
+          PY
+          ls -lh out/arch/arm64/boot/Image out/arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin.dtb out/dtbo.img
+
+      - name: 7. Package no-root AnyKernel3 zip
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          cp out/arch/arm64/boot/Image AnyKernel3/Image
+          cp out/arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin.dtb AnyKernel3/dtb
+          rm -rf AnyKernel3/ramdisk/* AnyKernel3/patch/*
+          cat > AnyKernel3/anykernel.sh <<'AKSH'
+          ### AnyKernel3 Ramdisk-Free Kernel/DTB Swap (gauguin Linux 6.1 Phase 1, No-Root)
+          properties() { '
+          kernel.string=gauguin-6.1-p1-noroot by RustleMaples
+          do.devicecheck=1
+          do.modules=0
+          do.systemless=0
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=gauguin
+          device.name2=gauguinpro
+          device.name3=gauguininpro
+          device.name4=
+          device.name5=
+          supported.versions=
+          supported.patchlevels=
+          supported.vendorpatchlevels=
+          '; }
+
+          BLOCK=auto;
+          IS_SLOT_DEVICE=0;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+
+          . tools/ak3-core.sh;
+
+          split_boot;
+          flash_boot;
+          AKSH
+          chmod 0755 AnyKernel3/anykernel.sh
+          cd AnyKernel3
+          rm -rf .git README.md
+          zip -r9 "$GITHUB_WORKSPACE/gauguin-6.1-p1-noroot.zip" ./*
+
+      - name: 8. Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gauguin-6.1-p1-noroot
+          path: |
+            ${{ github.workspace }}/gauguin-6.1-p1-noroot.zip
+            ${{ github.workspace }}/out/dtbo.img
+            ${{ github.workspace }}/out/arch/arm64/boot/Image
+            ${{ github.workspace }}/out/arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin.dtb
+
+      - name: 9. Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="p1-${{ github.run_number }}-${GITHUB_SHA::7}"
+          gh release create "$TAG" \
+            "$GITHUB_WORKSPACE/gauguin-6.1-p1-noroot.zip" \
+            "$GITHUB_WORKSPACE/out/dtbo.img" \
+            "$GITHUB_WORKSPACE/out/arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin.dtb" \
+            --title "gauguin Linux 6.1 Phase 1 No-Root ($TAG)" \
+            --notes "Phase 1 minimal boot test (built-in UFS/USB/SM6350/pstore/simplefb, clean dtbo.img, no root). Backup boot & dtbo before flashing!"
