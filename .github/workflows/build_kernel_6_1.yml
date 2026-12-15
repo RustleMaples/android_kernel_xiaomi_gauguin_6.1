@@ -24,24 +24,14 @@ jobs:
             device-tree-compiler flex git libelf-dev libssl-dev lld llvm \
             python3 rsync unzip wget xz-utils zip zstd
 
-      - name: 3. Setup ccache and AOSP Clang (r487747c)
+      - name: 3. Restore AOSP Clang (r487747c) cache
         id: cache-clang
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ github.workspace }}/clang
           key: aosp-clang-r487747c-v1
-          save-always: true
 
-      - name: 3.1. Cache ccache
-        uses: actions/cache@v4
-        with:
-          path: ~/.ccache
-          key: gauguin-6.1-p1-ccache-${{ github.sha }}
-          restore-keys: |
-            gauguin-6.1-p1-ccache-
-          save-always: true
-
-      - name: 3.2. Download AOSP Clang (r487747c)
+      - name: 3.1. Download AOSP Clang (r487747c)
         if: steps.cache-clang.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$GITHUB_WORKSPACE/clang"
@@ -49,7 +39,22 @@ jobs:
           tar -xzf clang.tar.gz -C "$GITHUB_WORKSPACE/clang"
           rm -f clang.tar.gz
 
-      - name: 3.3. Verify Clang version
+      - name: 3.2. Save AOSP Clang (r487747c) cache immediately
+        if: steps.cache-clang.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/clang
+          key: aosp-clang-r487747c-v1
+
+      - name: 3.3. Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.ccache
+          key: gauguin-6.1-p1-ccache-${{ github.sha }}
+          restore-keys: |
+            gauguin-6.1-p1-ccache-
+
+      - name: 3.4. Verify Clang version
         run: |
           "$GITHUB_WORKSPACE/clang/bin/clang" --version
 
@@ -121,8 +126,16 @@ jobs:
             LLVM=1
             LLVM_IAS=1
           )
-          make -j$(nproc) "${MAKE_ARGS[@]}" Image qcom/sm7225-xiaomi-gauguin.dtb
+          make "${MAKE_ARGS[@]}" qcom/sm7225-xiaomi-gauguin.dtb
+          make -j$(nproc) "${MAKE_ARGS[@]}" Image
           ccache -s
+
+      - name: 5.5. Save ccache (even on compile failure)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.ccache
+          key: gauguin-6.1-p1-ccache-${{ github.sha }}-${{ github.run_id }}
 
       - name: 6. Build clean Phase 1 DTBO image
         run: |

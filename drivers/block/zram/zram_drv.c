@@ -522,7 +522,7 @@ static ssize_t mfz_disk_quota_show(struct device *dev,
 #endif
 
 #ifdef CONFIG_ZRAM_WRITEBACK
-static ssize_t low_compress_ratio_store(struct device *dev,
+static ssize_t __maybe_unused low_compress_ratio_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t len)
 {
 	struct zram *zram = dev_to_zram(dev);
@@ -542,7 +542,7 @@ static ssize_t low_compress_ratio_store(struct device *dev,
 	return ret;
 }
 
-static ssize_t low_compress_ratio_show(struct device *dev,
+static ssize_t __maybe_unused low_compress_ratio_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
 {
 	return scnprintf(buf, PAGE_SIZE, "%u\n", glow_compress_ratio);
