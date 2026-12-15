@@ -28,18 +28,4 @@ source "drivers/soc/ux500/Kconfig"
 source "drivers/soc/versatile/Kconfig"
 source "drivers/soc/xilinx/Kconfig"
 
-#ifdef MI_FEATURE_BOOT
-source "drivers/soc/xiaomi/boot/Kconfig"
-#endif /* MI_FEATURE_BOOT */
-
-#ifdef MI_BINDER_PRIO
-source "kernel/xiaomi_cpu/binder_prio/Kconfig"
-#endif /* MI_BINDER_PRIO */
-
-#ifdef MI_THERMAL_INTERFACE
-source "kernel/xiaomi_cpu/thermal/mi_thermal/Kconfig"
-#endif /* MI_THERMAL_INTERFACE */
-
-source "drivers/soc/xiaomi/storage/Kconfig"
-
 endmenu

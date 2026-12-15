@@ -157,6 +157,3 @@ $(obj)/kheaders_data.tar.xz: FORCE
 	$(call cmd,genikh)
 
 clean-files := kheaders_data.tar.xz kheaders.md5
-
-obj-$(CONFIG_MI_BINDER_PRIO) += xiaomi_cpu/binder_prio/
-obj-$(CONFIG_MI_THERMAL_INTERFACE) += xiaomi_cpu/thermal/mi_thermal/

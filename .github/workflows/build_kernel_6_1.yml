@@ -30,6 +30,7 @@ jobs:
         with:
           path: ${{ github.workspace }}/clang
           key: aosp-clang-r487747c-v1
+          save-always: true
 
       - name: 3.1. Cache ccache
         uses: actions/cache@v4
@@ -38,6 +39,7 @@ jobs:
           key: gauguin-6.1-p1-ccache-${{ github.sha }}
           restore-keys: |
             gauguin-6.1-p1-ccache-
+          save-always: true
 
       - name: 3.2. Download AOSP Clang (r487747c)
         if: steps.cache-clang.outputs.cache-hit != 'true'
