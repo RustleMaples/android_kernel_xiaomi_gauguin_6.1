@@ -910,14 +910,20 @@ static int of_gpiochip_add_pin_range(struct gpio_chip *chip)
 
 	group_names = of_find_property(np, group_names_propname, NULL);
 
+	pr_info("GPIODBG: of_add_pin_range enter\n");
 	for (;; index++) {
+		pr_info("GPIODBG: parse gpio-ranges index=%d\n", index);
 		ret = of_parse_phandle_with_fixed_args(np, "gpio-ranges", 3,
 				index, &pinspec);
 		if (ret)
 			break;
+		pr_info("GPIODBG: parsed args=%u,%u,%u\n",
+			pinspec.args[0], pinspec.args[1], pinspec.args[2]);
 
+		pr_info("GPIODBG: calling of_pinctrl_get\n");
 		pctldev = of_pinctrl_get(pinspec.np);
 		of_node_put(pinspec.np);
+		pr_info("GPIODBG: of_pinctrl_get done found=%d\n", !!pctldev);
 		if (!pctldev)
 			return -EPROBE_DEFER;
 
@@ -957,6 +963,7 @@ static int of_gpiochip_add_pin_range(struct gpio_chip *chip)
 					pinspec.args[0],
 					pinspec.args[1],
 					pinspec.args[2]);
+			pr_info("GPIODBG: gpiochip_add_pin_range ret=%d\n", ret);
 			if (ret)
 				return ret;
 		} else {
@@ -1003,6 +1010,7 @@ int of_gpiochip_add(struct gpio_chip *chip)
 {
 	int ret;
 
+	pr_info("GPIODBG: of_gpiochip_add enter\n");
 	if (!chip->of_node)
 		return 0;
 
@@ -1015,14 +1023,17 @@ int of_gpiochip_add(struct gpio_chip *chip)
 		return -EINVAL;
 
 	of_gpiochip_init_valid_mask(chip);
+	pr_info("GPIODBG: of_init_valid_mask done\n");
 
 	ret = of_gpiochip_add_pin_range(chip);
+	pr_info("GPIODBG: of_add_pin_range ret=%d\n", ret);
 	if (ret)
 		return ret;
 
 	of_node_get(chip->of_node);
 
 	ret = of_gpiochip_scan_gpios(chip);
+	pr_info("GPIODBG: of_scan_gpios ret=%d\n", ret);
 	if (ret)
 		of_node_put(chip->of_node);
 

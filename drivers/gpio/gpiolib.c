@@ -604,6 +604,7 @@ int gpiochip_add_data_with_key(struct gpio_chip *gc, void *data,
 	int base = 0;
 	int ret = 0;
 
+	pr_info("GPIODBG: add_data enter ngpio=%u\n", gc->ngpio);
 	if (gc->fwnode)
 		fwnode = gc->fwnode;
 	else if (gc->parent)
@@ -734,6 +735,7 @@ int gpiochip_add_data_with_key(struct gpio_chip *gc, void *data,
 		gdev->descs[i].gdev = gdev;
 
 	spin_unlock_irqrestore(&gpio_lock, flags);
+	pr_info("GPIODBG: added to list base=%d\n", base);
 
 	BLOCKING_INIT_NOTIFIER_HEAD(&gdev->notifier);
 	init_rwsem(&gdev->sem);
@@ -747,53 +749,71 @@ int gpiochip_add_data_with_key(struct gpio_chip *gc, void *data,
 		if (ret)
 			goto err_remove_from_list;
 	}
+	pr_info("GPIODBG: gc names done\n");
 	ret = devprop_gpiochip_set_names(gc);
 	if (ret)
 		goto err_remove_from_list;
+	pr_info("GPIODBG: devprop names done\n");
 
 	ret = gpiochip_alloc_valid_mask(gc);
 	if (ret)
 		goto err_remove_from_list;
+	pr_info("GPIODBG: alloc_valid_mask done ret=%d\n", ret);
 
+	pr_info("GPIODBG: calling of_gpiochip_add\n");
 	ret = of_gpiochip_add(gc);
 	if (ret)
 		goto err_free_gpiochip_mask;
+	pr_info("GPIODBG: of_gpiochip_add ret=%d\n", ret);
 
+	pr_info("GPIODBG: calling gpiochip_init_valid_mask\n");
 	ret = gpiochip_init_valid_mask(gc);
 	if (ret)
 		goto err_remove_of_chip;
+	pr_info("GPIODBG: gpiochip_init_valid_mask ret=%d\n", ret);
 
 	for (i = 0; i < gc->ngpio; i++) {
 		struct gpio_desc *desc = &gdev->descs[i];
 
 		if (gc->get_direction && gpiochip_line_is_valid(gc, i)) {
+			pr_info("GPIODBG: getdir %u start\n", i);
 			assign_bit(FLAG_IS_OUT,
 				   &desc->flags, !gc->get_direction(gc, i));
+			pr_info("GPIODBG: getdir %u done\n", i);
 		} else {
 			assign_bit(FLAG_IS_OUT,
 				   &desc->flags, !gc->direction_input);
 		}
 	}
+	pr_info("GPIODBG: getdir loop done\n");
 
+	pr_info("GPIODBG: calling gpiochip_add_pin_ranges\n");
 	ret = gpiochip_add_pin_ranges(gc);
 	if (ret)
 		goto err_remove_of_chip;
+	pr_info("GPIODBG: gpiochip_add_pin_ranges ret=%d\n", ret);
 
 	acpi_gpiochip_add(gc);
 
 	machine_gpiochip_add(gc);
 
+	pr_info("GPIODBG: calling irqchip_init_valid_mask\n");
 	ret = gpiochip_irqchip_init_valid_mask(gc);
 	if (ret)
 		goto err_free_hogs;
+	pr_info("GPIODBG: irqchip_init_valid_mask ret=%d\n", ret);
 
+	pr_info("GPIODBG: calling irqchip_init_hw\n");
 	ret = gpiochip_irqchip_init_hw(gc);
 	if (ret)
 		goto err_remove_irqchip_mask;
+	pr_info("GPIODBG: irqchip_init_hw ret=%d\n", ret);
 
+	pr_info("GPIODBG: calling gpiochip_add_irqchip\n");
 	ret = gpiochip_add_irqchip(gc, lock_key, request_key);
 	if (ret)
 		goto err_remove_irqchip_mask;
+	pr_info("GPIODBG: gpiochip_add_irqchip ret=%d\n", ret);
 
 	/*
 	 * By first adding the chardev, and then adding the device,
@@ -804,10 +824,13 @@ int gpiochip_add_data_with_key(struct gpio_chip *gc, void *data,
 	 * Otherwise, defer until later.
 	 */
 	if (gpiolib_initialized) {
+		pr_info("GPIODBG: calling gpiochip_setup_dev\n");
 		ret = gpiochip_setup_dev(gdev);
 		if (ret)
 			goto err_remove_irqchip;
+		pr_info("GPIODBG: gpiochip_setup_dev ret=%d\n", ret);
 	}
+	pr_info("GPIODBG: add_data done\n");
 	return 0;
 
 err_remove_irqchip:
@@ -1872,8 +1895,13 @@ int gpiochip_add_pin_range(struct gpio_chip *gc, const char *pinctl_name,
 	pin_range->range.base = gdev->base + gpio_offset;
 	pin_range->range.pin_base = pin_offset;
 	pin_range->range.npins = npins;
+	pr_info("GPIODBG: pin_range start name=%s gpio_off=%u pin_off=%u npins=%u\n",
+		pinctl_name, gpio_offset, pin_offset, npins);
+	pr_info("GPIODBG: find_add_gpio_range calling\n");
 	pin_range->pctldev = pinctrl_find_and_add_gpio_range(pinctl_name,
 			&pin_range->range);
+	pr_info("GPIODBG: find_add_gpio_range ret=%ld\n",
+		IS_ERR(pin_range->pctldev) ? PTR_ERR(pin_range->pctldev) : 0L);
 	if (IS_ERR(pin_range->pctldev)) {
 		ret = PTR_ERR(pin_range->pctldev);
 		chip_err(gc, "could not create pin range\n");
