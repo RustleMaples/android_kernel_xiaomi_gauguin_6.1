@@ -9,8 +9,8 @@
 #include <linux/slab.h>
 #include <linux/of.h>
 #include <linux/of_platform.h>
+#include <linux/of_device.h>
 #include <linux/of_address.h>
-#include <linux/dma-contiguous.h>
 #include <linux/cma.h>
 #include "../ion.h"
 
@@ -164,10 +164,6 @@ static int msm_ion_get_heap_dt_data(struct device_node *node,
 			if (dev->cma_area) {
 				base = cma_get_base(dev->cma_area);
 				size = cma_get_size(dev->cma_area);
-				ret = 0;
-			} else if (dev->dma_mem) {
-				base = dma_get_device_base(dev, dev->dma_mem);
-				size = dma_get_size(dev->dma_mem);
 				ret = 0;
 			}
 		} else {
