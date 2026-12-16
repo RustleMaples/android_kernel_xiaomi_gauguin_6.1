@@ -10,6 +10,7 @@
 #include <linux/slab.h>
 #include <linux/errno.h>
 #include <linux/err.h>
+#include <linux/mm.h>
 #include <linux/cma.h>
 #include <linux/scatterlist.h>
 #include <soc/qcom/secure_buffer.h>
