@@ -21,6 +21,7 @@
 #include <linux/mutex.h>
 #include <linux/io.h>
 #include <linux/dma-buf.h>
+#include <linux/iosys-map.h>
 #include <linux/ion.h>
 #include <linux/msm_ion.h>
 #include <linux/types.h>
@@ -1413,7 +1414,7 @@ static int qseecom_vaddr_map(int ion_fd,
 {
 	struct dma_buf *new_dma_buf = NULL;
 	struct dma_buf_attachment *new_attach = NULL;
-	struct dma_buf_map new_dma_buf_map = {0};
+	struct iosys_map new_dma_buf_map = {0};
 	struct sg_table *new_sgt = NULL;
 	void *new_va = NULL;
 	int ret = 0;
@@ -1455,7 +1456,7 @@ static void qseecom_vaddr_unmap(void *vaddr, struct sg_table *sgt,
 		struct dma_buf_attachment *attach,
 		struct dma_buf *dmabuf)
 {
-   struct dma_buf_map  dmabufmap = DMA_BUF_MAP_INIT_VADDR(vaddr);
+   struct iosys_map  dmabufmap = IOSYS_MAP_INIT_VADDR(vaddr);
 
 	if (!dmabuf || !vaddr || !sgt || !attach)
 		return;
