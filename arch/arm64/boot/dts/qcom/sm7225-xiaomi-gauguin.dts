@@ -497,6 +497,30 @@
 		qcom,commonlib64-loaded-by-uefi;
 		qcom,qsee-reentrancy-support = <2>;
 	};
+
+	qcom,ion {
+		compatible = "qcom,msm-ion";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		ranges;
+
+		qcom,ion-heap@25 {
+			reg = <25>;
+			qcom,ion-heap-type = "SYSTEM";
+		};
+
+		qcom,ion-heap@27 {
+			reg = <27>;
+			qcom,ion-heap-type = "DMA";
+			memory-region = <&qseecom_region>;
+		};
+
+		qcom,ion-heap@19 {
+			reg = <19>;
+			qcom,ion-heap-type = "DMA";
+			memory-region = <&qseecom_ta_region>;
+		};
+	};
 };
 
 /*
