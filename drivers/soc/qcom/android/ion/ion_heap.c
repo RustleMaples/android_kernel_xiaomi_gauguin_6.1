@@ -308,7 +308,7 @@ int ion_heap_init_shrinker(struct ion_heap *heap)
 	heap->shrinker.seeks = DEFAULT_SEEKS;
 	heap->shrinker.batch = 0;
 
-	return register_shrinker(&heap->shrinker);
+	return register_shrinker(&heap->shrinker, "ion-%s", heap->name);
 }
 
 struct ion_heap *ion_heap_create(struct ion_platform_heap *heap_data)

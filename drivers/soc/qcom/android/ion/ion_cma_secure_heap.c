@@ -802,7 +802,7 @@ struct ion_heap *ion_secure_cma_heap_create(struct ion_platform_heap *data)
 	sheap->shrinker.scan_objects = ion_secure_cma_shrinker;
 	sheap->shrinker.count_objects = ion_secure_cma_shrinker_count;
 	sheap->default_prefetch_size = sheap->heap_size;
-	register_shrinker(&sheap->shrinker);
+	register_shrinker(&sheap->shrinker, "ion-%s", data->name);
 
 	if (!sheap->bitmap) {
 		kfree(sheap);
