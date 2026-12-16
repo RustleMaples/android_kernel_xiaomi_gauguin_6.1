@@ -4,6 +4,7 @@
  * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 
+#include <linux/of.h>
 #include "phy-qcom-ufs-i.h"
 
 #define MAX_PROP_NAME              32
@@ -17,6 +18,25 @@
 #define VDDA_QREF_MAX_UV	   912000
 
 #define UFS_PHY_DEFAULT_LANES_PER_DIRECTION	1
+
+/*
+ * The legacy QCOM UFS PHY helpers below assume that the generic PHY
+ * drvdata points to a struct ufs_qcom_phy. Upstream QMP UFS PHYs store a
+ * struct qmp_phy there instead, so only touch the legacy private data for
+ * legacy PHYs, whose provider node uses a "qcom,ufs-phy-*" compatible.
+ */
+static bool ufs_qcom_phy_is_legacy(struct phy *generic_phy)
+{
+	struct device *parent = generic_phy->dev.parent;
+	const char *compatible;
+
+	if (!parent || !parent->of_node ||
+	    of_property_read_string(parent->of_node, "compatible", &compatible))
+		return true;
+
+	return !strncmp(compatible, "qcom,ufs-phy-",
+			sizeof("qcom,ufs-phy-") - 1);
+}
 
 /**
  * struct ufs_qcom_phy_regs - record the info of ufs qcom phy register domain.
@@ -708,6 +728,9 @@ void ufs_qcom_phy_set_tx_lane_enable(struct phy *generic_phy, u32 tx_lanes)
 {
 	struct ufs_qcom_phy *ufs_qcom_phy = get_ufs_qcom_phy(generic_phy);
 
+	if (!ufs_qcom_phy_is_legacy(generic_phy))
+		return;
+
 	if (ufs_qcom_phy->phy_spec_ops->set_tx_lane_enable)
 		ufs_qcom_phy->phy_spec_ops->set_tx_lane_enable(ufs_qcom_phy,
 							       tx_lanes);
@@ -719,6 +742,8 @@ int ufs_qcom_phy_save_controller_version(struct phy *generic_phy,
 {
 	struct ufs_qcom_phy *ufs_qcom_phy = get_ufs_qcom_phy(generic_phy);
 
+	if (!ufs_qcom_phy_is_legacy(generic_phy))
+		return 0;
 	if (!ufs_qcom_phy)
 		return -EPROBE_DEFER;
 
@@ -733,6 +758,8 @@ void ufs_qcom_phy_set_src_clk_h8_enter(struct phy *generic_phy)
 {
 	struct ufs_qcom_phy *ufs_qcom_phy = get_ufs_qcom_phy(generic_phy);
 
+	if (!ufs_qcom_phy_is_legacy(generic_phy))
+		return;
 	if (!ufs_qcom_phy->rx_sym0_mux_clk || !ufs_qcom_phy->rx_sym1_mux_clk ||
 		!ufs_qcom_phy->tx_sym0_mux_clk || !ufs_qcom_phy->ref_clk_src)
 		return;
@@ -752,6 +779,8 @@ void ufs_qcom_phy_set_src_clk_h8_exit(struct phy *generic_phy)
 {
 	struct ufs_qcom_phy *ufs_qcom_phy = get_ufs_qcom_phy(generic_phy);
 
+	if (!ufs_qcom_phy_is_legacy(generic_phy))
+		return;
 	if (!ufs_qcom_phy->rx_sym0_mux_clk ||
 		!ufs_qcom_phy->rx_sym1_mux_clk ||
 		!ufs_qcom_phy->tx_sym0_mux_clk ||
@@ -887,6 +916,8 @@ void ufs_qcom_phy_ctrl_rx_linecfg(struct phy *generic_phy, bool ctrl)
 {
 	struct ufs_qcom_phy *ufs_qcom_phy = get_ufs_qcom_phy(generic_phy);
 
+	if (!ufs_qcom_phy_is_legacy(generic_phy))
+		return;
 	if (ufs_qcom_phy->phy_spec_ops->ctrl_rx_linecfg)
 		ufs_qcom_phy->phy_spec_ops->ctrl_rx_linecfg(ufs_qcom_phy, ctrl);
 }
@@ -896,6 +927,8 @@ int ufs_qcom_phy_get_tx_hs_equalizer(struct phy *generic_phy, u32 gear, u32 *val
 {
 	struct ufs_qcom_phy *ufs_qcom_phy = get_ufs_qcom_phy(generic_phy);
 
+	if (!ufs_qcom_phy_is_legacy(generic_phy))
+		return -EOPNOTSUPP;
 	if (!ufs_qcom_phy->phy_spec_ops->get_tx_hs_equalizer)
 		return -EOPNOTSUPP;
 
@@ -985,6 +1018,8 @@ void ufs_qcom_phy_dbg_register_dump(struct phy *generic_phy)
 {
 	struct ufs_qcom_phy *ufs_qcom_phy = get_ufs_qcom_phy(generic_phy);
 
+	if (!ufs_qcom_phy_is_legacy(generic_phy))
+		return;
 	if (ufs_qcom_phy->phy_spec_ops->dbg_register_dump)
 		ufs_qcom_phy->phy_spec_ops->dbg_register_dump(ufs_qcom_phy);
 }
@@ -994,6 +1029,8 @@ void ufs_qcom_phy_dbg_register_save(struct phy *generic_phy)
 {
 	struct ufs_qcom_phy *ufs_qcom_phy = get_ufs_qcom_phy(generic_phy);
 
+	if (!ufs_qcom_phy_is_legacy(generic_phy))
+		return;
 	if (ufs_qcom_phy->phy_spec_ops->dbg_register_save)
 		ufs_qcom_phy->phy_spec_ops->dbg_register_save(ufs_qcom_phy);
 

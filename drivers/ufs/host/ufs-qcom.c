@@ -2031,6 +2031,10 @@ static int ufs_qcom_set_bus_vote(struct ufs_hba *hba, bool on)
 	if (!host)
 		return 0;
 
+	/* Board DT may leave out the optional bus bandwidth tables. */
+	if (!host->qbsd)
+		return 0;
+
 	if (on) {
 		vote = host->bus_vote.saved_vote;
 		if (vote == host->bus_vote.min_bw_vote)
@@ -3829,9 +3833,11 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	ufs_qcom_setup_max_hs_gear(host);
 
 	/* Register vdd_hba vreg callback */
-	host->vdd_hba_reg_nb.notifier_call = ufs_qcom_vdd_hba_reg_notifier;
-	devm_regulator_register_notifier(hba->vreg_info.vdd_hba->reg,
-					 &host->vdd_hba_reg_nb);
+	if (hba->vreg_info.vdd_hba) {
+		host->vdd_hba_reg_nb.notifier_call = ufs_qcom_vdd_hba_reg_notifier;
+		devm_regulator_register_notifier(hba->vreg_info.vdd_hba->reg,
+						 &host->vdd_hba_reg_nb);
+	}
 
 	/* update phy revision information before calling phy_init() */
 	err = ufs_qcom_phy_save_controller_version(host->generic_phy,
