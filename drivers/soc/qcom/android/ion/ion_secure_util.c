@@ -4,6 +4,7 @@
  */
 
 #include <linux/slab.h>
+#include <linux/scatterlist.h>
 #include <soc/qcom/secure_buffer.h>
 #include "ion_secure_util.h"
 #include "ion.h"
@@ -246,6 +247,8 @@ int ion_hyp_assign_from_flags(u64 base, u64 size, unsigned long flags)
 	u32 nr, i;
 	int ret = -EINVAL;
 	u32 src_vm = VMID_HLOS;
+	struct sg_table table;
+	struct scatterlist *sg;
 
 	nr = count_set_bits(flags);
 	vmids = kcalloc(nr, sizeof(*vmids), GFP_KERNEL);
@@ -268,7 +271,17 @@ int ion_hyp_assign_from_flags(u64 base, u64 size, unsigned long flags)
 	for (i = 0; i < nr; i++)
 		modes[i] = msm_secure_get_vmid_perms(vmids[i]);
 
-	ret = hyp_assign_phys(base, size, &src_vm, 1, vmids, modes, nr);
+	ret = sg_alloc_table(&table, 1, GFP_KERNEL);
+	if (ret)
+		goto out;
+
+	sg = table.sgl;
+	sg_set_page(sg, pfn_to_page(base >> PAGE_SHIFT), size,
+		    offset_in_page(base));
+	ret = hyp_assign_table(&table, &src_vm, 1, (int *)vmids,
+			       (int *)modes, nr);
+	sg_free_table(&table);
+
 	if (ret)
 		pr_err("%s: Assign call failed, flags 0x%lx\n", __func__,
 		       flags);
