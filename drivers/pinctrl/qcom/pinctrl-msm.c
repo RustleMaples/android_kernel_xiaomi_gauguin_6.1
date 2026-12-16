@@ -1668,6 +1668,7 @@ static int msm_gpio_init(struct msm_pinctrl *pctrl)
 	struct device_node *np;
 	bool skip;
 
+	pr_info("PINCTRLDBG: gpio_init enter\n");
 	if (WARN_ON(ngpio > MAX_NR_GPIO))
 		return -EINVAL;
 
@@ -1712,7 +1713,9 @@ static int msm_gpio_init(struct msm_pinctrl *pctrl)
 	girq->handler = handle_bad_irq;
 	girq->parents[0] = pctrl->irq;
 
+	pr_info("PINCTRLDBG: gpiochip_add_data start\n");
 	ret = gpiochip_add_data(&pctrl->chip, pctrl);
+	pr_info("PINCTRLDBG: gpiochip_add_data ret=%d\n", ret);
 	if (ret) {
 		dev_err(pctrl->dev, "Failed register gpiochip\n");
 		return ret;
@@ -2189,6 +2192,7 @@ int msm_pinctrl_probe(struct platform_device *pdev,
 	struct resource *res;
 	int ret, i, num_irq, irq;
 
+	pr_info("PINCTRLDBG: probe start\n");
 	msm_pinctrl_data = pctrl = devm_kzalloc(&pdev->dev, sizeof(*pctrl), GFP_KERNEL);
 	if (!pctrl)
 		return -ENOMEM;
@@ -2223,9 +2227,12 @@ int msm_pinctrl_probe(struct platform_device *pdev,
 		pctrl->phys_base[0] = res->start;
 	}
 
+	pr_info("PINCTRLDBG: ioremap done\n");
 	msm_pinctrl_setup_pm_reset(pctrl);
+	pr_info("PINCTRLDBG: pm_reset setup done\n");
 
 	pctrl->irq = platform_get_irq(pdev, 0);
+	pr_info("PINCTRLDBG: irq0=%d\n", pctrl->irq);
 	if (pctrl->irq < 0)
 		return pctrl->irq;
 
@@ -2239,29 +2246,39 @@ int msm_pinctrl_probe(struct platform_device *pdev,
 	pctrl->desc.num_custom_params = ARRAY_SIZE(msm_gpio_bindings);
 	pctrl->desc.custom_params = msm_gpio_bindings;
 
+	pr_info("PINCTRLDBG: registering pinctrl\n");
 	pctrl->pctrl = devm_pinctrl_register(&pdev->dev, &pctrl->desc, pctrl);
 	if (IS_ERR(pctrl->pctrl)) {
 		dev_err(&pdev->dev, "Couldn't register pinctrl driver\n");
 		return PTR_ERR(pctrl->pctrl);
 	}
 
+	pr_info("PINCTRLDBG: pinctrl registered, calling gpio_init\n");
 	ret = msm_gpio_init(pctrl);
+	pr_info("PINCTRLDBG: gpio_init ret=%d\n", ret);
 	if (ret)
 		return ret;
 
 	num_irq = platform_irq_count(pdev);
+	pr_info("PINCTRLDBG: num_irq=%d\n", num_irq);
 
 	for (i = 1; i < num_irq; i++) {
 		struct msm_dir_conn *dc = &soc_data->dir_conn[i];
 
+		pr_info("PINCTRLDBG: dirconn %d start\n", i);
 		irq = platform_get_irq(pdev, i);
+		pr_info("PINCTRLDBG: dirconn %d irq=%d\n", i, irq);
 		dc->irq = irq;
 		__irq_set_handler(irq, msm_gpio_dirconn_handler, false, NULL);
+		pr_info("PINCTRLDBG: dirconn %d handler set\n", i);
 		irq_set_irq_type(irq, IRQ_TYPE_EDGE_RISING);
+		pr_info("PINCTRLDBG: dirconn %d type set\n", i);
 		pctrl->n_dir_conns++;
 	}
 
+	pr_info("PINCTRLDBG: dirconn loop done\n");
 	msm_gpio_setup_dir_connects(pctrl);
+	pr_info("PINCTRLDBG: setup_dir_connects done\n");
 
 	pinctrl_msm_log_mask = false;
 
