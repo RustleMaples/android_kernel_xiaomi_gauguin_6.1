@@ -409,7 +409,7 @@
 };
 
 &tlmm {
-	gpio-reserved-ranges = <13 4>, <56 2>;
+	gpio-reserved-ranges = <13 4>, <45 2>, <56 2>;
 };
 
 /*

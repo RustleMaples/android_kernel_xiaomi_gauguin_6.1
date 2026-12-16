@@ -390,6 +390,9 @@ static int qcom_icc_init_disabled_parts(struct qcom_icc_provider *qp)
 	if (!desc)
 		return -EINVAL;
 
+	if (!desc->voters)
+		return 0;
+
 	for (i = 0; i < qp->num_bcms; i++) {
 		bcm = qp->bcms[i];
 		voter_idx = bcm->voter_idx;
@@ -466,7 +469,7 @@ int qcom_icc_rpmh_probe(struct platform_device *pdev)
 
 	if (!qp->stub) {
 		qp->num_bcms = desc->num_bcms;
-		qp->num_voters = desc->num_voters;
+		qp->num_voters = desc->num_voters ? : 1;
 
 		qp->voters = devm_kcalloc(&pdev->dev, qp->num_voters,
 					  sizeof(*qp->voters), GFP_KERNEL);
@@ -474,16 +477,26 @@ int qcom_icc_rpmh_probe(struct platform_device *pdev)
 		if (!qp->voters)
 			return -ENOMEM;
 
-		ret = qcom_icc_init_disabled_parts(qp);
-		if (ret)
-			return ret;
+		if (desc->num_voters) {
+			ret = qcom_icc_init_disabled_parts(qp);
+			if (ret)
+				return ret;
 
-		for (i = 0; i < qp->num_voters; i++) {
-			if (desc->voters[i] && !is_voter_disabled(desc->voters[i])) {
-				qp->voters[i] = of_bcm_voter_get(qp->dev, desc->voters[i]);
-				if (IS_ERR(qp->voters[i]))
-					return PTR_ERR(qp->voters[i]);
+			for (i = 0; i < qp->num_voters; i++) {
+				if (desc->voters[i] && !is_voter_disabled(desc->voters[i])) {
+					qp->voters[i] = of_bcm_voter_get(qp->dev, desc->voters[i]);
+					if (IS_ERR(qp->voters[i]))
+						return PTR_ERR(qp->voters[i]);
+				}
 			}
+		} else {
+			/*
+			 * Single-voter SoCs describe one voter with
+			 * qcom,bcm-voters and no qcom,bcm-voter-names.
+			 */
+			qp->voters[0] = of_bcm_voter_get(qp->dev, NULL);
+			if (IS_ERR(qp->voters[0]))
+				return PTR_ERR(qp->voters[0]);
 		}
 	}
 
