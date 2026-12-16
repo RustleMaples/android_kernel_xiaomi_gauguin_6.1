@@ -1352,6 +1352,18 @@ static const struct msm_gpio_wakeirq_map sm6350_pdc_map[] = {
 	{ 153, 120 }, { 155, 67 }
 };
 
+/*
+ * The SM6350 TLMM has nine interrupts (one summary plus eight direct
+ * connects), but none of the direct-connect lines are wired to a GPIO on
+ * this SoC. Keep a table matching the DT interrupt count, as the Lagoon
+ * 4.19 driver did, so msm_pinctrl_probe() has valid storage for the
+ * direct-connect IRQ numbers.
+ */
+static struct msm_dir_conn sm6350_dir_conn[] = {
+	{ -1, 0 }, { -1, 0 }, { -1, 0 }, { -1, 0 }, { -1, 0 },
+	{ -1, 0 }, { -1, 0 }, { -1, 0 }, { -1, 0 }
+};
+
 static const struct msm_pinctrl_soc_data sm6350_tlmm = {
 	.pins = sm6350_pins,
 	.npins = ARRAY_SIZE(sm6350_pins),
@@ -1363,6 +1375,7 @@ static const struct msm_pinctrl_soc_data sm6350_tlmm = {
 	.wakeirq_map = sm6350_pdc_map,
 	.nwakeirq_map = ARRAY_SIZE(sm6350_pdc_map),
 	.wakeirq_dual_edge_errata = true,
+	.dir_conn = sm6350_dir_conn,
 };
 
 static int sm6350_tlmm_probe(struct platform_device *pdev)

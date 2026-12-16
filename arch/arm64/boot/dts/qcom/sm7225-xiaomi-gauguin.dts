@@ -24,6 +24,16 @@
 	qcom,msm-id = <434 0x10000>, <459 0x10000>;
 	qcom,board-id = <0x23 0>;
 
+	/*
+	 * Gauguin's ABL fills the RAM size into the /memory node. Use the same
+	 * node name as the 4.19 DTB instead of sm6350.dtsi's placeholder.
+	 */
+	/delete-node/ memory@80000000;
+	memory {
+		device_type = "memory";
+		reg = <0 0x80000000 0 0x0>;
+	};
+
 	firmware {
 		android {
 			compatible = "android,firmware";
@@ -320,6 +330,19 @@
 			regulator-allow-bypass;
 		};
 	};
+};
+
+/*
+ * Keep the Phase 1 crash log in the same 4 MiB region and layout that the
+ * 4.19 Android/recovery kernel reserves via ramoops_memreserve=4M at
+ * 0xb0000000, so /sys/fs/pstore is readable after a failed 6.1 boot.
+ */
+&ramoops {
+	reg = <0 0xb0000000 0 0x400000>;
+	record-size = <0>;
+	console-size = <0x200000>;
+	pmsg-size = <0x200000>;
+	ecc-size = <0>;
 };
 
 &cdsp {
