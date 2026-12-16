@@ -41,7 +41,24 @@
 				compatible = "android,vbmeta";
 				parts = "vbmeta,boot,system,vendor,dtbo,recovery";
 			};
+
+			fstab {
+				compatible = "android,fstab";
+
+				vendor {
+					compatible = "android,vendor";
+					dev = "/dev/block/platform/soc/1d84000.ufshc/by-name/vendor";
+					type = "ext4";
+					mnt_flags = "ro,barrier=1,discard";
+					fsmgr_flags = "wait,avb";
+					status = "disabled";
+				};
+			};
 		};
+	};
+
+	aliases {
+		ufshc1 = &ufs_mem_hc;
 	};
 
 	chosen {
@@ -443,9 +460,16 @@
 	reset-gpios = <&tlmm 156 GPIO_ACTIVE_LOW>;
 
 	vcc-supply = <&vreg_l7e>;
+	vcc-voltage-level = <2950000 2960000>;
 	vcc-max-microamp = <800000>;
 	vccq2-supply = <&vreg_l12a>;
+	vccq2-voltage-level = <1800000 1800000>;
 	vccq2-max-microamp = <800000>;
+	qcom,vddp-ref-clk-supply = <&vreg_l22a>;
+	qcom,vddp-ref-clk-max-microamp = <100>;
+	qcom,vddp-ref-clk-min-uV = <1152000>;
+	qcom,vddp-ref-clk-max-uV = <1200000>;
+	qcom,disable-lpm;
 };
 
 &ufs_mem_phy {
@@ -453,6 +477,8 @@
 
 	vdda-phy-supply = <&vreg_l18a>;
 	vdda-pll-supply = <&vreg_l22a>;
+	vdda-phy-max-microamp = <62900>;
+	vdda-pll-max-microamp = <18300>;
 };
 
 /* gauguin uses USB 2.0 high-speed only; usb_qmp_dp_phy is unused */
