@@ -57,6 +57,10 @@
 		};
 	};
 
+	qtee_shmbridge: qtee-shmbridge {
+		compatible = "qcom,tee-shared-memory-bridge";
+	};
+
 	aliases {
 		ufshc1 = &ufs_mem_hc;
 	};
@@ -438,12 +442,60 @@
 		size = <0 0x2000000>;
 		linux,cma-default;
 	};
+
+	qseecom_region: qseecom_region {
+		compatible = "shared-dma-pool";
+		alloc-ranges = <0 0 0 0xffffffff>;
+		reusable;
+		alignment = <0 0x400000>;
+		size = <0 0x1400000>;
+	};
+
+	qseecom_ta_region: qseecom_ta_region {
+		compatible = "shared-dma-pool";
+		alloc-ranges = <0 0 0 0xffffffff>;
+		reusable;
+		alignment = <0 0x400000>;
+		size = <0 0x1000000>;
+	};
+
+	user_contig_region: user_contig_region {
+		compatible = "shared-dma-pool";
+		alloc-ranges = <0 0 0 0xffffffff>;
+		reusable;
+		alignment = <0 0x400000>;
+		size = <0 0x1000000>;
+	};
+};
+
+/* Extend the mainline removed region to the 4.19 TZ/QSEECom carveout end. */
+&removed_region {
+	reg = <0 0xc0000000 0 0x7b00000>;
 };
 
 &soc {
 	dma-dev {
 		compatible = "qcom,iommu-dma";
 		memory-region = <&system_cma>;
+	};
+
+	qseecom@c1700000 {
+		compatible = "qcom,qseecom";
+		reg = <0 0xc1700000 0 0x6400000>;
+		reg-names = "secapp-region";
+		memory-region = <&qseecom_region>;
+		qseecom_ta_mem = <&qseecom_ta_region>;
+		qseecom_mem = <&qseecom_region>;
+		user_contig_mem = <&user_contig_region>;
+		qcom,hlos-num-ce-hw-instances = <1>;
+		qcom,hlos-ce-hw-instance = <0>;
+		qcom,qsee-ce-hw-instance = <0>;
+		qcom,disk-encrypt-pipe-pair = <2>;
+		qcom,support-fde;
+		qcom,no-clock-support;
+		qcom,fde-key-size;
+		qcom,commonlib64-loaded-by-uefi;
+		qcom,qsee-reentrancy-support = <2>;
 	};
 };
 
