@@ -718,6 +718,8 @@ static int really_probe_debug(struct device *dev, struct device_driver *drv)
 	int ret;
 
 	calltime = ktime_get();
+	printk(KERN_DEBUG "probing %s with driver %s\n",
+		 dev_name(dev), drv->name);
 	ret = really_probe(dev, drv);
 	rettime = ktime_get();
 	/*
