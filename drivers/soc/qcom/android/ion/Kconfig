@@ -1,6 +1,6 @@
 config ION
 	bool "Ion Memory Manager"
-	depends on HAVE_MEMBLOCK && HAS_DMA && MMU
+	depends on MMU
 	select GENERIC_ALLOCATOR
 	select DMA_SHARED_BUFFER
 	select QCOM_SECURE_BUFFER

@@ -101,6 +101,8 @@ jobs:
             CONFIG_QTEE_SHM_BRIDGE
             CONFIG_ION
             CONFIG_QCOM_SECURE_BUFFER
+            CONFIG_QCOM_DMABUF_HEAPS
+            CONFIG_QCOM_LAZY_MAPPING
           )
           FAILED=0
           for sym in "${REQUIRED_Y[@]}"; do
