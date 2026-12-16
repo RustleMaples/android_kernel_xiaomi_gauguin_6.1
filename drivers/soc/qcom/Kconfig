@@ -1288,4 +1288,6 @@ config QCOM_SECURE_HIBERNATION
 	  pages at the kernel.
 	  If not sure, say N.
 
+source "drivers/soc/qcom/qseecom/Kconfig"
+
 endmenu

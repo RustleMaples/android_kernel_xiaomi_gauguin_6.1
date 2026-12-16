@@ -96,6 +96,9 @@ jobs:
             CONFIG_EROFS_FS
             CONFIG_F2FS_FS
             CONFIG_ZRAM
+            CONFIG_QSEECOM
+            CONFIG_QCOM_MEM_BUF
+            CONFIG_QTEE_SHM_BRIDGE
           )
           FAILED=0
           for sym in "${REQUIRED_Y[@]}"; do

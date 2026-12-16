@@ -1,0 +1,13 @@
+config QSEECOM
+	bool "QTI Secure Execution Environment Communicator (QSEECOM)"
+	depends on QCOM_SCM
+	select QCOM_MEM_BUF
+	select QTEE_SHM_BRIDGE
+	help
+	  Provides the userspace /dev/qseecom interface and the in-kernel
+	  QSEECOM client API for communicating with QTI TrustZone secure
+	  applications.
+
+	  This is the securemsm QSEECOM provider.  It is built without the
+	  GKI qseecom_proxy so that the provider exports the kernel client
+	  API directly and the qseecom_proxy module is not built.
