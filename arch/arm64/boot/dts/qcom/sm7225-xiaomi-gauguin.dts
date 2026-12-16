@@ -118,7 +118,7 @@
 	status = "disabled";
 };
 
-&apps_rsc {
+&apps_rsc_drv2 {
 	pm6350-rpmh-regulators {
 		compatible = "qcom,pm6350-rpmh-regulators";
 		qcom,pmic-id = "a";
@@ -410,6 +410,24 @@
 
 &tlmm {
 	gpio-reserved-ranges = <13 4>, <45 2>, <56 2>;
+};
+
+&reserved_memory {
+	system_cma: linux,cma {
+		compatible = "shared-dma-pool";
+		alloc-ranges = <0 0 0 0xffffffff>;
+		reusable;
+		alignment = <0 0x400000>;
+		size = <0 0x2000000>;
+		linux,cma-default;
+	};
+};
+
+&soc {
+	dma-dev {
+		compatible = "qcom,iommu-dma";
+		memory-region = <&system_cma>;
+	};
 };
 
 /*
