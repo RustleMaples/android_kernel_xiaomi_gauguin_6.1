@@ -8673,6 +8673,10 @@ static void qseecom_debug_node_work(struct work_struct *work)
 {
 	qseecom_debug_check_node("/dev/qseecom");
 	qseecom_debug_check_node("/dev/ion");
+	qseecom_debug_check_node("/dev/sg0");
+	qseecom_debug_check_node("/dev/sg1");
+	qseecom_debug_check_node("/dev/sg2");
+	qseecom_debug_check_node("/dev/block/sda2");
 }
 
 static void qseecom_debug_panic_work(struct work_struct *work)
