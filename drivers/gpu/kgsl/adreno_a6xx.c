@@ -534,7 +534,10 @@ bool a6xx_gx_is_on(struct adreno_device *adreno_dev)
 
 	clk_on = __clk_is_enabled(pwr->grp_clks[0]);
 
-	gdsc_on = regulator_is_enabled(pwr->gx_gdsc);
+	if (!IS_ERR_OR_NULL(pwr->gx_gdsc))
+		gdsc_on = regulator_is_enabled(pwr->gx_gdsc);
+	else
+		gdsc_on = clk_on;
 
 	return (gdsc_on & clk_on);
 }

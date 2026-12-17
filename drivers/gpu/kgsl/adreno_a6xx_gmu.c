@@ -597,12 +597,14 @@ void a6xx_gmu_disable_gdsc(struct adreno_device *adreno_dev)
 	struct kgsl_device *device = KGSL_DEVICE(adreno_dev);
 	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
 
-	if (ADRENO_QUIRK(adreno_dev, ADRENO_QUIRK_CX_GDSC))
+	if (!IS_ERR_OR_NULL(pwr->cx_gdsc) &&
+	    ADRENO_QUIRK(adreno_dev, ADRENO_QUIRK_CX_GDSC))
 		regulator_set_mode(pwr->cx_gdsc, REGULATOR_MODE_IDLE);
 
 	kgsl_pwrctrl_disable_cx_gdsc(device);
 
-	if (ADRENO_QUIRK(adreno_dev, ADRENO_QUIRK_CX_GDSC))
+	if (!IS_ERR_OR_NULL(pwr->cx_gdsc) &&
+	    ADRENO_QUIRK(adreno_dev, ADRENO_QUIRK_CX_GDSC))
 		regulator_set_mode(pwr->cx_gdsc, REGULATOR_MODE_NORMAL);
 }
 
@@ -1901,10 +1903,12 @@ static void a6xx_gmu_pwrctrl_suspend(struct adreno_device *adreno_dev)
 			 * so next disable call will turn
 			 * off the GDSC
 			 */
-			ret = regulator_enable(pwr->gx_gdsc);
-			if (ret)
-				dev_err(&gmu->pdev->dev,
-					"suspend fail: gx enable %d\n", ret);
+			if (!IS_ERR_OR_NULL(pwr->gx_gdsc)) {
+				ret = regulator_enable(pwr->gx_gdsc);
+				if (ret)
+					dev_err(&gmu->pdev->dev,
+						"suspend fail: gx enable %d\n", ret);
+			}
 
 			/*
 			 * Toggle the loop_en bit, across disabling the gx gdsc,
@@ -1918,10 +1922,12 @@ static void a6xx_gmu_pwrctrl_suspend(struct adreno_device *adreno_dev)
 				ndelay(520);
 			}
 
-			ret = regulator_disable(pwr->gx_gdsc);
-			if (ret)
-				dev_err(&gmu->pdev->dev,
-					"suspend fail: gx disable %d\n", ret);
+			if (!IS_ERR_OR_NULL(pwr->gx_gdsc)) {
+				ret = regulator_disable(pwr->gx_gdsc);
+				if (ret)
+					dev_err(&gmu->pdev->dev,
+						"suspend fail: gx disable %d\n", ret);
+			}
 
 			if (adreno_is_a660(adreno_dev))
 				gmu_core_regrmw(device, A6XX_GPU_CPR_FSM_CTL,

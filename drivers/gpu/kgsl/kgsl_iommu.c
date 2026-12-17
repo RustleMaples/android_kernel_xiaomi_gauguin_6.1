@@ -2642,7 +2642,9 @@ int kgsl_iommu_bind(struct kgsl_device *device, struct platform_device *pdev)
 	}
 
 	/* Get the CX regulator if it is available */
-	iommu->cx_gdsc = devm_regulator_get(&pdev->dev, "vddcx");
+	iommu->cx_gdsc = devm_regulator_get_optional(&pdev->dev, "vddcx");
+	if (IS_ERR(iommu->cx_gdsc))
+		iommu->cx_gdsc = NULL;
 
 	set_bit(KGSL_MMU_PAGED, &mmu->features);
 

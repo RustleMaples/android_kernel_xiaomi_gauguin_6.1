@@ -1399,18 +1399,26 @@ int kgsl_pwrctrl_probe_regulators(struct kgsl_device *device,
 {
 	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
 
-	pwr->cx_gdsc = devm_regulator_get(&pdev->dev, "vddcx");
+	pwr->cx_gdsc = devm_regulator_get_optional(&pdev->dev, "vddcx");
 	if (IS_ERR(pwr->cx_gdsc)) {
-		if (PTR_ERR(pwr->cx_gdsc) != -EPROBE_DEFER)
-			dev_err(&pdev->dev, "Couldn't get the vddcx gdsc\n");
-		return PTR_ERR(pwr->cx_gdsc);
+		if (PTR_ERR(pwr->cx_gdsc) == -ENODEV) {
+			pwr->cx_gdsc = NULL;
+		} else {
+			if (PTR_ERR(pwr->cx_gdsc) != -EPROBE_DEFER)
+				dev_err(&pdev->dev, "Couldn't get the vddcx gdsc\n");
+			return PTR_ERR(pwr->cx_gdsc);
+		}
 	}
 
-	pwr->gx_gdsc = devm_regulator_get(&pdev->dev, "vdd");
+	pwr->gx_gdsc = devm_regulator_get_optional(&pdev->dev, "vdd");
 	if (IS_ERR(pwr->gx_gdsc)) {
-		if (PTR_ERR(pwr->gx_gdsc) != -EPROBE_DEFER)
-			dev_err(&pdev->dev, "Couldn't get the vdd gdsc\n");
-		return PTR_ERR(pwr->gx_gdsc);
+		if (PTR_ERR(pwr->gx_gdsc) == -ENODEV) {
+			pwr->gx_gdsc = NULL;
+		} else {
+			if (PTR_ERR(pwr->gx_gdsc) != -EPROBE_DEFER)
+				dev_err(&pdev->dev, "Couldn't get the vdd gdsc\n");
+			return PTR_ERR(pwr->gx_gdsc);
+		}
 	}
 
 	return 0;
