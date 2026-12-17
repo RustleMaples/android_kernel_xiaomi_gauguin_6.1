@@ -103,6 +103,8 @@ jobs:
             CONFIG_QCOM_SECURE_BUFFER
             CONFIG_QCOM_DMABUF_HEAPS
             CONFIG_QCOM_LAZY_MAPPING
+            CONFIG_CHR_DEV_SG
+            CONFIG_QCOM_KGSL
           )
           FAILED=0
           for sym in "${REQUIRED_Y[@]}"; do
