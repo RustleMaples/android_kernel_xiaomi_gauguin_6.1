@@ -27,6 +27,7 @@
 #include <linux/rbtree.h>
 #include <linux/sched.h>
 #include <linux/sched/task.h>
+#include <linux/string.h>
 #include <linux/seq_file.h>
 #include <linux/slab.h>
 #include <linux/uaccess.h>
@@ -1151,8 +1152,9 @@ out:
 
 static int ion_open_trace(struct inode *inode, struct file *file)
 {
-	pr_info("trace open comm=%s pid=%d\n", current->comm,
-		task_pid_nr(current));
+	if (!strcmp(current->comm, "qseecomd"))
+		pr_info("trace open comm=%s pid=%d\n", current->comm,
+			task_pid_nr(current));
 	return 0;
 }
 
@@ -1161,8 +1163,9 @@ static long ion_ioctl_trace(struct file *filp, unsigned int cmd,
 {
 	long ret = ion_ioctl(filp, cmd, arg);
 
-	pr_info("trace ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd, ret,
-		current->comm, task_pid_nr(current));
+	if (!strcmp(current->comm, "qseecomd"))
+		pr_info("trace ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd,
+			ret, current->comm, task_pid_nr(current));
 	return ret;
 }
 
