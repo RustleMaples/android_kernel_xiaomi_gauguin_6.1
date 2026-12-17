@@ -25,6 +25,7 @@
 #include <linux/mm.h>
 #include <linux/mm_types.h>
 #include <linux/rbtree.h>
+#include <linux/sched.h>
 #include <linux/sched/task.h>
 #include <linux/seq_file.h>
 #include <linux/slab.h>
@@ -1148,9 +1149,27 @@ out:
 	return ret;
 }
 
+static int ion_open_trace(struct inode *inode, struct file *file)
+{
+	pr_info("trace open comm=%s pid=%d\n", current->comm,
+		task_pid_nr(current));
+	return 0;
+}
+
+static long ion_ioctl_trace(struct file *filp, unsigned int cmd,
+			    unsigned long arg)
+{
+	long ret = ion_ioctl(filp, cmd, arg);
+
+	pr_info("trace ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd, ret,
+		current->comm, task_pid_nr(current));
+	return ret;
+}
+
 static const struct file_operations ion_fops = {
 	.owner          = THIS_MODULE,
-	.unlocked_ioctl = ion_ioctl,
+	.open           = ion_open_trace,
+	.unlocked_ioctl = ion_ioctl_trace,
 	.compat_ioctl	= compat_ptr_ioctl,
 };
 

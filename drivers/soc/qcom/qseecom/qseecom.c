@@ -8603,13 +8603,32 @@ static int qseecom_release(struct inode *inode, struct file *file)
 	return ret;
 }
 
+static int qseecom_open_trace(struct inode *inode, struct file *file)
+{
+	int ret = qseecom_open(inode, file);
+
+	pr_info("trace open ret=%d comm=%s pid=%d\n", ret, current->comm,
+		task_pid_nr(current));
+	return ret;
+}
+
+static long qseecom_ioctl_trace(struct file *file, unsigned int cmd,
+				unsigned long arg)
+{
+	long ret = qseecom_ioctl(file, cmd, arg);
+
+	pr_info("trace ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd, ret,
+		current->comm, task_pid_nr(current));
+	return ret;
+}
+
 static const struct file_operations qseecom_fops = {
 	.owner = THIS_MODULE,
-	.unlocked_ioctl = qseecom_ioctl,
+	.unlocked_ioctl = qseecom_ioctl_trace,
 #ifdef CONFIG_COMPAT
 	.compat_ioctl = qseecom_ioctl_32bit,
 #endif
-	.open = qseecom_open,
+	.open = qseecom_open_trace,
 	.release = qseecom_release
 };
 
