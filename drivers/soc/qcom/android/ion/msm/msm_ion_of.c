@@ -382,4 +382,9 @@ static int __init msm_ion_init(void)
 	return platform_driver_register(&msm_ion_driver);
 }
 
-subsys_initcall(msm_ion_init);
+/*
+ * misc_init() is a subsys_initcall and is linked after this driver. The ION
+ * misc device cannot be registered until the misc class exists, so register
+ * the platform driver one initcall level later.
+ */
+device_initcall(msm_ion_init);
