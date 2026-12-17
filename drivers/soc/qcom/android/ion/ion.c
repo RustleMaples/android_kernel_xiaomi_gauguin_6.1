@@ -22,6 +22,7 @@
 #include <linux/list.h>
 #include <linux/memblock.h>
 #include <linux/miscdevice.h>
+#include <linux/proc_fs.h>
 #include <linux/mm.h>
 #include <linux/mm_types.h>
 #include <linux/rbtree.h>
@@ -29,6 +30,7 @@
 #include <linux/sched/task.h>
 #include <linux/string.h>
 #include <linux/seq_file.h>
+#include <linux/stdarg.h>
 #include <linux/slab.h>
 #include <linux/uaccess.h>
 #include <linux/vmalloc.h>
@@ -1150,11 +1152,55 @@ out:
 	return ret;
 }
 
+#define ION_TRACE_SIZE 32768
+static char ion_trace_buf[ION_TRACE_SIZE];
+static size_t ion_trace_len;
+static DEFINE_MUTEX(ion_trace_lock);
+
+static void ion_trace_add(const char *fmt, ...)
+{
+	va_list args;
+	int n;
+
+	mutex_lock(&ion_trace_lock);
+	if (ion_trace_len < ION_TRACE_SIZE - 1) {
+		va_start(args, fmt);
+		n = vscnprintf(ion_trace_buf + ion_trace_len,
+			       ION_TRACE_SIZE - ion_trace_len, fmt, args);
+		va_end(args);
+		ion_trace_len += n;
+	}
+	mutex_unlock(&ion_trace_lock);
+}
+
+static int ion_trace_show(struct seq_file *m, void *v)
+{
+	mutex_lock(&ion_trace_lock);
+	seq_write(m, ion_trace_buf, ion_trace_len);
+	mutex_unlock(&ion_trace_lock);
+	return 0;
+}
+
+static int ion_trace_open(struct inode *inode, struct file *file)
+{
+	return single_open(file, ion_trace_show, NULL);
+}
+
+static const struct proc_ops ion_trace_proc_ops = {
+	.proc_open = ion_trace_open,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = single_release,
+};
+
 static int ion_open_trace(struct inode *inode, struct file *file)
 {
-	if (!strcmp(current->comm, "qseecomd"))
+	if (!strcmp(current->comm, "qseecomd")) {
+		ion_trace_add("open comm=%s pid=%d\n", current->comm,
+			      task_pid_nr(current));
 		pr_info("trace open comm=%s pid=%d\n", current->comm,
 			task_pid_nr(current));
+	}
 	return 0;
 }
 
@@ -1163,9 +1209,12 @@ static long ion_ioctl_trace(struct file *filp, unsigned int cmd,
 {
 	long ret = ion_ioctl(filp, cmd, arg);
 
-	if (!strcmp(current->comm, "qseecomd"))
+	if (!strcmp(current->comm, "qseecomd")) {
+		ion_trace_add("ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd,
+			      ret, current->comm, task_pid_nr(current));
 		pr_info("trace ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd,
 			ret, current->comm, task_pid_nr(current));
+	}
 	return ret;
 }
 
@@ -1366,6 +1415,7 @@ struct ion_device *ion_device_create(void)
 	mutex_init(&idev->buffer_lock);
 	init_rwsem(&idev->lock);
 	plist_head_init(&idev->heaps);
+	proc_create("ion_trace", 0444, NULL, &ion_trace_proc_ops);
 	internal_dev = idev;
 	return idev;
 

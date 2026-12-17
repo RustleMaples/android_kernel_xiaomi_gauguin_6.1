@@ -14,6 +14,10 @@
 #include <linux/fs.h>
 #include <linux/platform_device.h>
 #include <linux/debugfs.h>
+#include <linux/proc_fs.h>
+#include <linux/seq_file.h>
+#include <linux/stdarg.h>
+#include <linux/string.h>
 #include <linux/cdev.h>
 #include <linux/uaccess.h>
 #include <linux/sched.h>
@@ -8603,12 +8607,56 @@ static int qseecom_release(struct inode *inode, struct file *file)
 	return ret;
 }
 
+#define QSEE_TRACE_SIZE 32768
+static char qsee_trace_buf[QSEE_TRACE_SIZE];
+static size_t qsee_trace_len;
+static DEFINE_MUTEX(qsee_trace_lock);
+
+static void qsee_trace_add(const char *fmt, ...)
+{
+	va_list args;
+	int n;
+
+	mutex_lock(&qsee_trace_lock);
+	if (qsee_trace_len < QSEE_TRACE_SIZE - 1) {
+		va_start(args, fmt);
+		n = vscnprintf(qsee_trace_buf + qsee_trace_len,
+			       QSEE_TRACE_SIZE - qsee_trace_len, fmt, args);
+		va_end(args);
+		qsee_trace_len += n;
+	}
+	mutex_unlock(&qsee_trace_lock);
+}
+
+static int qsee_trace_show(struct seq_file *m, void *v)
+{
+	mutex_lock(&qsee_trace_lock);
+	seq_write(m, qsee_trace_buf, qsee_trace_len);
+	mutex_unlock(&qsee_trace_lock);
+	return 0;
+}
+
+static int qsee_trace_open(struct inode *inode, struct file *file)
+{
+	return single_open(file, qsee_trace_show, NULL);
+}
+
+static const struct proc_ops qsee_trace_proc_ops = {
+	.proc_open = qsee_trace_open,
+	.proc_read = seq_read,
+	.proc_lseek = seq_lseek,
+	.proc_release = single_release,
+};
+
 static int qseecom_open_trace(struct inode *inode, struct file *file)
 {
 	int ret = qseecom_open(inode, file);
 
-	pr_info("trace open ret=%d comm=%s pid=%d\n", ret, current->comm,
-		task_pid_nr(current));
+	qsee_trace_add("open ret=%d comm=%s pid=%d\n", ret, current->comm,
+		       task_pid_nr(current));
+	if (!strcmp(current->comm, "qseecomd"))
+		pr_info("trace open ret=%d comm=%s pid=%d\n", ret,
+			current->comm, task_pid_nr(current));
 	return ret;
 }
 
@@ -8617,8 +8665,11 @@ static long qseecom_ioctl_trace(struct file *file, unsigned int cmd,
 {
 	long ret = qseecom_ioctl(file, cmd, arg);
 
-	pr_info("trace ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd, ret,
-		current->comm, task_pid_nr(current));
+	qsee_trace_add("ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd, ret,
+		       current->comm, task_pid_nr(current));
+	if (!strcmp(current->comm, "qseecomd"))
+		pr_info("trace ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd,
+			ret, current->comm, task_pid_nr(current));
 	return ret;
 }
 
@@ -10075,6 +10126,7 @@ static struct platform_driver qseecom_plat_driver = {
 
 static int qseecom_init(void)
 {
+	proc_create("qsee_trace", 0444, NULL, &qsee_trace_proc_ops);
 	return platform_driver_register(&qseecom_plat_driver);
 }
 
