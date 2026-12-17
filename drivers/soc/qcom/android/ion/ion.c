@@ -1195,12 +1195,10 @@ static const struct proc_ops ion_trace_proc_ops = {
 
 static int ion_open_trace(struct inode *inode, struct file *file)
 {
-	if (!strcmp(current->comm, "qseecomd")) {
-		ion_trace_add("open comm=%s pid=%d\n", current->comm,
-			      task_pid_nr(current));
-		pr_info("trace open comm=%s pid=%d\n", current->comm,
-			task_pid_nr(current));
-	}
+	ion_trace_add("open comm=%s pid=%d\n", current->comm,
+		      task_pid_nr(current));
+	pr_info("trace open comm=%s pid=%d\n", current->comm,
+		task_pid_nr(current));
 	return 0;
 }
 
@@ -1209,7 +1207,7 @@ static long ion_ioctl_trace(struct file *filp, unsigned int cmd,
 {
 	long ret = ion_ioctl(filp, cmd, arg);
 
-	if (!strcmp(current->comm, "qseecomd")) {
+	if (!strcmp(current->comm, "qseecomd") || ret) {
 		ion_trace_add("ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd,
 			      ret, current->comm, task_pid_nr(current));
 		pr_info("trace ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd,

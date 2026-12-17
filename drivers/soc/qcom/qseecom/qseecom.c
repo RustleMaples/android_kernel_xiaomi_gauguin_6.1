@@ -46,6 +46,9 @@
 #include <linux/kthread.h>
 #include <linux/dma-map-ops.h>
 #include <linux/cma.h>
+#include <linux/namei.h>
+#include <linux/workqueue.h>
+#include <linux/jiffies.h>
 #include <linux/of_platform.h>
 #include <linux/interconnect.h>
 #include <linux/of_reserved_mem.h>
@@ -8648,15 +8651,48 @@ static const struct proc_ops qsee_trace_proc_ops = {
 	.proc_release = single_release,
 };
 
+static void qseecom_debug_check_node(const char *path)
+{
+	struct inode *inode;
+	struct path p;
+	int ret;
+
+	ret = kern_path(path, LOOKUP_FOLLOW, &p);
+	if (ret) {
+		pr_err("debug: node %s missing err=%d\n", path, ret);
+		return;
+	}
+	inode = d_inode(p.dentry);
+	pr_err("debug: node %s mode=%o uid=%u gid=%u rdev=%u\n",
+	       path, inode->i_mode, inode->i_uid.val, inode->i_gid.val,
+	       (unsigned int)inode->i_rdev);
+	path_put(&p);
+}
+
+static void qseecom_debug_node_work(struct work_struct *work)
+{
+	qseecom_debug_check_node("/dev/qseecom");
+	qseecom_debug_check_node("/dev/ion");
+}
+
+static void qseecom_debug_panic_work(struct work_struct *work)
+{
+	panic("QSEECOM debug timeout\n");
+}
+
+static DECLARE_DELAYED_WORK(qseecom_debug_node_dwork,
+			    qseecom_debug_node_work);
+static DECLARE_DELAYED_WORK(qseecom_debug_panic_dwork,
+			    qseecom_debug_panic_work);
+
 static int qseecom_open_trace(struct inode *inode, struct file *file)
 {
 	int ret = qseecom_open(inode, file);
 
 	qsee_trace_add("open ret=%d comm=%s pid=%d\n", ret, current->comm,
 		       task_pid_nr(current));
-	if (!strcmp(current->comm, "qseecomd"))
-		pr_info("trace open ret=%d comm=%s pid=%d\n", ret,
-			current->comm, task_pid_nr(current));
+	pr_info("trace open ret=%d comm=%s pid=%d\n", ret, current->comm,
+		task_pid_nr(current));
 	return ret;
 }
 
@@ -8667,7 +8703,7 @@ static long qseecom_ioctl_trace(struct file *file, unsigned int cmd,
 
 	qsee_trace_add("ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd, ret,
 		       current->comm, task_pid_nr(current));
-	if (!strcmp(current->comm, "qseecomd"))
+	if (!strcmp(current->comm, "qseecomd") || ret)
 		pr_info("trace ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd,
 			ret, current->comm, task_pid_nr(current));
 	return ret;
@@ -10127,6 +10163,10 @@ static struct platform_driver qseecom_plat_driver = {
 static int qseecom_init(void)
 {
 	proc_create("qsee_trace", 0444, NULL, &qsee_trace_proc_ops);
+	schedule_delayed_work(&qseecom_debug_node_dwork,
+			      msecs_to_jiffies(12000));
+	schedule_delayed_work(&qseecom_debug_panic_dwork,
+			      msecs_to_jiffies(20000));
 	return platform_driver_register(&qseecom_plat_driver);
 }
 
