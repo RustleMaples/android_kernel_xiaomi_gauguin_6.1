@@ -6,9 +6,11 @@
 
 /dts-v1/;
 
+#include <dt-bindings/clock/qcom,gpucc-sm6350.h>
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
+#include <dt-bindings/power/qcom-rpmpd.h>
 #include <dt-bindings/regulator/qcom,rpmh-regulator.h>
 #include "sm7225.dtsi"
 #include "pm6150l.dtsi"
@@ -580,4 +582,20 @@
 
 &wifi {
 	status = "disabled";
+};
+
+&soc {
+	gpucc: clock-controller@3d90000 {
+		compatible = "qcom,sm6350-gpucc";
+		reg = <0 0x03d90000 0 0x9000>;
+		clocks = <&rpmhcc RPMH_CXO_CLK>,
+			 <&gcc GCC_GPU_GPLL0_CLK>,
+			 <&gcc GCC_GPU_GPLL0_DIV_CLK>;
+		clock-names = "bi_tcxo",
+			      "gcc_gpu_gpll0_clk_src",
+			      "gcc_gpu_gpll0_div_clk_src";
+		#clock-cells = <1>;
+		#reset-cells = <1>;
+		#power-domain-cells = <1>;
+	};
 };
