@@ -1307,6 +1307,8 @@ static int qseecom_create_bridge_for_secbuf(int ion_fd, struct dma_buf *dmabuf,
 	uint32_t *vmid_list;
 	uint32_t *perms_list;
 	uint32_t nelems = 0;
+	const int *vmids_ro, *perms_ro;
+	int nr_ro;
 	struct scatterlist *sg = sgt->sgl;
 
 	if (!qtee_shmbridge_is_enabled())
@@ -1321,7 +1323,16 @@ static int qseecom_create_bridge_for_secbuf(int ion_fd, struct dma_buf *dmabuf,
 		return 0;
 	}
 
-	if (mem_buf_dma_buf_exclusive_owner(dmabuf) || (sgt->nents != 1)) {
+	if (sgt->nents != 1) {
+		pr_debug("just create bridge for contiguous secure buf\n");
+		return 0;
+	}
+
+	/* Legacy /dev/ion HLOS buffers are not mem_buf wrappers; skip bridge */
+	if (mem_buf_dma_buf_get_vmperm(dmabuf, &vmids_ro, &perms_ro, &nr_ro))
+		return 0;
+
+	if (mem_buf_dma_buf_exclusive_owner(dmabuf)) {
 		pr_debug("just create bridge for contiguous secure buf\n");
 		return 0;
 	}
