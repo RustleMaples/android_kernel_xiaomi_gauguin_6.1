@@ -12,6 +12,7 @@
 #include <linux/of_platform.h>
 #include <linux/of_device.h>
 #include <linux/of_address.h>
+#include <linux/of_reserved_mem.h>
 #include <linux/cma.h>
 #include "../ion.h"
 
@@ -225,6 +226,15 @@ static struct ion_platform_data *msm_ion_parse_dt(struct platform_device *pdev)
 			goto free_heaps;
 		}
 		of_dma_configure(&new_dev->dev, node, true);
+		if (of_find_property(node, "memory-region", NULL)) {
+			ret = of_reserved_mem_device_init_by_idx(&new_dev->dev,
+								 node, 0);
+			if (ret) {
+				pr_err("%s: failed to init reserved memory for heap %s: %d\n",
+				       __func__, node->name, ret);
+				goto free_heaps;
+			}
+		}
 
 		pdata->heaps[idx].priv = &new_dev->dev;
 		val = of_get_address(node, 0, NULL, NULL);
