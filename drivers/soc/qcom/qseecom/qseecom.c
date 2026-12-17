@@ -14,10 +14,6 @@
 #include <linux/fs.h>
 #include <linux/platform_device.h>
 #include <linux/debugfs.h>
-#include <linux/proc_fs.h>
-#include <linux/seq_file.h>
-#include <linux/stdarg.h>
-#include <linux/string.h>
 #include <linux/cdev.h>
 #include <linux/uaccess.h>
 #include <linux/sched.h>
@@ -46,9 +42,6 @@
 #include <linux/kthread.h>
 #include <linux/dma-map-ops.h>
 #include <linux/cma.h>
-#include <linux/namei.h>
-#include <linux/workqueue.h>
-#include <linux/jiffies.h>
 #include <linux/of_platform.h>
 #include <linux/interconnect.h>
 #include <linux/of_reserved_mem.h>
@@ -8621,116 +8614,13 @@ static int qseecom_release(struct inode *inode, struct file *file)
 	return ret;
 }
 
-#define QSEE_TRACE_SIZE 32768
-static char qsee_trace_buf[QSEE_TRACE_SIZE];
-static size_t qsee_trace_len;
-static DEFINE_MUTEX(qsee_trace_lock);
-
-static void qsee_trace_add(const char *fmt, ...)
-{
-	va_list args;
-	int n;
-
-	mutex_lock(&qsee_trace_lock);
-	if (qsee_trace_len < QSEE_TRACE_SIZE - 1) {
-		va_start(args, fmt);
-		n = vscnprintf(qsee_trace_buf + qsee_trace_len,
-			       QSEE_TRACE_SIZE - qsee_trace_len, fmt, args);
-		va_end(args);
-		qsee_trace_len += n;
-	}
-	mutex_unlock(&qsee_trace_lock);
-}
-
-static int qsee_trace_show(struct seq_file *m, void *v)
-{
-	mutex_lock(&qsee_trace_lock);
-	seq_write(m, qsee_trace_buf, qsee_trace_len);
-	mutex_unlock(&qsee_trace_lock);
-	return 0;
-}
-
-static int qsee_trace_open(struct inode *inode, struct file *file)
-{
-	return single_open(file, qsee_trace_show, NULL);
-}
-
-static const struct proc_ops qsee_trace_proc_ops = {
-	.proc_open = qsee_trace_open,
-	.proc_read = seq_read,
-	.proc_lseek = seq_lseek,
-	.proc_release = single_release,
-};
-
-static void qseecom_debug_check_node(const char *path)
-{
-	struct inode *inode;
-	struct path p;
-	int ret;
-
-	ret = kern_path(path, LOOKUP_FOLLOW, &p);
-	if (ret) {
-		pr_err("debug: node %s missing err=%d\n", path, ret);
-		return;
-	}
-	inode = d_inode(p.dentry);
-	pr_err("debug: node %s mode=%o uid=%u gid=%u rdev=%u\n",
-	       path, inode->i_mode, inode->i_uid.val, inode->i_gid.val,
-	       (unsigned int)inode->i_rdev);
-	path_put(&p);
-}
-
-static void qseecom_debug_node_work(struct work_struct *work)
-{
-	qseecom_debug_check_node("/dev/qseecom");
-	qseecom_debug_check_node("/dev/ion");
-	qseecom_debug_check_node("/dev/sg0");
-	qseecom_debug_check_node("/dev/sg1");
-	qseecom_debug_check_node("/dev/sg2");
-	qseecom_debug_check_node("/dev/block/sda2");
-}
-
-static void qseecom_debug_panic_work(struct work_struct *work)
-{
-	panic("QSEECOM debug timeout\n");
-}
-
-static DECLARE_DELAYED_WORK(qseecom_debug_node_dwork,
-			    qseecom_debug_node_work);
-static DECLARE_DELAYED_WORK(qseecom_debug_panic_dwork,
-			    qseecom_debug_panic_work);
-
-static int qseecom_open_trace(struct inode *inode, struct file *file)
-{
-	int ret = qseecom_open(inode, file);
-
-	qsee_trace_add("open ret=%d comm=%s pid=%d\n", ret, current->comm,
-		       task_pid_nr(current));
-	pr_info("trace open ret=%d comm=%s pid=%d\n", ret, current->comm,
-		task_pid_nr(current));
-	return ret;
-}
-
-static long qseecom_ioctl_trace(struct file *file, unsigned int cmd,
-				unsigned long arg)
-{
-	long ret = qseecom_ioctl(file, cmd, arg);
-
-	qsee_trace_add("ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd, ret,
-		       current->comm, task_pid_nr(current));
-	if (!strcmp(current->comm, "qseecomd") || ret)
-		pr_info("trace ioctl cmd=0x%x ret=%ld comm=%s pid=%d\n", cmd,
-			ret, current->comm, task_pid_nr(current));
-	return ret;
-}
-
 static const struct file_operations qseecom_fops = {
 	.owner = THIS_MODULE,
-	.unlocked_ioctl = qseecom_ioctl_trace,
+	.unlocked_ioctl = qseecom_ioctl,
 #ifdef CONFIG_COMPAT
 	.compat_ioctl = qseecom_ioctl_32bit,
 #endif
-	.open = qseecom_open_trace,
+	.open = qseecom_open,
 	.release = qseecom_release
 };
 
@@ -10177,11 +10067,6 @@ static struct platform_driver qseecom_plat_driver = {
 
 static int qseecom_init(void)
 {
-	proc_create("qsee_trace", 0444, NULL, &qsee_trace_proc_ops);
-	schedule_delayed_work(&qseecom_debug_node_dwork,
-			      msecs_to_jiffies(12000));
-	schedule_delayed_work(&qseecom_debug_panic_dwork,
-			      msecs_to_jiffies(20000));
 	return platform_driver_register(&qseecom_plat_driver);
 }
 
