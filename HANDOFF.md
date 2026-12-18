@@ -91,3 +91,7 @@
 - **触控**：`touch-drivers`（`nt36xxx`）
 - **充电/电池/音频/WiFi/相机**：`bq2597x` / `ds28e16`、`audio-kernel`、`qcacld-3.0` + `icnss2`、`camera-kernel`。
 - **参考资料**：`sakurakingfifth-debug/ebba-nordce-Mainline-Kernel-sm7225`（同 SM7225 的 6.12 mainline `REPORT.md`，仅作思路参考，勿直接照搬 6.12 API 或他机 DTS）。
+
+## 2026-12-18 PC 实测更新
+#44 的 Image 缺失 KGSL。Kbuild 强制覆盖为模块，#45 42d004389 修复并校验最终 Image。使用手机根目录 backup_4.19_boot.img 的 ramdisk 打包，fastboot boot 实测 6.1 ADB 和 zygote 正常。kgsl-3d、GPUCC、GMU、kgsl-iommu 已绑定，3da0000.iommu 和 gfx3d_secure 未绑定，无 /dev/kgsl-3d0，SDM drmOpen 失败。已恢复原厂 DTBO，SHA256 c1a86b1cdc42a9531a3c0e178d057061e2f596f98bc88fc6bd1d3dfde9849a04，4.19 启动和 LTE 正常。
+下一版按 lito 原厂 msm-arm-smmu-lito.dtsi 修正 1 个全局和 8 个上下文 IRQ。原来 2 个 IRQ 全部作为全局 IRQ，arm-smmu.c 会拒绝 0 个上下文 IRQ。待实测，写 dtbo 前重新确认。无需改写 boot。

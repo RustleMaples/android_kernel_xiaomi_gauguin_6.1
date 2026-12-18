@@ -620,10 +620,17 @@
 	kgsl_smmu: iommu@3da0000 {
 		compatible = "qcom,adreno-smmu", "arm,mmu-500";
 		reg = <0 0x03da0000 0 0x10000>;
-		#global-interrupts = <2>;
+		#global-interrupts = <1>;
 		#iommu-cells = <2>;
-		interrupts = <GIC_SPI 302 IRQ_TYPE_LEVEL_HIGH>,
-			     <GIC_SPI 303 IRQ_TYPE_LEVEL_HIGH>;
+		interrupts = <GIC_SPI 673 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 678 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 679 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 680 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 681 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 682 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 683 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 684 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 685 IRQ_TYPE_LEVEL_HIGH>;
 		clocks = <&gcc GCC_GPU_MEMNOC_GFX_CLK>,
 			 <&gcc GCC_GPU_SNOC_DVM_GFX_CLK>,
 			 <&gpucc GPU_CC_AHB_CLK>;
