@@ -150,10 +150,22 @@ jobs:
           test "$(fdtget -t u "$dtb" "$smmu" interrupts)" = "0 229 4 0 231 4 0 364 4 0 365 4 0 366 4 0 367 4 0 368 4 0 369 4 0 370 4 0 371 4"
           test "$(fdtget -t x "$dtb" "$kgsl/gfx3d_user" qcom,gpu-offset)" = "48000"
           pwr="/soc/qcom,kgsl-3d0@3d00000/qcom,gpu-pwrlevel-bins/qcom,gpu-pwrlevels-0"
-          test "$(fdtget -t u "$dtb" "$pwr/qcom,gpu-pwrlevel@0" qcom,gpu-freq)" = "800000000"
-          test "$(fdtget -t u "$dtb" "$pwr/qcom,gpu-pwrlevel@0" qcom,level)" = "384"
-          test "$(fdtget -t u "$dtb" "$pwr/qcom,gpu-pwrlevel@5" qcom,gpu-freq)" = "253000000"
-          test "$(fdtget -t u "$dtb" "$pwr/qcom,gpu-pwrlevel@5" qcom,level)" = "64"
+          test "$(fdtget -t u "$dtb" "$pwr" qcom,speed-bin)" = 0
+          i=0
+          while read -r freq corner bus; do
+            node="$pwr/qcom,gpu-pwrlevel@$i"
+            test "$(fdtget -t u "$dtb" "$node" qcom,gpu-freq)" = "$freq"
+            test "$(fdtget -t u "$dtb" "$node" qcom,level)" = "$corner"
+            test "$(fdtget -t u "$dtb" "$node" qcom,bus-freq)" = "$bus"
+            i=$((i+1))
+          done <<'LEVELS'
+          800000000 384 12
+          650000000 320 10
+          565000000 256 9
+          430000000 192 8
+          355000000 128 7
+          253000000 64 5
+          LEVELS
           make -j$(nproc) "${MAKE_ARGS[@]}" Image
           grep -aFq 'qcom,kgsl-3d0' out/arch/arm64/boot/Image
           grep -aFq 'gpu_model' out/arch/arm64/boot/Image

@@ -107,5 +107,8 @@ console-ramoops-0 部分字符损坏。约 0.471 秒 T10 输出 3da0000.iommu SM
 下一版撤销 Lito 时钟，修正 SMMU 与 KGSL 基址、IRQ、SID、保护区和 GPU/GMU 资源。CI 校验编译后的 DTB。待验证 ID0、上下文绑定和 /dev/kgsl-3d0。尚未移植 attach-impl-defs。测试前单独确认，仍需恢复原厂 DTBO。
 
 #48 实测补充
-修正 Lagoon SMMU 后，3d40000.iommu、user/secure context、GMU 与 GPUCC 均绑定成功。KGSL 主探测因 qcom,level 缺失返回 -EINVAL。实机 speed-bin 169 对应原厂六档 800/650/565/430/355/253 MHz，电压角 384/320/256/144/128/64，bus-freq 12/10/9/8/7/5；低频档 bus-min/max 按 Lagoon 原表。按旧 Lagoon MSM-bus DDR vectors 转成 KGSL kB/s 表。
+修正 Lagoon SMMU 后，3d40000.iommu、user/secure context、GMU 与 GPUCC 均绑定成功。KGSL 主探测因 qcom,level 缺失返回 -EINVAL。实机可用频率与原厂表 169 一致，未确认熔丝值。六档 800/650/565/430/355/253 MHz，电压角 384/320/256/192/128/64，bus-freq 12/10/9/8/7/5；低频档 bus-min/max 按 Lagoon 原表。按旧 Lagoon MSM-bus DDR vectors 转成 KGSL kB/s 表。
 原厂 DTBO 已恢复并校验，4.19 与 LTE 正常。指纹 HAL 服务存在、/dev/goodix_fp 存在，但 Android framework 报 HIDL daemon null；这不是 #48 试启动残留的 6.1 内核，需与 GPU Bring-up 分开调查。
+
+#50 仅编译，勿测试。当前 6.1 DTS 无 speed_bin NVMEM，驱动匹配 0。下一版使用本机实测六档作为 bin 0，其他设备应先验证频率上限。同步 OPP，430 MHz 用 SVS_L1 (192)，CI 核对每档。
+4.19 指纹 HAL 在 setActiveGroup 崩溃一次，重启后 FPC 初始化成功，用户实测解锁通过。无需重录。尚未定位首次初始化失败原因。
