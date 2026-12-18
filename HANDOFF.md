@@ -112,3 +112,7 @@ console-ramoops-0 部分字符损坏。约 0.471 秒 T10 输出 3da0000.iommu SM
 
 #50 仅编译，勿测试。当前 6.1 DTS 无 speed_bin NVMEM，驱动匹配 0。下一版使用本机实测六档作为 bin 0，其他设备应先验证频率上限。同步 OPP，430 MHz 用 SVS_L1 (192)，CI 核对每档。
 4.19 指纹 HAL 在 setActiveGroup 崩溃一次，重启后 FPC 初始化成功，用户实测解锁通过。无需重录。尚未定位首次初始化失败原因。
+
+### #51 d9245d2fb 实测
+临时启动 ADB、zygote 正常。已通过电源表解析，KGSL 已绑定 IOMMU 和 user/secure CB。GMU attach 返回 -19，主驱动未绑定，无 /dev/kgsl-3d0。pstore 文本部分损坏，本地 kgsl44/ramoops51.txt。恢复原厂 DTBO 后哈希一致，4.19、开机完成、LTE 正常。指纹记录仍为 1，近期未见 setActiveGroup 失败，本次未实际解锁验收。
+下一版按 adreno_a6xx_gmu.c 中 iommu_attach_device 的目标将 Lagoon SID 4/5 从旧子节点移至 GMU 自身。CI 核对 phandle 与 SID。未上机，须重新确认。继续查 GMU attach 和 KGSL probe 后续日志。

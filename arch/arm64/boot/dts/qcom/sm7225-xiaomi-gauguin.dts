@@ -832,16 +832,8 @@
 		clock-names = "gmu_clk", "cxo_clk", "axi_clk",
 			      "memnoc_clk", "gpu_cc_ahb";
 
-		gmu_user: gmu_user {
-			compatible = "qcom,smmu-gmu-user-cb";
-			iommus = <&kgsl_smmu 0x4>;
-			qcom,iommu-dma = "disabled";
-		};
-
-		gmu_kernel: gmu_kernel {
-			compatible = "qcom,smmu-gmu-kernel-cb";
-			iommus = <&kgsl_smmu 0x5>;
-			qcom,iommu-dma = "disabled";
-		};
+		/* A6xx KGSL attaches one domain to the GMU platform device. */
+		iommus = <&kgsl_smmu 0x4>, <&kgsl_smmu 0x5>;
+		qcom,iommu-dma = "disabled";
 	};
 };
