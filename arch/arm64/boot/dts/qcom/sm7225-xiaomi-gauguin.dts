@@ -668,6 +668,11 @@
 		power-domain-names = "cx", "gx";
 		interconnects = <&gem_noc MASTER_GRAPHICS_3D 0 &clk_virt SLAVE_EBI_CH0 0>;
 		interconnect-names = "gpu_icc_path";
+		/* Lagoon DDR levels in kB/s, matching the vendor bus vectors. */
+		qcom,bus-table-ddr = <0 400000 800000 1200000 1804800
+				      2188000 2724000 3072000 4068000
+				      5412000 6220000 7216000 8371200>;
+		qcom,bus-table-cnoc = <0 100>;
 		operating-points-v2 = <&gpu_opp_table>;
 
 		qcom,gpu-mempools {
@@ -699,28 +704,74 @@
 			#size-cells = <0>;
 			compatible = "qcom,gpu-pwrlevel-bins";
 
-			qcom,gpu-pwrlevels-0 {
+				qcom,gpu-pwrlevels-0 {
 				#address-cells = <1>;
 				#size-cells = <0>;
-				qcom,speed-bin = <0>;
-				qcom,ca-target-pwrlevel = <2>;
-				qcom,initial-pwrlevel = <3>;
+				qcom,speed-bin = <169>;
+				qcom,ca-target-pwrlevel = <4>;
+				qcom,initial-pwrlevel = <5>;
 
 				qcom,gpu-pwrlevel@0 {
 					reg = <0>;
-					qcom,gpu-freq = <625000000>;
+					qcom,gpu-freq = <800000000>;
+					qcom,level = <384>;
+					qcom,bus-freq = <12>;
+					qcom,bus-min = <10>;
+					qcom,bus-max = <12>;
 				};
+
 				qcom,gpu-pwrlevel@1 {
 					reg = <1>;
-					qcom,gpu-freq = <500000000>;
+					qcom,gpu-freq = <650000000>;
+					qcom,level = <320>;
+					qcom,bus-freq = <10>;
+					qcom,bus-min = <8>;
+					qcom,bus-max = <10>;
 				};
+
 				qcom,gpu-pwrlevel@2 {
 					reg = <2>;
-					qcom,gpu-freq = <400000000>;
+					qcom,gpu-freq = <565000000>;
+					qcom,level = <256>;
+					qcom,bus-freq = <9>;
+					qcom,bus-min = <8>;
+					qcom,bus-max = <10>;
 				};
+
 				qcom,gpu-pwrlevel@3 {
 					reg = <3>;
-					qcom,gpu-freq = <275000000>;
+					qcom,gpu-freq = <430000000>;
+					qcom,level = <144>;
+					qcom,bus-freq = <8>;
+					qcom,bus-min = <7>;
+					qcom,bus-max = <10>;
+				};
+
+				qcom,gpu-pwrlevel@4 {
+					reg = <4>;
+					qcom,gpu-freq = <355000000>;
+					qcom,level = <128>;
+					qcom,bus-freq = <7>;
+					qcom,bus-min = <5>;
+					qcom,bus-max = <8>;
+				};
+
+				qcom,gpu-pwrlevel@5 {
+					reg = <5>;
+					qcom,gpu-freq = <253000000>;
+					qcom,level = <64>;
+					qcom,bus-freq = <5>;
+					qcom,bus-min = <4>;
+					qcom,bus-max = <7>;
+				};
+
+				qcom,gpu-pwrlevel@6 {
+					reg = <6>;
+					qcom,gpu-freq = <0>;
+					qcom,level = <0>;
+					qcom,bus-freq = <0>;
+					qcom,bus-min = <0>;
+					qcom,bus-max = <0>;
 				};
 			};
 		};

@@ -149,6 +149,11 @@ jobs:
           test "$(fdtget -t u "$dtb" "$smmu" '#global-interrupts')" = "2"
           test "$(fdtget -t u "$dtb" "$smmu" interrupts)" = "0 229 4 0 231 4 0 364 4 0 365 4 0 366 4 0 367 4 0 368 4 0 369 4 0 370 4 0 371 4"
           test "$(fdtget -t x "$dtb" "$kgsl/gfx3d_user" qcom,gpu-offset)" = "48000"
+          pwr="$kgsl/../qcom,kgsl-3d0@3d00000/qcom,gpu-pwrlevel-bins/qcom,gpu-pwrlevels-0"
+          test "$(fdtget -t u "$dtb" "$pwr/qcom,gpu-pwrlevel@0" qcom,gpu-freq)" = "800000000"
+          test "$(fdtget -t u "$dtb" "$pwr/qcom,gpu-pwrlevel@0" qcom,level)" = "384"
+          test "$(fdtget -t u "$dtb" "$pwr/qcom,gpu-pwrlevel@5" qcom,gpu-freq)" = "253000000"
+          test "$(fdtget -t u "$dtb" "$pwr/qcom,gpu-pwrlevel@5" qcom,level)" = "64"
           make -j$(nproc) "${MAKE_ARGS[@]}" Image
           grep -aFq 'qcom,kgsl-3d0' out/arch/arm64/boot/Image
           grep -aFq 'gpu_model' out/arch/arm64/boot/Image

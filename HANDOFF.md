@@ -105,3 +105,7 @@ console-ramoops-0 部分字符损坏。约 0.471 秒 T10 输出 3da0000.iommu SM
 #47 和 #46 最后均停在 GPU SMMU 输出 SMMUv2 with 之后，下一步是 ID0 读。#47 PID 10 在 CPU2 停滞，CPU3 等待跨核调用。原厂 DTBO 哈希一致，4.19 和 LTE 已恢复。
 前文 Lito 推断作废。真机 /proc/device-tree/soc 下 GCC 为 Lagoon，arm,smmu-kgsl@3d40000 使用 qcom,smmu-v2，SPI 229、231 和 364–371。参照 4.19 msm-arm-smmu-lagoon.dtsi 和 lagoon-gpu.dtsi。不要再启动 #46/#47。
 下一版撤销 Lito 时钟，修正 SMMU 与 KGSL 基址、IRQ、SID、保护区和 GPU/GMU 资源。CI 校验编译后的 DTB。待验证 ID0、上下文绑定和 /dev/kgsl-3d0。尚未移植 attach-impl-defs。测试前单独确认，仍需恢复原厂 DTBO。
+
+#48 实测补充
+修正 Lagoon SMMU 后，3d40000.iommu、user/secure context、GMU 与 GPUCC 均绑定成功。KGSL 主探测因 qcom,level 缺失返回 -EINVAL。实机 speed-bin 169 对应原厂六档 800/650/565/430/355/253 MHz，电压角 384/320/256/144/128/64，bus-freq 12/10/9/8/7/5；低频档 bus-min/max 按 Lagoon 原表。按旧 Lagoon MSM-bus DDR vectors 转成 KGSL kB/s 表。
+原厂 DTBO 已恢复并校验，4.19 与 LTE 正常。指纹 HAL 服务存在、/dev/goodix_fp 存在，但 Android framework 报 HIDL daemon null；这不是 #48 试启动残留的 6.1 内核，需与 GPU Bring-up 分开调查。
