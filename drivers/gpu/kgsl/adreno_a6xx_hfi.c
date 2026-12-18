@@ -285,7 +285,9 @@ static int poll_gmu_reg(struct adreno_device *adreno_dev,
 		 * and GMU would wait for recovery.
 		 */
 		gmu_core_regread(device, A6XX_GMU_CM3_FW_INIT_RESULT, &fw_status);
-		if (fw_status & 0xE00) {
+		/* Legacy GMU boot success also sets bits in the reset mask. */
+		if ((fw_status & 0xE00) &&
+		    !(gmu->ver.core <= 0x20010004 && fw_status == 0xBABEFACE)) {
 			nmi = true;
 			break;
 		}

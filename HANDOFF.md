@@ -126,3 +126,7 @@ console-ramoops-0 部分字符损坏。约 0.471 秒 T10 输出 3da0000.iommu SM
 仅增加上述固件路径，ADB 未上线，手动进入 Fastboot 后恢复原厂 DTBO，读回 SHA-256 与备份一致，4.19、sys.boot_completed=1、LTE 正常。指纹仍有 1 条记录，HAL deaths=0，未实际验证解锁。未写 boot。
 本地 kgsl44/ramoops52fw.txt 有字符损坏。GMU 与 KGSL 已绑定，未再看到 #52 的 SQE ENOENT。约 21.98 秒发生 kgsl hfi poll abort，随后出现 CPU 停滞。adreno_a6xx_hfi.c 的 abort 分支对应 A6XX_GMU_CM3_FW_INIT_RESULT & 0xe00 非零。不能据此认定固件完全正常或确认停滞原因。
 下一步记录失败 HFI 命令、轮询目标及原始复位状态，核对 Lagoon GMU 初始化顺序。勿直接重复启动 #52-fw。新测试另行确认。
+
+### #53 3319f14b2 实测
+带 firmware_class.path=/vendor/firmware 启动，未连上 ADB，已手动返回 Fastboot，恢复原厂 DTBO 并校验。4.19 已开机。ramoops53.txt 显示第一条 HFI 命令 id=0 seq=1 hdr=0x00100500，fw_init=0xbabeface。该值在 adreno_a6xx_gmu.c 中是 core <= 0x20010004 的启动成功标记，却命中 HFI 的 0xe00 复位掩码。下一版只在轮询时排除该旧固件成功值，保留超时、快照及其他复位检测。需实测确认。
+实机 4.19 面板参数 mdss_dsi_j17_36_02_0a_dsc_video，显示移植先对照 Lagoon 的 mdss_mdp、DSI0、dispcc@af00000。尚未移植 DRM。
