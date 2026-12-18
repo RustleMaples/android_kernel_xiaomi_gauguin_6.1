@@ -633,8 +633,9 @@
 			     <GIC_SPI 685 IRQ_TYPE_LEVEL_HIGH>;
 		clocks = <&gcc GCC_GPU_MEMNOC_GFX_CLK>,
 			 <&gcc GCC_GPU_SNOC_DVM_GFX_CLK>,
-			 <&gpucc GPU_CC_AHB_CLK>;
-		clock-names = "bus", "iface", "ahb";
+			 <&gpucc GPU_CC_AHB_CLK>,
+			 <&gpucc GPU_CC_HLOS1_VOTE_GPU_SMMU_CLK>;
+		clock-names = "bus", "iface", "ahb", "smmu";
 		power-domains = <&gpucc GPU_CX_GDSC>;
 	};
 

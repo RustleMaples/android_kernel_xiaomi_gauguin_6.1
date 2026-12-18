@@ -95,3 +95,8 @@
 ## 2026-12-18 PC 实测更新
 #44 的 Image 缺失 KGSL。Kbuild 强制覆盖为模块，#45 42d004389 修复并校验最终 Image。使用手机根目录 backup_4.19_boot.img 的 ramdisk 打包，fastboot boot 实测 6.1 ADB 和 zygote 正常。kgsl-3d、GPUCC、GMU、kgsl-iommu 已绑定，3da0000.iommu 和 gfx3d_secure 未绑定，无 /dev/kgsl-3d0，SDM drmOpen 失败。已恢复原厂 DTBO，SHA256 c1a86b1cdc42a9531a3c0e178d057061e2f596f98bc88fc6bd1d3dfde9849a04，4.19 启动和 LTE 正常。
 下一版按 lito 原厂 msm-arm-smmu-lito.dtsi 修正 1 个全局和 8 个上下文 IRQ。原来 2 个 IRQ 全部作为全局 IRQ，arm-smmu.c 会拒绝 0 个上下文 IRQ。待实测，写 dtbo 前重新确认。无需改写 boot。
+
+### #46 fae20744f 实测
+三个 Release 文件 SHA-256 通过。临时启动后 ADB 未上线，手动返回 Fastboot 后恢复原厂 DTBO，哈希与上文一致，4.19 启动完成，LTE 恢复。未写 boot。
+console-ramoops-0 部分字符损坏。约 0.471 秒 T10 输出 3da0000.iommu SMMUv2 with 后未见该 probe 完成，随后 CPU7 RCU stall 指向 PID 10 deferred_probe_work_func。不能据此确定具体挂起指令。
+下一版仅补齐 4.19 gpucc-lito.c 和 msm-arm-smmu-lito.dtsi 中的 GPU_CC_HLOS1_VOTE_GPU_SMMU_CLK（0x5000 bit 0），随 SMMU 请求。待实测，仍有卡首屏风险。每次测试重新确认，保留原厂 DTBO 备份，恢复后立即读 pstore。
