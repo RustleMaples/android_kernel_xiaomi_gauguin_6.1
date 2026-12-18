@@ -116,3 +116,8 @@ console-ramoops-0 部分字符损坏。约 0.471 秒 T10 输出 3da0000.iommu SM
 ### #51 d9245d2fb 实测
 临时启动 ADB、zygote 正常。已通过电源表解析，KGSL 已绑定 IOMMU 和 user/secure CB。GMU attach 返回 -19，主驱动未绑定，无 /dev/kgsl-3d0。pstore 文本部分损坏，本地 kgsl44/ramoops51.txt。恢复原厂 DTBO 后哈希一致，4.19、开机完成、LTE 正常。指纹记录仍为 1，近期未见 setActiveGroup 失败，本次未实际解锁验收。
 下一版按 adreno_a6xx_gmu.c 中 iommu_attach_device 的目标将 Lagoon SID 4/5 从旧子节点移至 GMU 自身。CI 核对 phandle 与 SID。未上机，须重新确认。继续查 GMU attach 和 KGSL probe 后续日志。
+
+### #52 4015146a3 实测
+首次成功绑定 KGSL 主设备、GMU 和 SMMU。6.1 ADB 实测 /dev/kgsl-3d0 已创建，gpu_model 为 Adreno619v1。尚未验证 GPU 渲染。pstore 在 23 和 28 秒记录 a630_sqe.fw 请求失败 -2，用户态 GSL open 返回 ENOENT，eglInitialize 报 EGL_BAD_ALLOC。另缺 /dev/dri/card0，SDM drmOpen 失败。shell 无法读取频率表。
+恢复原厂 DTBO 并核验哈希，4.19 开机完成，LTE 正常，指纹记录保留，未实测解锁。
+原厂 /vendor/firmware 包含 a630_sqe.fw 和 a619_gmu.bin。当前 6.1 默认搜索 /lib/firmware。已另备 boot52-fw.img，只在 boot52.img 的 v2 启动参数末尾加 firmware_class.path=/vendor/firmware，SHA256 5fd1b5683a21fa4ee0dc747536bdd62aca0d6d72c686e12afa5b356cb7269bf2。再次测试前确认。
