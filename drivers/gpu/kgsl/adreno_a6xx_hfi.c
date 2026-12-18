@@ -259,9 +259,9 @@ int a6xx_receive_ack_cmd(struct a6xx_gmu_device *gmu, void *rcvd,
 
 static int poll_gmu_reg(struct adreno_device *adreno_dev,
 	u32 offsetdwords, unsigned int expected_val,
-	unsigned int mask, unsigned int timeout_ms)
+	unsigned int mask, unsigned int timeout_ms, u32 hdr)
 {
-	unsigned int val;
+	unsigned int val, fw_status = 0;
 	struct a6xx_gmu_device *gmu = to_a6xx_gmu(adreno_dev);
 	struct kgsl_device *device = KGSL_DEVICE(adreno_dev);
 	unsigned long timeout = jiffies + msecs_to_jiffies(timeout_ms);
@@ -284,8 +284,8 @@ static int poll_gmu_reg(struct adreno_device *adreno_dev,
 		 * GMU reset is active, NMI handler would eventually complete
 		 * and GMU would wait for recovery.
 		 */
-		gmu_core_regread(device, A6XX_GMU_CM3_FW_INIT_RESULT, &val);
-		if (val & 0xE00) {
+		gmu_core_regread(device, A6XX_GMU_CM3_FW_INIT_RESULT, &fw_status);
+		if (fw_status & 0xE00) {
 			nmi = true;
 			break;
 		}
@@ -300,6 +300,13 @@ static int poll_gmu_reg(struct adreno_device *adreno_dev,
 	if ((val & mask) == expected_val)
 		return 0;
 
+	/* Keep the failed command and last samples even if snapshot stalls. */
+	dev_err(&gmu->pdev->dev,
+		"HFI failure id=%u seq=%u hdr=%#x fw_init=%#x\n",
+		(u32)MSG_HDR_GET_ID(hdr), (u32)MSG_HDR_GET_SEQNUM(hdr), hdr, fw_status);
+	dev_err(&gmu->pdev->dev,
+		"HFI reg=%#x value=%#x mask=%#x expected=%#x ver=%#x\n",
+		offsetdwords, val, mask, expected_val, (u32)gmu->ver.hfi);
 	dev_err(&gmu->pdev->dev, "kgsl hfi poll %s: always on: %lld ms\n",
 		nmi ? "abort" : "timeout",
 		div_u64((ao_post_poll - ao_pre_poll) * 52, USEC_PER_SEC));
@@ -328,13 +335,14 @@ static int a6xx_hfi_send_cmd_wait_inline(struct adreno_device *adreno_dev,
 		return rc;
 
 	rc = poll_gmu_reg(adreno_dev, A6XX_GMU_GMU2HOST_INTR_INFO,
-		HFI_IRQ_MSGQ_MASK, HFI_IRQ_MSGQ_MASK, HFI_RSP_TIMEOUT);
+		HFI_IRQ_MSGQ_MASK, HFI_IRQ_MSGQ_MASK, HFI_RSP_TIMEOUT, ret_cmd->sent_hdr);
 
 	if (rc) {
-		gmu_core_fault_snapshot(device);
 		dev_err(&gmu->pdev->dev,
 		"Timed out waiting on ack for 0x%8.8x (id %d, sequence %d)\n",
-		cmd[0], MSG_HDR_GET_ID(*cmd), MSG_HDR_GET_SEQNUM(*cmd));
+		ret_cmd->sent_hdr, MSG_HDR_GET_ID(ret_cmd->sent_hdr),
+		MSG_HDR_GET_SEQNUM(ret_cmd->sent_hdr));
+		gmu_core_fault_snapshot(device);
 		return rc;
 	}
 
