@@ -121,3 +121,8 @@ console-ramoops-0 部分字符损坏。约 0.471 秒 T10 输出 3da0000.iommu SM
 首次成功绑定 KGSL 主设备、GMU 和 SMMU。6.1 ADB 实测 /dev/kgsl-3d0 已创建，gpu_model 为 Adreno619v1。尚未验证 GPU 渲染。pstore 在 23 和 28 秒记录 a630_sqe.fw 请求失败 -2，用户态 GSL open 返回 ENOENT，eglInitialize 报 EGL_BAD_ALLOC。另缺 /dev/dri/card0，SDM drmOpen 失败。shell 无法读取频率表。
 恢复原厂 DTBO 并核验哈希，4.19 开机完成，LTE 正常，指纹记录保留，未实测解锁。
 原厂 /vendor/firmware 包含 a630_sqe.fw 和 a619_gmu.bin。当前 6.1 默认搜索 /lib/firmware。已另备 boot52-fw.img，只在 boot52.img 的 v2 启动参数末尾加 firmware_class.path=/vendor/firmware，SHA256 5fd1b5683a21fa4ee0dc747536bdd62aca0d6d72c686e12afa5b356cb7269bf2。再次测试前确认。
+
+### #52-fw 临时启动实测
+仅增加上述固件路径，ADB 未上线，手动进入 Fastboot 后恢复原厂 DTBO，读回 SHA-256 与备份一致，4.19、sys.boot_completed=1、LTE 正常。指纹仍有 1 条记录，HAL deaths=0，未实际验证解锁。未写 boot。
+本地 kgsl44/ramoops52fw.txt 有字符损坏。GMU 与 KGSL 已绑定，未再看到 #52 的 SQE ENOENT。约 21.98 秒发生 kgsl hfi poll abort，随后出现 CPU 停滞。adreno_a6xx_hfi.c 的 abort 分支对应 A6XX_GMU_CM3_FW_INIT_RESULT & 0xe00 非零。不能据此认定固件完全正常或确认停滞原因。
+下一步记录失败 HFI 命令、轮询目标及原始复位状态，核对 Lagoon GMU 初始化顺序。勿直接重复启动 #52-fw。新测试另行确认。
