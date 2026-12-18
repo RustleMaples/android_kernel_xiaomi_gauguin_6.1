@@ -1,17 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
-KDIR := $(TOP)/kernel_platform/common
-
-ifeq ($(KGSL_PATH),)
-KGSL_PATH=$(src)
-endif
-
-# If we're not GVM and not in an Android tree, select KGSL config
-ifeq ($(CONFIG_QTI_QUIN_GVM),)
-	ifeq ($(ANDROID_BUILD_TOP),)
-		CONFIG_QCOM_KGSL = m
-	endif
-endif
+# Built in-tree, including O= builds. Honor the parent Kconfig selection.
+KGSL_PATH := $(srctree)/$(src)
 
 ifeq ($(CONFIG_ARCH_WAIPIO), y)
 	include $(KGSL_PATH)/config/gki_waipiodisp.conf
@@ -59,7 +49,7 @@ ifeq ($(CONFIG_ARCH_HOLI), y)
 	include $(KGSL_PATH)/config/gki_blair.conf
 endif
 
-ccflags-y += -I$(KGSL_PATH) -I$(KGSL_PATH)/include/linux -I$(KGSL_PATH)/include -I$(KERNEL_SRC)/drivers/devfreq
+ccflags-y += -I$(KGSL_PATH) -I$(KGSL_PATH)/include/linux -I$(KGSL_PATH)/include -I$(srctree)/drivers/devfreq
 
 obj-$(CONFIG_QCOM_KGSL) += msm_kgsl.o
 

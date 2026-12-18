@@ -141,6 +141,8 @@ jobs:
           )
           make "${MAKE_ARGS[@]}" qcom/sm7225-xiaomi-gauguin.dtb
           make -j$(nproc) "${MAKE_ARGS[@]}" Image
+          grep -aFq 'qcom,kgsl-3d0' out/arch/arm64/boot/Image
+          grep -aFq 'gpu_model' out/arch/arm64/boot/Image
           ccache -s
 
       - name: 5.5. Save ccache (even on compile failure)
