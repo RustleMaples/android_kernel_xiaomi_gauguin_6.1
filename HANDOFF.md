@@ -78,7 +78,7 @@
 2. 基于 `boot39-clean.img` 打包 `boot44-kgsl.img`，刷 `dtbo.img` 并 `fastboot boot boot44-kgsl.img`。
 3. 进 6.1 ADB 检查：
    - `/dev/kgsl-3d0` 与 `/sys/class/kgsl/kgsl-3d0/gpu_model` 是否存在；
-   - `ls -l /sys/devices/platform/soc/*3d00000*/driver`、`*3da0000*/driver`、`*3d6a000*/driver`；
+   - `ls -l /sys/devices/platform/soc/*3d00000*/driver`、`*3d40000*/driver`、`*3d6a000*/driver`；
    - 若 probe 失败或 GMU 报 firmware/clock/iommu/interconnect 错误（如 `a619_gmu.bin` / `a630_sqe.fw` / `a615_zap.mdt` / `kgsl_smmu`），结合 `logcat` 与 `/sys/bus/platform/` 精准修补 DTS 或 `kgsl` 适配代码。
    - 同时检查 `SurfaceFlinger` 的 `renderer` 是否已识别出 `Adreno (TM) 619`。
 
@@ -100,3 +100,8 @@
 三个 Release 文件 SHA-256 通过。临时启动后 ADB 未上线，手动返回 Fastboot 后恢复原厂 DTBO，哈希与上文一致，4.19 启动完成，LTE 恢复。未写 boot。
 console-ramoops-0 部分字符损坏。约 0.471 秒 T10 输出 3da0000.iommu SMMUv2 with 后未见该 probe 完成，随后 CPU7 RCU stall 指向 PID 10 deferred_probe_work_func。不能据此确定具体挂起指令。
 下一版仅补齐 4.19 gpucc-lito.c 和 msm-arm-smmu-lito.dtsi 中的 GPU_CC_HLOS1_VOTE_GPU_SMMU_CLK（0x5000 bit 0），随 SMMU 请求。待实测，仍有卡首屏风险。每次测试重新确认，保留原厂 DTBO 备份，恢复后立即读 pstore。
+
+### #47 feac380f6 实测及更正
+#47 和 #46 最后均停在 GPU SMMU 输出 SMMUv2 with 之后，下一步是 ID0 读。#47 PID 10 在 CPU2 停滞，CPU3 等待跨核调用。原厂 DTBO 哈希一致，4.19 和 LTE 已恢复。
+前文 Lito 推断作废。真机 /proc/device-tree/soc 下 GCC 为 Lagoon，arm,smmu-kgsl@3d40000 使用 qcom,smmu-v2，SPI 229、231 和 364–371。参照 4.19 msm-arm-smmu-lagoon.dtsi 和 lagoon-gpu.dtsi。不要再启动 #46/#47。
+下一版撤销 Lito 时钟，修正 SMMU 与 KGSL 基址、IRQ、SID、保护区和 GPU/GMU 资源。CI 校验编译后的 DTB。待验证 ID0、上下文绑定和 /dev/kgsl-3d0。尚未移植 attach-impl-defs。测试前单独确认，仍需恢复原厂 DTBO。

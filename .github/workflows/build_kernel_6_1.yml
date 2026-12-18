@@ -140,6 +140,15 @@ jobs:
             LLVM_IAS=1
           )
           make "${MAKE_ARGS[@]}" qcom/sm7225-xiaomi-gauguin.dtb
+          dtb=out/arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin.dtb
+          smmu=/soc/iommu@3d40000
+          kgsl=/soc/qcom,kgsl-iommu@3d40000
+          for node in "$smmu" "$kgsl"; do
+            test "$(fdtget -t x "$dtb" "$node" reg)" = "0 3d40000 0 10000"
+          done
+          test "$(fdtget -t u "$dtb" "$smmu" '#global-interrupts')" = "2"
+          test "$(fdtget -t u "$dtb" "$smmu" interrupts)" = "0 229 4 0 231 4 0 364 4 0 365 4 0 366 4 0 367 4 0 368 4 0 369 4 0 370 4 0 371 4"
+          test "$(fdtget -t x "$dtb" "$kgsl/gfx3d_user" qcom,gpu-offset)" = "48000"
           make -j$(nproc) "${MAKE_ARGS[@]}" Image
           grep -aFq 'qcom,kgsl-3d0' out/arch/arm64/boot/Image
           grep -aFq 'gpu_model' out/arch/arm64/boot/Image

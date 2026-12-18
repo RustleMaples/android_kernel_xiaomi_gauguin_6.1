@@ -27,8 +27,6 @@
 #define GPU_CC_GX_GMU_CLK					16
 #define GPU_CC_GX_VSENSE_CLK					17
 
-#define GPU_CC_HLOS1_VOTE_GPU_SMMU_CLK				18
-
 /* CLK_HW */
 #define GPU_CC_CRC_DIV						0
 
