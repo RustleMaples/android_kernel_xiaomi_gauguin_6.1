@@ -1,115 +1,93 @@
-# `gauguinpro`（Redmi Note 9 Pro 5G / SM7225）Linux 6.1 移植交接文档（HANDOFF）
+# `gauguinpro`（Redmi Note 9 Pro 5G / M2007J17C / SM7225）Linux 6.1 移植交接文档（给 `gpt-6.3-astra`）
 
-> **更新日期**：2026-12-16  
-> **当前阶段**：Phase 1（最小可启动内核 + 无 Root + 干净 DTBO + GitHub Actions CI）**UFS QMP 兼容修复后的云端构建已全绿并发布 Release `p1-7-4850122`**，下一步进入 **实机双备份与 Phase 1 首次开机实测**。  
-> **详细架构审计蓝图**：[`bringup_6_1_blueprint.md`](file:///root/.gemini/antigravity-cli/brain/68ab117a-ebc9-4632-aab0-3b739c8cdcfc/bringup_6_1_blueprint.md)
-
----
-
-## 1. 项目目标与红线约束（务必严格遵守）
-
-1. **核心目标**：将 `gauguinpro`（`M2007J17C`，`SM7225` / `lagoon`）从 Linux `4.19` 升级至 **Linux `6.1.128`**（`android14-6.1` 基线），满足 Android 18+ eBPF / VINTF 内核基线并获得 MGLRU、新一代 F2FS/EROFS/调度等收益。
-2. **禁止内置 Root**：用户明确要求**不内置任何 Root 实现**（严禁合入 BakaSU / KernelSU / `gauguin_hyperos4_kernel_addon`）。
-3. **绝对隔离 4.19 生产环境**：
-   - **禁止改动** `/workspace/gauguin-kernel`（4.19 分支 `hyperos4-bakasu`，当前 commit `4ccaef240`）。
-   - **禁止删除或修改** `/root/b9-work/*`、`/root/b8-work/*`、`/root/HyperTi-4.0-B*.img`。
-4. **本地磁盘保护（`/` 仅余 ~4.3–5.5G）**：
-   - **绝不允许**在本地克隆完整 6.1 源码树或在本地执行内核编译。
-   - `/workspace/gauguin-kernel-6.1` 采用 **`git clone --filter=blob:none --sparse`** 稀疏检出（当前仅占 **`~20M`**）。
-   - 修改新文件时按需单文件展开：`git sparse-checkout add --no-cone '/path/to/file'`，编译全部走 **GitHub Actions**。
-5. **凭据与网络注意**：
-   - 当前环境用 `gh auth login` 设备码登录 `RustleMaples`，凭据保存在 `~/.config/gh/hosts.yml`，由 `gh auth setup-git` 配置 git credential helper（权限含 `repo`、`workflow`、`read:org`、`gist`）；**严禁打印或输出 token 明文**。环境重置后需重新登录。
-   - 本机访问 `api.github.com` / GitHub OAuth 接口偶发 EOF 断流；`gh` 命令失败时应重试，`git`/API 也可用 `GODEBUG=http2client=0` 强制 HTTP/1.1。
+> 更新时间：2026-12-18 18:50（Asia/Shanghai）
+> 仓库：`https://github.com/RustleMaples/android_kernel_xiaomi_gauguin_6.1`（分支 `main`）
+> 当前最新代码提交：`cddd876`（CI Run #44 `completed/success`，Release：`p1-44-cddd876`）
+> 目标机当前状态：**`4.19.325-cip137-st21-perf-g4ccaef240148-dirty`**、原厂 `dtbo`、`sys.boot_completed=1`、用户数据安全
 
 ---
 
-## 2. 仓库、基线与本地路径总表
+## 0. 一句话总览
 
-| 用途 | 地址 / 路径 | 分支 / Commit / 说明 |
-| :--- | :--- | :--- |
-| **当前 6.1 移植主仓** | `https://github.com/RustleMaples/android_kernel_xiaomi_gauguin_6.1` | `main`（最新代码提交 `4850122245a9857d72bdd712f0939917a3d08407`） |
-| **本地稀疏工作区** | `/workspace/gauguin-kernel-6.1` | `--filter=blob:none --sparse`，体积 `~20M` |
-| **上游 6.1 内核基线** | `https://github.com/xiaomi-spring/android_kernel_xiaomi_sm6375` | `spring/upstream`，Linux `6.1.128`（`179c3da02077c16dca8fcaa4b7b30196d56850d3`，作为无父提交根提交 `e9fdc56` 导入本仓） |
-| **上游 6.1 外置 Techpack 模块仓** | `https://github.com/xiaomi-spring/android_kernel_modules_and_devicetree_xiaomi_sm6375` | `spring/upstream` (`192fdfd4c0db21b79a3896190c2186c7ce37f265`) / `spring-v-oss` (`643340e74a12900ddf07b9b252eeafc97d61856c`)；含 `graphics-kernel`（支持 **A619**）、`display-drivers`（`gki_lahainadisp.conf`）、`audio-kernel`（`litoauto.conf`）、`camera-kernel`（`litocamera.conf`）、`video-driver`、`dataipa`、`datarmnet*`、`wlan`（`qcacld-3.0` + `platform/icnss2`）、`touch-drivers/nt36xxx`、`vendor/nxp`、`vendor/xiaomi/kernel/` |
-| **4.19→GKI 跨代参考** | `https://github.com/rofikkerneldev/kona_msm-5.15` | `rofikkernel` / `msm-5.15`（老 4.19 RPMh SoC 升级 5.15 参考） |
-| **主线 SM6350/SM7225 参考** | `https://github.com/sm6350-mainline/linux` | 上游 `sm6350`/`sm7225`/`fairphone-fp4` DTS、时钟、电源域补丁 |
-| **4.19 现网参考仓（只读）** | `/workspace/gauguin-kernel`（当前环境未挂载；在线 `https://github.com/RustleMaples/android_kernel_xiaomi_gauguin`） | `hyperos4-bakasu` (`4ccaef240`)，外设 DTS 参数及驱动移植源（如 `arch/arm64/boot/dts/vendor/qcom/gauguin-sm6350.dtsi`） |
-| **现网 HyperOS 4 ROM 仓** | `/root/HyperTi-f8b124f` | `RustleMaples/gauguin-hyperos4-port`（`vndk=30` Android 11 vendor） |
+- **Phase 1 已 100% 打通并在实机验证通过**（`be83c56` / `boot39-clean.img`）：`qseecomd` 全程存活、`keymaster-4-1` 正常、`vold` 正常、`/data`（`f2fs` + `inlinecrypt`）已解密挂载、`zygote` / `zygote_secondary` 已运行、Linux `6.1.128-gauguin-6.1-p1+` 下 **USB ADB 与实时 `logcat` 均可用**。
+- **当前阶段（Phase 2A：Adreno 619 GPU / KGSL）**：`xiaomi-spring` 的 `graphics-kernel`（`CONFIG_QCOM_KGSL=y`）与 `gpucc-sm6350` + Adreno 619 DTS 节点已在 **CI Run #44 (`p1-44-cddd876`) 编译链接绿灯**，**尚未上机实测**（因下载限速赶在 13:35 前安全恢复了 4.19）。
+- **卡在第一屏的原因**：`SurfaceFlinger` 报缺少 `/sys/class/kgsl/kgsl-3d0/gpu_model`（Phase 2A 刚编好待测），且 `vendor.qti.hardware.display.composer-service`（`SDM`）报 `DRMMaster::Init: drmOpen failed with error -1` 与 `/sys/class/drm/card0-DSI-1/wp_info` 缺失（Phase 2B 待移植 `display-drivers`）。
 
 ---
 
-## 3. 当前精确进度与已验证产出（Phase 1 CI = GREEN）
+## 1. 铁律与环境约束（务必遵守）
 
-- **最新绿灯 CI 构建**：Run #7 [`49726015484`](https://github.com/RustleMaples/android_kernel_xiaomi_gauguin_6.1/actions/runs/49726015484)（commit `4850122245a9857d72bdd712f0939917a3d08407`，`conclusion: success`）
-- **最新 GitHub Release**：[`p1-7-4850122`](https://github.com/RustleMaples/android_kernel_xiaomi_gauguin_6.1/releases/tag/p1-7-4850122)
-  - `gauguin-6.1-p1-noroot.zip`（`18,002,481` 字节）— 无 Root、`split_boot`/`flash_boot` 纯换核 AnyKernel3 包（不解包/破坏 ramdisk）
-  - `dtbo.img`（`319` 字节）— Android DTBO v0 干净覆盖镜像（匹配 `msm-id <434, 459>`、`board-id <0x23 0>`）
-  - `sm7225-xiaomi-gauguin.dtb`（`36,133` 字节）
-- **CI 缓存状态（均已预热）**：
-  - `aosp-clang-r487747c-v1`（`~646 MB`）：工作流已改用 `actions/cache/restore@v4` + 下载后**立刻** `actions/cache/save@v4`，后续构建直接跳过下载。
-  - `gauguin-6.1-p1-ccache-*`（`~584 MB`）：工作流在编译步后通过 `if: always()` 强制保存 `ccache`，即使中途报错也保留已编对象。
-- **本仓相对 `xiaomi-spring` 6.1.128 基线的全部改动**：
-  1. `arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin.dts`：Phase 1 极简启动 DTS（基于 `sm7225-fairphone-fp4.dts` + `gauguin-sm6350.dtsi` 对齐 `board-id <0x23 0>`、`1080x2400` `simple-framebuffer@a0000000`、`android,firmware/vbmeta`、`ufs_mem_hc`、USB 2.0 高速专用 `usb_1_dwc3`、音量键、PMIC 调压器、`rmtfs_mem`；`adsp`/`cdsp`/`mpss`/`wifi`/`uart9` 均关闭）。
-  2. `arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin-overlay.dts` + `arch/arm64/boot/dts/qcom/Makefile`。
-  3. `arch/arm64/configs/vendor/gauguin_6_1.config`：叠加在 `gki_defconfig` 之上的 Phase 1 **单内核内置（`=y`）** 配置片段（已含 `SM_GCC_6350`、`PINCTRL_SM6350`、`INTERCONNECT_QCOM_SM6350`/`DEBUG`、`QCOM_IOMMU_UTIL`、`IOMMU_IO_PGTABLE_FAST`、`SPMI_MSM_PMIC_ARB`、`SCSI_UFS_QCOM`、`PHY_QCOM_QMP_UFS`、`PHY_QCOM_UFS`、`PHY_QCOM_UFS_V3_SM4350`、`USB_DWC3_QCOM`、`PHY_QCOM_QUSB2`、`FB_SIMPLE`、`PSTORE_RAM`、`MTD_BLOCK2MTD`、`MTD_OOPS`、`EROFS_FS`、`F2FS_FS`、`ZRAM`、`LRU_GEN`，关闭 `MODULE_SIG*` 与 LTO 加速迭代）。
-  4. `.github/workflows/build_kernel_6_1.yml`：`ubuntu-22.04` + `dwarves` (`pahole` BTF) + AOSP Clang `r487747c` + 23 项 `REQUIRED_Y` 强制断言 + 无 Root 校验 + 先编 DTB 再编 `Image` + DTBO v0 打包 + AnyKernel3 + Release。
-  5. `drivers/block/zram/zram_drv.c`：为 Xiaomi 残留的 `low_compress_ratio_store`/`show` 补上 `__maybe_unused` 以消除 `-Werror,-Wunused-function`。
-  6. 清理 `xiaomi-spring` 中 5 个指向外部仓 `vendor/xiaomi/kernel/` 的失效软链接（`mm/xiaomi_mm`、`kernel/xiaomi_cpu`、`drivers/input/touchscreen/xiaomi_touchscreen`、`drivers/soc/xiaomi/{boot,storage}`）及其在 `mm/`、`drivers/input/touchscreen/`、`drivers/soc/`、`kernel/` 的 `Kconfig`/`Makefile` 引用。
-  7. `drivers/phy/qualcomm/phy-qcom-ufs.c` + `drivers/ufs/host/ufs-qcom.c`（commit `4850122`）：为下游旧 `ufs_qcom_phy_*` 辅助函数增加 legacy PHY 判定，避免把 QMP PHY 的 `struct qmp_phy` 误当 `struct ufs_qcom_phy` 解引用（probe 与 link startup 崩溃）；`vdd_hba` regulator 不存在时不再空指针注册 notifier；DTS 无 `qcom,ufs-bus-bw` 带宽表时安全跳过 bus vote。已通过 CI Run #7 编译。
+1. **禁止内置任何 Root**：不启用 KernelSU / BakaSU / 任何 root addon（CI 已有断言拦截 `CONFIG_KSU`）。
+2. **绝不刷写 `boot` 分区**：6.1 测试**一律只用 `fastboot boot <img_file>`**，确保手机重启即可回退 4.19。
+3. **测试前刷 clean `dtbo.img`，结束后恢复原厂 `dtbo`**：
+   - `gauguinpro` 为 A-only 分区且 ABL 会加载 `sde45`（`androidboot.dtbo_idx=16`）。
+   - 原厂 4.19 备份：`/sdcard/Download/DSH-Go/backups-4.19/backup_4.19_dtbo.img`（及 `backup_4.19_boot.img`）。
+4. **禁止本地全量克隆或本地编译内核**：
+   - `/` 空间紧张（仅剩 ~4.3G）。本地仓库 `/workspace/gauguin-kernel-6.1` 为 `--filter=blob:none --sparse` 稀疏检出。
+   - **提交不在 sparse 列表里的文件必须加 `git add --sparse`**！
+   - 全部编译走 GitHub Actions；`/workspace/gauguin-kernel`（4.19 生产树）严禁修改。
+5. **下载 CI 产物优先走 GitHub Release URL**：`api.github.com/actions/artifacts` 会被限速到 ~60 KB/s，而 `github.com/.../releases/download/...` 正常跑 3–5 MB/s。
+6. **网络抖动重试**：本机访问 `github.com` / `api.github.com` 偶发 TLS reset，建议 `curl` 加 `--http1.1 --retry 5 --retry-all-errors`，`git push` 加 `-c http.version=HTTP/1.1`。
 
 ---
 
-## 4. 关键硬件、引导与 ABI 避坑备忘（实机已核实）
+## 2. 已完成里程碑与关键修复
 
-1. **A-only 无 `vendor_boot` / 无 `vendor_dlkm`**：
-   - 实机分区：`boot -> /dev/block/sde55`、`dtbo -> /dev/block/sde45`、`recovery -> /dev/block/sda29`、`super -> /dev/block/sda33`，`ab_update=` 为空（`IS_SLOT_DEVICE=0`）。
-   - 核心启动驱动**必须保持 `=y` 内置**，不可盲目照搬 `blair_GKI.config` 的 `=m`。
-2. **ABL DTBO 陷阱**：
-   - 现网 `/proc/cmdline` 包含 `androidboot.dtbo_idx=16`，ABL 会自动把 `/dev/block/sde45` 中的 4.19 DTBO 叠加到 `boot.img` 的 DTB 上。
-   - **刷 6.1 内核时必须同步刷入本仓生成的干净 `dtbo.img`**，回滚 4.19 时也必须同步刷回 `backup_4.19_dtbo.img`！
-3. **`lagoon`（RPMh）≠ `blair`（RPM-SMD）**：
-   - `gauguinpro`（`soc_id=459`）是 RPMh 架构（`gcc-sm6350`、`qnoc-sm6350`、`pm6350`/`pm7250b`/`pm6150l`）；不要开启 `ARCH_BLAIR`/`MSM_RPM_SMD`。
-4. **USB 仅支持 2.0 High-Speed**：
-   - 4.19 `gauguin-sm6350.dtsi` 禁用了 `usb_qmp_dp_phy`，`dwc3@a600000` 强制 `high-speed`。`sm7225-xiaomi-gauguin.dts` 已按此配置（`qcom,select-utmi-as-pipe-clk`、`phys = <&usb_1_hsphy>`）。
-5. **QUPv3 SE9 冲突**：
-   - `gauguin` 将 `0x98c000`（`qupv3_se9_spi`）接到了红外 `irled@0`，**禁止**像 `fairphone-fp4.dts` 那样启用 `&uart9`（`0x98c000`）。
-6. **UFS QMP 兼容修复（已合入 Release `p1-7-4850122`，实机仍待验证）**：
-   - `xiaomi-spring` 树内的 `drivers/ufs/host/ufs-qcom.c` 带有 QCOM 下游 `ufs_qcom_phy_*` 钩子，而 `sm6350.dtsi` 的 `ufs_mem_phy` 绑定的是主线 `qcom,sm6350-qmp-ufs-phy`（私有数据是 `struct qmp_phy` 而非 `struct ufs_qcom_phy`）。commit `4850122` 已让旧辅助函数只处理 legacy `qcom,ufs-phy-*` PHY；另修复缺失 `vdd-hba-supply` 时的空指针（4.19 用 `gcc_ufs_phy_gdsc`，6.1 用 `power-domains` 不需要该 supply）和无总线带宽表时的 bus vote。若首次开机仍卡在 UFS 探测/挂载阶段，继续看 `pstore`/`dmesg` 中 `ufs-qcom` 与 `phy` 的 probe 日志。
-7. **无硬件 UART 时的唯一黑盒日志通道**：
-   - 现网 cmdline 带有 `ramoops_memreserve=4M` 与 `block2mtd.block2mtd=/dev/block/sda15,2097152 mtdoops.mtddev=0 mtdoops.record_size=2097152`，`sm6350.dtsi` 也内置了 `ramoops@ffc00000`。若首次启动失败重启，回滚到 Recovery/4.19 后第一时间提取 `/sys/fs/pstore/*` 与 `/dev/block/sda15`。
-8. **Phase 2/3 的 HyperOS 4 `vndk=30` ABI 代差**：
-   - 现网 HyperOS 4 依赖闭源 `libEGL_adreno.so`、`vulkan.adreno.so`、`gralloc.lito.so`、`audio.primary.lito.so`、`camera.qcom.so`、`vendor.qti.hardware.display.composer-service`。
-   - Phase 1 用 `simple-framebuffer` 仅验证启动/存储/ADB；Phase 2 起需从 `android_kernel_modules_and_devicetree_xiaomi_sm6375` 整合 QCOM 6.1 `display-drivers`（移植 `j17-36-02-0a` / `j17-42-02-0b` 面板）与 `graphics-kernel`（Adreno 619），并针对 Android 11 vendor 做内核 UAPI shim 或在 `HyperTi` 升级对应用户态 HAL。
+### 2.1 Phase 1 打通（`qseecomd` → `keymaster` → `/data` 解密 → `zygote` → USB ADB）
+之前 `qseecomd` 在打开 `/dev/qseecom` 和 `/dev/ion` 前退出 255，已定位并修复以下 3 个根因（所有临时调试 log / 20s auto-panic / SELinux permissive hack 已在 `be83c56` 彻底清理）：
+1. **`CONFIG_CHR_DEV_SG=y`**（[gauguin_6_1.config](file:///workspace/gauguin-kernel-6.1/arch/arm64/configs/vendor/gauguin_6_1.config)）：`librpmb.so` 需要 `/dev/sg1`（UFS RPMB WLUN）。
+2. **`UFS_IOCTL_QUERY (0x5388)`**（[include/uapi/scsi/ufs/ioctl.h](file:///workspace/gauguin-kernel-6.1/include/uapi/scsi/ufs/ioctl.h)、[drivers/ufs/core/ufshcd.c](file:///workspace/gauguin-kernel-6.1/drivers/ufs/core/ufshcd.c)）：反汇编 `librpmb.so` 确认其在 `chown("/dev/sg1", 1000, 1000)` 之前调用 `ioctl(fd, 0x5388)`，Linux 6.1 主线已移除该 ioctl，现已按 6.1 UFS API 签名还原并挂载 `.ioctl = ufshcd_ioctl`。
+3. **非 `mem_buf` HLOS ION 缓冲区跳过 `qtee_shmbridge`**（[drivers/soc/qcom/qseecom/qseecom.c](file:///workspace/gauguin-kernel-6.1/drivers/soc/qcom/qseecom/qseecom.c)）：`qseecom_create_bridge_for_secbuf()` 先用 `mem_buf_dma_buf_get_vmperm()` 判断，对 4.19 风格 `/dev/ion` 分配的普通 HLOS 缓冲区直接 `return 0`，避免 `mem_buf_dma_buf_exclusive_owner()` 触发 `WARN_ON` 并返回 `-22`。
+
+### 2.2 Phase 2A（Adreno 619 KGSL）已集成并编译绿灯（`cddd876` / `p1-44-cddd876`）
+1. **源码来源**：`xiaomi-spring/android_kernel_modules_and_devicetree_xiaomi_sm6375`（`spring/upstream`）的 `vendor/qcom/opensource/graphics-kernel`，已内置到 `drivers/gpu/kgsl/`（`CONFIG_QCOM_KGSL=y` 单体编译进 `Image`，`REQUIRED_Y` 已强制校验）。
+2. **Kconfig 修复**（`ab5b963`）：将 `drivers/gpu/kgsl/Kconfig` 中的 `depends on NVMEM_QCOM_QFPROM || QCOM_QFPROM` 改为 `select NVMEM_QCOM_QFPROM`，防止 `CONFIG_QCOM_KGSL=y` 在配置合并时被裁剪。
+3. **GDSC Regulator 兼容降级**：6.1 `gpucc-sm6350.c` 通过 `power-domains`（`GPU_CX_GDSC`、`GPU_GX_GDSC`）供电而非独立 regulator；已修改 `kgsl_pwrctrl.c`、`adreno_a6xx_gmu.c`、`adreno_a6xx.c`、`kgsl_iommu.c` 使用 `devm_regulator_get_optional()` 并对 `cx_gdsc`/`gx_gdsc` 加判空保护。
+4. **DTS 节点**（[sm7225-xiaomi-gauguin.dts](file:///workspace/gauguin-kernel-6.1/arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin.dts)）：已添加 `gpucc@3d90000`（实测已成功 probe）、`gpu_opp_table`、`kgsl_smmu@3da0000`、`qcom,kgsl-3d0@3d00000`、`qcom,kgsl-iommu@3da0000`、`qcom,gmu@3d6a000`。
 
 ---
 
-## 5. 接班后立即可执行的下一步（Phase 1 实机验证）
+## 3. 设备连接与测试工作流
 
-### Step 1：刷机前强制双备份（未备份严禁刷机）
-在手机 TWRP 或现网 Root Shell 中备份并拉取到本机保存：
-```bash
-adb shell su -c 'dd if=/dev/block/bootdevice/by-name/boot of=/sdcard/backup_4.19_boot.img bs=4M'
-adb shell su -c 'dd if=/dev/block/bootdevice/by-name/dtbo of=/sdcard/backup_4.19_dtbo.img bs=4M'
-```
+- **目标机 USB ADB**：`639a0846`（优先使用；无线 `192.168.1.9:5555` 易 stale）。
+- **Fastboot 桥接**（运行在宿主机 root 环境，队列目录 `/sdcard/Download/DSH-Go/fbq/`）：
+  ```bash
+  fb() {
+    local Q=/sdcard/Download/DSH-Go/fbq
+    rm -f "$Q/out"
+    echo "$*" > "$Q/cmd"
+    for i in $(seq 1 120); do [ -f "$Q/out" ] && { cat "$Q/out"; return 0; }; sleep 0.5; done
+    return 1
+  }
+  ```
+- **纯 Python 本地重打包 boot 镜像（无需切回 4.19 调 `magiskboot`）**：
+  直接以 `/sdcard/Download/DSH-Go/boot39-clean.img`（Android boot header v2，`pagesize=4096`，含 stock 4.19 ramdisk 与 `initcall_debug ignore_loglevel`）为底包替换 `Image` 与 `sm7225-xiaomi-gauguin.dtb` 并重算 SHA1 checksum。
+- **单次测试流程**：
+  1. `adb -s 639a0846 reboot bootloader`
+  2. `fb flash dtbo <new_dtbo.img>`
+  3. `fb boot <new_boot.img>`
+  4. 进入 6.1 后可直接 `adb -s 639a0846 shell` 看 `logcat`、`/dev/`、`/sys/`（注意 6.1 下无 root）。
+  5. 测完/失败恢复：`adb -s 639a0846 reboot bootloader`（或长按电源 10s + 音量下）→ `fb flash dtbo /sdcard/Download/DSH-Go/backups-4.19/backup_4.19_dtbo.img` → `fb reboot`。
 
-### Step 2：下载 Release `p1-7-4850122` 并刷入测试
-1. 从 [`p1-7-4850122`](https://github.com/RustleMaples/android_kernel_xiaomi_gauguin_6.1/releases/tag/p1-7-4850122) 下载 `gauguin-6.1-p1-noroot.zip` 和 `dtbo.img`。
-2. 在 Recovery 刷入 `gauguin-6.1-p1-noroot.zip`，并通过 Fastboot（或 TWRP `dd`）刷入干净 `dtbo.img`：
-   ```bash
-   fastboot flash dtbo dtbo.img
-   fastboot reboot
-   ```
-3. 插 USB 数据线观察：
-   - 若能识别 `adb devices`：立刻抓取 `adb shell uname -r`、`adb shell mount`、`adb shell dmesg > dmesg_6_1_p1.log`、`adb shell ls -la /sys/fs/pstore`。
-   - 若卡开机/踢回 Fastboot：立刻回滚：
-     ```bash
-     fastboot flash boot backup_4.19_boot.img
-     fastboot flash dtbo backup_4.19_dtbo.img
-     fastboot reboot
-     ```
-     回到 4.19 / Recovery 后立即提取 `/sys/fs/pstore/*` 与 `dd if=/dev/block/sda15 of=/sdcard/mtdoops_sda15.bin bs=1M count=2` 分析精确崩溃点！
+---
 
-### Step 3：Phase 2 → Phase 4 路线
-- **Phase 2**：接入 `display-drivers`（`j17` 面板 + `pm6150l_lcdb`/`wled`）、`graphics-kernel`（A619 `/dev/kgsl-3d0`）、触控（从 4.19 移植 `nt36672c` SPI）、充电与电池认证（结合 6.1 `qpnp-smb5`/`smb1398` + 移植 4.19 `bq2597x_charger.c` & `maxim/ds28e16.c`）。
-- **Phase 3**：基带/Wi-Fi/BT（对齐 `lagoon.dtsi` 保留内存、`qcacld-3.0` + `icnss2` `wcn3990`、`IPA3`/`dataipa`）、音频（`audio-kernel` `litoauto` + 双 `cs35l41` + `fsa4480`）、相机（`camera-kernel` `litocamera` + 移植 `camcc-lagoon`）、视频硬解（`video-driver` + `videocc-lagoon`）、指纹（`goodix`）、马达（`aw8624`）、NFC（`nq-nci`/`vendor/nxp`）、红外（`ir-spi`）。
-- **Phase 4**：MGLRU、ARM64 eBPF JIT（`BPF_CMPXCHG`）、`ZRAM ZSTD`、调度与温控（`mi_thermal`）整机调优（保持无内置 Root）。
+## 4. 交给 `gpt-6.3-astra` 的下一步路线
+
+### Step 1：立即实测 `p1-44-cddd876`（KGSL / Adreno 619）
+1. 从 Release `p1-44-cddd876` 下载 `gauguin-6.1-p1-noroot.zip`、`dtbo.img`、`sm7225-xiaomi-gauguin.dtb`，解出 `Image` 并确认 `strings Image | grep kgsl-3d` 有输出。
+2. 基于 `boot39-clean.img` 打包 `boot44-kgsl.img`，刷 `dtbo.img` 并 `fastboot boot boot44-kgsl.img`。
+3. 进 6.1 ADB 检查：
+   - `/dev/kgsl-3d0` 与 `/sys/class/kgsl/kgsl-3d0/gpu_model` 是否存在；
+   - `ls -l /sys/devices/platform/soc/*3d00000*/driver`、`*3da0000*/driver`、`*3d6a000*/driver`；
+   - 若 probe 失败或 GMU 报 firmware/clock/iommu/interconnect 错误（如 `a619_gmu.bin` / `a630_sqe.fw` / `a615_zap.mdt` / `kgsl_smmu`），结合 `logcat` 与 `/sys/bus/platform/` 精准修补 DTS 或 `kgsl` 适配代码。
+   - 同时检查 `SurfaceFlinger` 的 `renderer` 是否已识别出 `Adreno (TM) 619`。
+
+### Step 2：Phase 2B — Display（`display-drivers` + `dispcc-sm6350` + `j17` 面板）
+1. **代码源**：同样从 `xiaomi-spring/android_kernel_modules_and_devicetree_xiaomi_sm6375`（`spring/upstream`）的 `vendor/qcom/opensource/display-drivers`（参考 `gki_lahainadisp.conf`）稀疏拉取并内置编译（`=y`）。
+2. **时钟**：`drivers/clk/qcom/dispcc-sm6350.c` 已在 6.1 内核树中（`CONFIG_SM_DISPCC_6350=y`），需在 `sm7225-xiaomi-gauguin.dts` 补齐 `dispcc@af00000` 及 `mdss` / `sde` / `dsi` / `smmu` 节点。
+3. **面板与供电**：从 4.19 树（`/workspace/gauguin-kernel/arch/arm64/boot/dts/vendor/qcom/`）移植 `j17` 面板 DTSI（`36-02-0a` / `42-02-0b` DSC video）及 `pm6150l_lcdb` / `wled` / reset GPIO 配置，对齐 `/dev/dri/card0` 与 `/sys/class/drm/card0-DSI-1/`（满足 `SDM` / `composer-service`），撤掉 `simple-framebuffer` 占位。
+
+### Step 3：Phase 2C & Phase 3（点亮 UI 之后）
+- **触控**：`touch-drivers`（`nt36xxx`）
+- **充电/电池/音频/WiFi/相机**：`bq2597x` / `ds28e16`、`audio-kernel`、`qcacld-3.0` + `icnss2`、`camera-kernel`。
+- **参考资料**：`sakurakingfifth-debug/ebba-nordce-Mainline-Kernel-sm7225`（同 SM7225 的 6.12 mainline `REPORT.md`，仅作思路参考，勿直接照搬 6.12 API 或他机 DTS）。
