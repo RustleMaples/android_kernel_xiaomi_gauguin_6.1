@@ -222,3 +222,14 @@
 };
 
 #include "dsi-panel-j17-36-02-0a-dsc-video.dtsi"
+
+/* Validate the native timing before enabling variable clock modes. */
+&dsi_j17_36_02_0a_video {
+	/delete-property/ qcom,mdss-dsi-qsync-min-refresh-rate;
+	/delete-property/ qcom,mdss-dsi-pan-enable-dynamic-fps;
+	/delete-property/ qcom,mdss-dsi-pan-fps-update;
+	/delete-property/ qcom,dsi-supported-dfps-list;
+	/delete-property/ qcom,dsi-dyn-clk-enable;
+	/delete-property/ qcom,dsi-dyn-clk-type;
+	/delete-property/ qcom,dsi-dyn-clk-list;
+};

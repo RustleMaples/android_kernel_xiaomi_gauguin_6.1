@@ -7624,6 +7624,10 @@ int dsi_display_get_default_lms(void *dsi_display, u32 *num_lm)
 	for (i = 0; i < count; i++) {
 		struct dsi_display_mode *m = &display->modes[i];
 
+		if (!m->priv_info) {
+			mutex_unlock(&display->display_lock);
+			return -EINVAL;
+		}
 		*num_lm = max(m->priv_info->topology.num_lm, *num_lm);
 	}
 	mutex_unlock(&display->display_lock);
