@@ -158,3 +158,6 @@ ADB 未上线。ramoops55.txt 部分字符损坏，可辨首条 HFI queued seq=1
 - 分支 bringup/lagoon-display #68 91556afa8 已通过完整 Image 链接和实机注册检查。来源见 drivers/gpu/drm/lagoon/ORIGIN。#66 缺的 VBIF 头已补，#67 缺少 msm_fbdev_init/free，关闭 DRM_FBDEV_EMULATION，保留 FB_SIMPLE。暂不合并主线。
 - #68 临时启动使用原 ramdisk 和 firmware_class.path=/vendor/firmware。ADB、Zygote、KGSL 节点正常，平台驱动目录出现 msm_drm、msmdrm_smmu、drm_dsi_ctrl、dsi_phy、msm-dsi-display、sde_rsc、sde_rsc_rpmh、sde_wb。仅 DISP_CC 确认绑定。无 /dev/dri/card0，SDM 仍报 drmOpen failed。记录见 Windows kgsl44/gl65.txt、gl68.txt、probe68.txt。两轮恢复原厂 dtbo，读回哈希一致，未写 boot。
 - 下一步以 4.19 lagoon-sde.dtsi、lagoon-sde-display.dtsi、lagoon-sde-pll.dtsi 和 dsi-panel-j17-36-02-0a-dsc-video.dtsi 为依据。核对 SDE 0xae00000 IRQ 83、显示 SMMU、RSC、电源域、DSI0 0xae94000、PHY 0xae94400、10nm PLL 的父时钟与 6.1 ID。需转换双 cell 地址并确认 splash 内存、面板供电及复位 GPIO。尚未点屏。
+
+### #69 40b61237d
+实机 4.19 核对 SDE 五组 reg 及 SMMU SID/mask 800/2、801/0，已接入 6.1 DTS。Actions 50453973077 成功。临时启动 Zygote running，ae00000*/driver 与 /dev/dri/card0 均未出现，见 probe69.txt。已回刷原 DTBO 并校验。msm_drv.c add_display_components 对 qcom,sde-kms 解析 connectors，当前未提供，空 match 会返回 -ENODEV，实机未捕获具体 errno。下一步接入真实 sde_dsi 及 DSI0/PHY、J17 36-02-0A 面板，核对供电与 PLL，切勿仅重复测试 #69。
