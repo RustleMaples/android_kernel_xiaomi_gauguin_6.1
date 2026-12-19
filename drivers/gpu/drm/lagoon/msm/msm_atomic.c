@@ -612,6 +612,28 @@ int msm_atomic_prepare_fb(struct drm_plane *plane,
 /* The (potentially) asynchronous part of the commit.  At this point
  * nothing can fail short of armageddon.
  */
+#include <linux/sched/debug.h>
+#include <linux/sched/signal.h>
+
+static void j17_waiters(struct work_struct *work)
+{
+	struct task_struct *p, *t;
+	int n = 0;
+
+	pr_info("J17 display waiters\n");
+	rcu_read_lock();
+	for_each_process_thread(p, t) {
+		if (!(READ_ONCE(t->__state) & TASK_UNINTERRUPTIBLE))
+			continue;
+		if (n++ >= 12)
+			goto out;
+		sched_show_task(t);
+	}
+out:
+	rcu_read_unlock();
+}
+static DECLARE_DELAYED_WORK(j17_waiters_work, j17_waiters);
+
 static void complete_commit(struct msm_commit *c)
 {
 	struct drm_atomic_state *state = c->state;
@@ -619,15 +641,26 @@ static void complete_commit(struct msm_commit *c)
 	struct msm_drm_private *priv = dev->dev_private;
 	struct msm_kms *kms = priv->kms;
 
+	if (!delayed_work_pending(&j17_waiters_work)) {
+		static atomic_t started = ATOMIC_INIT(0);
+
+		if (!atomic_xchg(&started, 1))
+			schedule_delayed_work(&j17_waiters_work, 12 * HZ);
+	}
+	pr_info_once("J17 step 0 drm_atomic_helper_wait_for_fences\n");
 	drm_atomic_helper_wait_for_fences(dev, state, false);
 
+	pr_info_once("J17 step 1 kms->funcs->prepare_commit\n");
 	kms->funcs->prepare_commit(kms, state);
 
+	pr_info_once("J17 step 2 msm_atomic_helper_commit_modeset_disables\n");
 	msm_atomic_helper_commit_modeset_disables(dev, state);
 
+	pr_info_once("J17 step 3 drm_atomic_helper_commit_planes\n");
 	drm_atomic_helper_commit_planes(dev, state,
 				DRM_PLANE_COMMIT_ACTIVE_ONLY);
 
+	pr_info_once("J17 step 4 msm_atomic_helper_commit_modeset_enables\n");
 	msm_atomic_helper_commit_modeset_enables(dev, state);
 
 	/* NOTE: _wait_for_vblanks() only waits for vblank on
@@ -643,14 +676,18 @@ static void complete_commit(struct msm_commit *c)
 	 * not be critical path)
 	 */
 
+	pr_info_once("J17 step 5 msm_atomic_wait_for_commit_done\n");
 	msm_atomic_wait_for_commit_done(dev, state);
 
+	pr_info_once("J17 step 6 drm_atomic_helper_cleanup_planes\n");
 	drm_atomic_helper_cleanup_planes(dev, state);
 
+	pr_info_once("J17 step 7 kms->funcs->complete_commit\n");
 	kms->funcs->complete_commit(kms, state);
 
 	drm_atomic_state_put(state);
 
+	pr_info_once("J17 step 8 commit_destroy\n");
 	commit_destroy(c);
 }
 
