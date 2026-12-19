@@ -151,3 +151,10 @@ ADB 未上线。ramoops55.txt 部分字符损坏，可辨首条 HFI queued seq=1
 ### #62–64 GPU 里程碑
 #62 最后可辨标记为 kgsl_mmu_start。#63 将 KGSL 的 reg 双 u32 解析改成 platform_get_resource，ADB、Zygote 恢复，GSL 打开节点返回 ENODEV。#64 dcbd48176 增加 zap-shader 引用 6.1 pil_gpu_mem，沿用 SCM 认证。带 firmware_class.path=/vendor/firmware 临时启动，实机 SurfaceFlinger SkiaGLRenderEngine::createContexts 报 OpenGL ES 3.2 V@0762.31.1，PFP 0x016ee197。此前 EGL_BAD_ALLOC 未再观察到。尚未验证离屏绘制、Vulkan 或实际出帧。SDM 仍持续 drmOpen failed，缺 /dev/dri/card0。#63/#64 pstore 空，依据本地 gl64.txt、probe63.txt、probe64.txt。
 已恢复原厂 DTBO 并读回哈希一致，4.19 启动完成。下一阶段为 Lagoon SDE/DRM、J17 36-02-0A DSC 面板和 DSI0。保留 #64 作为对照。
+
+### Phase 2B 显示驱动注册验证（#65–68）
+
+- main #65 ecd5bb45a 添加 Lagoon DISP_CC，4.19 实机地址 0xaf00000，长度 0x20000。6.1 实测 af00000.clock-controller/driver 指向 disp_cc-sm6350，SurfaceFlinger GLES 3.2 仍正常创建。
+- 分支 bringup/lagoon-display #68 91556afa8 已通过完整 Image 链接和实机注册检查。来源见 drivers/gpu/drm/lagoon/ORIGIN。#66 缺的 VBIF 头已补，#67 缺少 msm_fbdev_init/free，关闭 DRM_FBDEV_EMULATION，保留 FB_SIMPLE。暂不合并主线。
+- #68 临时启动使用原 ramdisk 和 firmware_class.path=/vendor/firmware。ADB、Zygote、KGSL 节点正常，平台驱动目录出现 msm_drm、msmdrm_smmu、drm_dsi_ctrl、dsi_phy、msm-dsi-display、sde_rsc、sde_rsc_rpmh、sde_wb。仅 DISP_CC 确认绑定。无 /dev/dri/card0，SDM 仍报 drmOpen failed。记录见 Windows kgsl44/gl65.txt、gl68.txt、probe68.txt。两轮恢复原厂 dtbo，读回哈希一致，未写 boot。
+- 下一步以 4.19 lagoon-sde.dtsi、lagoon-sde-display.dtsi、lagoon-sde-pll.dtsi 和 dsi-panel-j17-36-02-0a-dsc-video.dtsi 为依据。核对 SDE 0xae00000 IRQ 83、显示 SMMU、RSC、电源域、DSI0 0xae94000、PHY 0xae94400、10nm PLL 的父时钟与 6.1 ID。需转换双 cell 地址并确认 splash 内存、面板供电及复位 GPIO。尚未点屏。
