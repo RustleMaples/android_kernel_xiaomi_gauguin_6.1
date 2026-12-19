@@ -140,3 +140,7 @@ ADB 未上线。ramoops55.txt 部分字符损坏，可辨首条 HFI queued seq=1
 
 ### #56 实测
 第一条 HFI ACK 和 seq=4 处理成功，seq=5 id=30 在默认 GPU 档位设置超时。故障快照在 kgsl_iommu_enable_clk 路径出现停滞。原厂 DTBO 校验通过，4.19 和 LTE 恢复。实机原厂 GPU 节点存在 qcom,gpu-quirk-hfi-use-reg，下一版恢复此属性。
+
+### #57 df90e40ac 实测
+2026-12-19 原厂 qcom,gpu-quirk-hfi-use-reg 路径使 a6xx_gmu_gfx_rail_on 在 a6xx_hfi_start 前执行。ramoops57.txt 中约 22.12 秒 ADRENO Init，23.63 秒 GMU watchdog，后续栈可辨 a6xx_gmu_oob_set、gmu_core_fault_snapshot、kgsl_iommu_enable_clk。不能判定 #56 第五条消息的问题已解决。下步核对原厂 boot/slumber OOB 请求与应答位、上电投票和失败快照时钟路径。显示 DRM 尚未移植。
+#55–57 均已测试并恢复。#57 恢复后读回原厂 DTBO 哈希一致，4.19 启动完成，LTE 正常，指纹记录一枚，未实测解锁。未写 boot。
