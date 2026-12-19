@@ -2589,7 +2589,7 @@ static void kgsl_iommu_check_config(struct kgsl_mmu *mmu,
 
 int kgsl_iommu_bind(struct kgsl_device *device, struct platform_device *pdev)
 {
-	u32 val[2];
+	struct resource *res;
 	int ret, i;
 	struct kgsl_iommu *iommu = KGSL_IOMMU(device);
 	struct kgsl_mmu *mmu = &device->mmu;
@@ -2605,15 +2605,17 @@ int kgsl_iommu_bind(struct kgsl_device *device, struct platform_device *pdev)
 		}
 	}
 
-	ret = of_property_read_u32_array(node, "reg", val, 2);
-	if (ret) {
-		dev_err(&device->pdev->dev,
-			"%pOF: Unable to read KGSL IOMMU register range\n",
-			node);
+	/* The parent may use two cells each for physical address and size.
+	 * The arm-smmu driver already owns this shared register window.
+	 */
+	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+	if (!res || !res->start || resource_size(res) < SZ_64K) {
+		ret = -EINVAL;
 		goto err;
 	}
-
-	iommu->regbase = devm_ioremap(&device->pdev->dev, val[0], val[1]);
+	dev_info(&pdev->dev, "KGSL SMMU resource %pR\n", res);
+	iommu->regbase = devm_ioremap(&device->pdev->dev, res->start,
+				      resource_size(res));
 	if (!iommu->regbase) {
 		dev_err(&device->pdev->dev, "Couldn't map IOMMU registers\n");
 		ret = -ENOMEM;
