@@ -2434,6 +2434,18 @@ static int a6xx_gmu_first_boot(struct adreno_device *adreno_dev)
 	if (ret)
 		goto gdsc_off;
 
+	/* Lagoon cold boot needs RPMh sequencing before the first GX vote. */
+	if (adreno_is_a619(adreno_dev) &&
+	    !test_bit(GMU_PRIV_PDC_RSC_LOADED, &gmu->flags)) {
+		gmu_core_regwrite(device, A6XX_GMU_GENERAL_7, 1);
+		a6xx_load_rsc_ucode(adreno_dev);
+		ret = a6xx_load_pdc_ucode(adreno_dev);
+		if (ret)
+			goto clks_gdsc_off;
+		set_bit(GMU_PRIV_PDC_RSC_LOADED, &gmu->flags);
+		dev_info(&gmu->pdev->dev, "Lagoon RPMh sequencers ready before firmware\n");
+	}
+
 	ret = a6xx_gmu_load_fw(adreno_dev);
 	if (ret)
 		goto clks_gdsc_off;
