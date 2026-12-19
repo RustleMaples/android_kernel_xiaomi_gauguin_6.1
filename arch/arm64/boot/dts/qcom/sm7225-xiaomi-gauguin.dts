@@ -682,6 +682,10 @@
 		qcom,bus-table-cnoc = <0 100>;
 		operating-points-v2 = <&gpu_opp_table>;
 
+		zap-shader {
+			memory-region = <&pil_gpu_mem>;
+		};
+
 		qcom,gpu-mempools {
 			#address-cells = <1>;
 			#size-cells = <0>;
