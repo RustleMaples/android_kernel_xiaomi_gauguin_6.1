@@ -167,3 +167,10 @@ Actions 50455660332 成功。加入 J17 36-02-0A DSC、connectors、10nm PHY PLL
 
 ### #79 5c50b7ea8
 修正 regdma poll 参数后，6.1 临时启动已创建 /dev/dri/card0、card0-DSI-1、renderD128 和 HWC display 4630946480857061761。第一次 modeset 进入 DSI enable，Android bootanim 启动。仍有两项阻碍：面板寄存器状态读取失败触发 PANEL_DEAD，system_server 的 android.display 线程反复崩溃，尚未达到 sys.boot_completed=1。临时测试完成后已回刷原 DTBO，哈希一致，4.19/LTE/指纹恢复。#78/#79 日志显示首次显示提交已走到 regdma flush。下一步可关闭仅用于 bring-up 的 ESD 状态检查并保留错误日志，再定位 android.display code -13 的服务权限。
+
+### #80–86 首次完成 Android 启动及桌面合成排查
+
+分支 bringup/lagoon-display。#80 关闭 J17 DCS ESD 检查仅供调试，仍复现 android.display / ILights.setLightState -13。#81 恢复 4.19 的 ae00000.qcom,mdss_mdp 路径后，6.1.128 的 sys.boot_completed 首次为 1，bootanim stopped，system_server 未重启。用户看见开机动画，随后背光亮但黑屏。复测 Awake 且 Launcher 有焦点，sdm81.txt 仍反复报 AtomicCommit -22。
+#82 修正另五处 read_poll_timeout 参数顺序，#83 临时删除 sixzone 后仍失败。旧版 3104 字节与新版 4648 字节调色结构不兼容，待专门适配。#85 诊断版追到 sde_plane_validate_multirect_v2 选择 NONE 返回 -EINVAL，见 visible85.txt。#86 撤回临时行号诊断，恢复 sixzone，移除 Smart DMA rev/priority，仅提供物理 SSPP。与 #82 只差这两项 DTS 属性。
+#86 a2d0d54ad，Actions 50470551083。visible86.txt 记录 6.1、sys.boot_completed=1、Awake、bootanim stopped，窗口焦点采样为 null。sdm86.txt 无 AtomicCommit 失败，仍有 disp_pcc 缺失和 Preferred mode 0 is disallowed。需实屏确认并延长观察，不能由日志断定桌面可见。诊断材料在 Windows gauguin-dev-workspace/kgsl44。原厂 DTBO 已读回校验。使用临时 boot，未写 boot/super。
+仍为单一 120 Hz 模式，ESD 检查和多矩形复用暂关。仅 J17 36-02-0A。未确认触控、指纹、相机、通信和休眠唤醒在 6.1 可用。启动测试必须继续区分 6.1 与恢复后的 4.19。
