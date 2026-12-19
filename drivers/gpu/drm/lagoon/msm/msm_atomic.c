@@ -615,6 +615,7 @@ int msm_atomic_prepare_fb(struct drm_plane *plane,
 #include <linux/sched/debug.h>
 #include <linux/sched/signal.h>
 
+static pid_t j17_worker;
 static void j17_waiters(struct work_struct *work)
 {
 	struct task_struct *p, *t;
@@ -623,7 +624,7 @@ static void j17_waiters(struct work_struct *work)
 	pr_info("J17 display waiters\n");
 	rcu_read_lock();
 	for_each_process_thread(p, t) {
-		if (!(READ_ONCE(t->__state) & TASK_UNINTERRUPTIBLE))
+		if (t->pid != j17_worker && READ_ONCE(t->__state) != TASK_UNINTERRUPTIBLE)
 			continue;
 		if (n++ >= 12)
 			goto out;
@@ -644,8 +645,10 @@ static void complete_commit(struct msm_commit *c)
 	if (!delayed_work_pending(&j17_waiters_work)) {
 		static atomic_t started = ATOMIC_INIT(0);
 
-		if (!atomic_xchg(&started, 1))
+		if (!atomic_xchg(&started, 1)) {
+			j17_worker = current->pid;
 			schedule_delayed_work(&j17_waiters_work, 12 * HZ);
+		}
 	}
 	pr_info_once("J17 step 0 drm_atomic_helper_wait_for_fences\n");
 	drm_atomic_helper_wait_for_fences(dev, state, false);
