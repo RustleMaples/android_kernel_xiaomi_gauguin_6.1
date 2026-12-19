@@ -948,7 +948,18 @@ int a6xx_gmu_oob_set(struct kgsl_device *device,
 				check, GPU_START_TIMEOUT, check)) {
 		if (req == oob_perfcntr)
 			gmu->num_oob_perfcntr--;
-		gmu_core_fault_snapshot(device);
+		if (req == oob_boot_slumber && adreno_is_a619(adreno_dev)) {
+			u32 info, fw;
+
+			/* A failed rail vote leaves snapshot's TTBR clocks inaccessible. */
+			gmu_core_regread(device, A6XX_GMU_GMU2HOST_INTR_INFO, &info);
+			gmu_core_regread(device, A6XX_GMU_CM3_FW_INIT_RESULT, &fw);
+			dev_err_ratelimited(&gmu->pdev->dev,
+				"OOB set=%#x check=%#x info=%#x fw=%#x\n",
+				set, check, info, fw);
+		} else {
+			gmu_core_fault_snapshot(device);
+		}
 		ret = -ETIMEDOUT;
 		WARN(1, "OOB request %s timed out\n", oob_to_str(req));
 		trigger_reset_recovery(adreno_dev, req);
@@ -1245,6 +1256,10 @@ static int a6xx_gmu_gfx_rail_on(struct adreno_device *adreno_dev)
 	u32 perf_idx = gmu->hfi.dcvs_table.gpu_level_num -
 		pwr->default_pwrlevel - 1;
 	u32 default_opp = gmu->hfi.dcvs_table.gx_votes[perf_idx].vote;
+
+	dev_info_ratelimited(&gmu->pdev->dev,
+		"GMU rail idx=%u vote=%#x freq=%u\n", perf_idx, default_opp,
+		gmu->hfi.dcvs_table.gx_votes[perf_idx].freq);
 
 	gmu_core_regwrite(device, A6XX_GMU_BOOT_SLUMBER_OPTION,
 			OOB_BOOT_OPTION);
