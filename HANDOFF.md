@@ -161,3 +161,6 @@ ADB 未上线。ramoops55.txt 部分字符损坏，可辨首条 HFI queued seq=1
 
 ### #69 40b61237d
 实机 4.19 核对 SDE 五组 reg 及 SMMU SID/mask 800/2、801/0，已接入 6.1 DTS。Actions 50453973077 成功。临时启动 Zygote running，ae00000*/driver 与 /dev/dri/card0 均未出现，见 probe69.txt。已回刷原 DTBO 并校验。msm_drv.c add_display_components 对 qcom,sde-kms 解析 connectors，当前未提供，空 match 会返回 -ENODEV，实机未捕获具体 errno。下一步接入真实 sde_dsi 及 DSI0/PHY、J17 36-02-0A 面板，核对供电与 PLL，切勿仅重复测试 #69。
+
+### #70 fe3514963
+Actions 50455660332 成功。加入 J17 36-02-0A DSC、connectors、10nm PHY PLL 两路时钟、LCDB、WLED、refgen。实机 6.1 Zygote running，/sys/class/backlight/backlight 出现。probe70.txt 未见 drm_dsi_ctrl、dsi_phy、msm-dsi-display 或 msm_drm 绑定，缺 card0，composer 在 CreatePrimaryDisplay 崩溃。回刷原 DTBO 哈希一致，未写 boot。只有 pmsg-ramoops，无 kernel console。下一轮需捕获各 probe 返回码和 deferred supplier，检查 dispcc 与 PHY 时钟依赖、gdsc regulator 与 genpd 差异。此次用 SM6350_MX required-opps NOM 代替 4.19 S5A level，未验证实际投票，不能宣称点亮。仅针对 36-02-0A。
