@@ -955,8 +955,8 @@ int a6xx_gmu_oob_set(struct kgsl_device *device,
 			gmu_core_regread(device, A6XX_GMU_GMU2HOST_INTR_INFO, &info);
 			gmu_core_regread(device, A6XX_GMU_CM3_FW_INIT_RESULT, &fw);
 			dev_err_ratelimited(&gmu->pdev->dev,
-				"OOB set=%#x check=%#x info=%#x fw=%#x\n",
-				set, check, info, fw);
+				"OOB set=%#x check=%#x info=%#x fw=%#x core=%#x\n",
+				set, check, info, fw, (u32)gmu->ver.core);
 		} else {
 			gmu_core_fault_snapshot(device);
 		}
@@ -1258,7 +1258,7 @@ static int a6xx_gmu_gfx_rail_on(struct adreno_device *adreno_dev)
 	u32 default_opp = gmu->hfi.dcvs_table.gx_votes[perf_idx].vote;
 
 	dev_info_ratelimited(&gmu->pdev->dev,
-		"GMU rail idx=%u vote=%#x freq=%u\n", perf_idx, default_opp,
+		"GMU rail idx=%u vote=%#x freq_khz=%u\n", perf_idx, default_opp,
 		gmu->hfi.dcvs_table.gx_votes[perf_idx].freq);
 
 	gmu_core_regwrite(device, A6XX_GMU_BOOT_SLUMBER_OPTION,
