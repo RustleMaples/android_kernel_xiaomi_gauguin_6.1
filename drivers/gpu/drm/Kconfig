@@ -527,3 +527,10 @@ config DRM_LIB_RANDOM
 config DRM_PRIVACY_SCREEN
 	bool
 	default n
+
+config DRM_LAGOON
+	bool "Qualcomm downstream Lagoon SDE and DSI"
+	depends on DRM=y && ARCH_QCOM && !DRM_MSM
+	select DRM_KMS_HELPER
+	select DRM_MIPI_DSI
+	select SYNC_FILE

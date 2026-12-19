@@ -1,0 +1,3 @@
+xiaomi-spring/android_kernel_modules_and_devicetree_xiaomi_sm6375
+2b97cf558454a13ac7761410df6714c016449227 vendor/qcom/opensource/display-drivers
+Built-in Lagoon SDE/DSI only. The upstream msm DRM implementation stays disabled.
