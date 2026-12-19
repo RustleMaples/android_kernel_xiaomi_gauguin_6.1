@@ -164,3 +164,6 @@ ADB 未上线。ramoops55.txt 部分字符损坏，可辨首条 HFI queued seq=1
 
 ### #70 fe3514963
 Actions 50455660332 成功。加入 J17 36-02-0A DSC、connectors、10nm PHY PLL 两路时钟、LCDB、WLED、refgen。实机 6.1 Zygote running，/sys/class/backlight/backlight 出现。probe70.txt 未见 drm_dsi_ctrl、dsi_phy、msm-dsi-display 或 msm_drm 绑定，缺 card0，composer 在 CreatePrimaryDisplay 崩溃。回刷原 DTBO 哈希一致，未写 boot。只有 pmsg-ramoops，无 kernel console。下一轮需捕获各 probe 返回码和 deferred supplier，检查 dispcc 与 PHY 时钟依赖、gdsc regulator 与 genpd 差异。此次用 SM6350_MX required-opps NOM 代替 4.19 S5A level，未验证实际投票，不能宣称点亮。仅针对 36-02-0A。
+
+### #79 5c50b7ea8
+修正 regdma poll 参数后，6.1 临时启动已创建 /dev/dri/card0、card0-DSI-1、renderD128 和 HWC display 4630946480857061761。第一次 modeset 进入 DSI enable，Android bootanim 启动。仍有两项阻碍：面板寄存器状态读取失败触发 PANEL_DEAD，system_server 的 android.display 线程反复崩溃，尚未达到 sys.boot_completed=1。临时测试完成后已回刷原 DTBO，哈希一致，4.19/LTE/指纹恢复。#78/#79 日志显示首次显示提交已走到 regdma flush。下一步可关闭仅用于 bring-up 的 ESD 状态检查并保留错误日志，再定位 android.display code -13 的服务权限。
