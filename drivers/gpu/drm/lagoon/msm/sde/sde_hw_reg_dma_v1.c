@@ -1299,7 +1299,7 @@ fail:
 
 static int dealloc_reg_dma_v1(struct sde_reg_dma_buffer *dma_buf)
 {
-	if (!dma_buf) {
+	if (IS_ERR_OR_NULL(dma_buf)) {
 		DRM_ERROR("invalid param reg_buf %pK\n", dma_buf);
 		return -EINVAL;
 	}

@@ -2,6 +2,22 @@
 /* Adapted from Xiaomi gauguin 4.19 lagoon-sde.dtsi */
 #include <dt-bindings/clock/qcom,dispcc-sm6350.h>
 &soc {
+	smmu_sde_unsec: qcom,smmu_sde_unsec_cb {
+		compatible = "qcom,smmu_sde_unsec";
+		iommus = <&apps_smmu 0x800 0x2>;
+		qcom,iommu-dma-addr-pool = <0x00020000 0xfffe0000>;
+		qcom,iommu-faults = "non-fatal";
+		qcom,iommu-earlymap; /* for cont-splash */
+	};
+
+	smmu_sde_sec: qcom,smmu_sde_sec_cb {
+		compatible = "qcom,smmu_sde_sec";
+		iommus = <&apps_smmu 0x801 0x0>;
+		qcom,iommu-dma-addr-pool = <0x00020000 0xfffe0000>;
+		qcom,iommu-faults = "non-fatal";
+		qcom,iommu-vmid = <0xa>;
+	};
+
 	mdss_mdp: display-controller@ae00000 {
 		compatible = "qcom,sde-kms";
 		power-domains = <&dispcc MDSS_GDSC>;
@@ -192,14 +208,16 @@
 		};
 
 		qcom,sde-sspp-dma-blocks {
-			dgm@0 {
+			dgm-0 {
+				cell-index = <0>;
 				qcom,sde-dma-igc = <0x400 0x00050000>;
 				qcom,sde-dma-gc = <0x600 0x00050000>;
 				qcom,sde-dma-inverse-pma;
 				qcom,sde-dma-csc-off = <0x200>;
 			};
 
-			dgm@1 {
+			dgm-1 {
+				cell-index = <1>;
 				qcom,sde-dma-igc = <0x1400 0x00050000>;
 				qcom,sde-dma-gc = <0x600 0x00050000>;
 				qcom,sde-dma-inverse-pma;
@@ -218,22 +236,6 @@
 			qcom,sde-dspp-pcc = <0x1700 0x00040000>;
 			qcom,sde-dspp-gc = <0x17c0 0x00010008>;
 			qcom,sde-dspp-dither = <0x82c 0x00010007>;
-		};
-
-		smmu_sde_unsec: qcom,smmu_sde_unsec_cb {
-			compatible = "qcom,smmu_sde_unsec";
-			iommus = <&apps_smmu 0x800 0x2>;
-			qcom,iommu-dma-addr-pool = <0x00020000 0xfffe0000>;
-			qcom,iommu-faults = "non-fatal";
-			qcom,iommu-earlymap; /* for cont-splash */
-		};
-
-		smmu_sde_sec: qcom,smmu_sde_sec_cb {
-			compatible = "qcom,smmu_sde_sec";
-			iommus = <&apps_smmu 0x801 0x0>;
-			qcom,iommu-dma-addr-pool = <0x00020000 0xfffe0000>;
-			qcom,iommu-faults = "non-fatal";
-			qcom,iommu-vmid = <0xa>;
 		};
 
 		/* data and reg bus scale settings */
