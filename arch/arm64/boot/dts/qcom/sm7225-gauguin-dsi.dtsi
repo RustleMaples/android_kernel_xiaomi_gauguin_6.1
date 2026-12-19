@@ -217,6 +217,7 @@
 		qcom,panel-te-source = <0>;
 		vddio-supply = <&vreg_l1e>;
 		lab-supply = <&j17_lab>;
+		qcom,pmic-panel-bias;
 		ibb-supply = <&j17_ibb>;
 	};
 };

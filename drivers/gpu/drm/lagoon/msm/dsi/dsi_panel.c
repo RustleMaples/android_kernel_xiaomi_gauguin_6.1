@@ -448,6 +448,13 @@ static int dsi_panel_power_on(struct dsi_panel *panel)
 		goto exit;
 	}
 
+	if (of_property_read_bool(panel->parent->of_node, "qcom,pmic-panel-bias")) {
+		rc = dsi_panel_set_pinctrl_state(panel, true);
+		if (rc)
+			goto error_disable_vregs;
+		goto reset;
+	}
+
 	udelay(1000);
 	DSI_ERR("[%s] panel->name\n",panel->name);
 	if (strncmp(panel->name,"o19 36 03 0b video mode fhd dsi panel",sizeof("o19 36 03 0b video mode fhd dsi panel")) == 0){
@@ -463,12 +470,7 @@ static int dsi_panel_power_on(struct dsi_panel *panel)
 		goto error_disable_lcm_gpio;
 	}
 	udelay(3000);
-/*
-	rc = dsi_panel_set_pinctrl_state(panel, true);
-	if (rc) {
-		DSI_ERR("[%s] failed to set pinctrl, rc=%d\n", panel->name, rc);
-		goto error_disable_vregs;
-	}*/
+reset:
 #ifdef MI_DISPLAY_MODIFY
 	if (panel->lp11_init)
 		goto exit;
@@ -494,11 +496,10 @@ error_disable_gpio:
 	if (gpio_is_valid(panel->bl_config.en_gpio))
 		gpio_set_value(panel->bl_config.en_gpio, 0);
 
-/*	(void)dsi_panel_set_pinctrl_state(panel, false);
+	(void)dsi_panel_set_pinctrl_state(panel, false);
 
 error_disable_vregs:
 	(void)dsi_pwr_enable_regulator(&panel->power_info, false);
-*/
 exit:
 	return rc;
 }
@@ -528,7 +529,8 @@ static int dsi_panel_power_off(struct dsi_panel *panel)
 		DSI_INFO("[TP gesture/proximity], lcd_reset_keep_hight\n");
 	} else {
 		DSI_INFO("[TP gesture/proximity], lcd_reset_keep_low\n");
-		dsi_panel_lcd_bias_off(panel);
+		if (!of_property_read_bool(panel->parent->of_node, "qcom,pmic-panel-bias"))
+			dsi_panel_lcd_bias_off(panel);
 	}
 
 	if (gpio_is_valid(panel->reset_config.reset_gpio) &&
@@ -546,13 +548,11 @@ static int dsi_panel_power_off(struct dsi_panel *panel)
 			DSI_WARN("set dir for panel test gpio failed rc=%d\n",
 				 rc);
 	}
-/*
 	rc = dsi_panel_set_pinctrl_state(panel, false);
 	if (rc) {
 		DSI_ERR("[%s] failed set pinctrl state, rc=%d\n", panel->name,
 		       rc);
 	}
-*/
 	rc = dsi_pwr_enable_regulator(&panel->power_info, false);
 	if (rc)
 		DSI_ERR("[%s] failed to enable vregs, rc=%d\n",
