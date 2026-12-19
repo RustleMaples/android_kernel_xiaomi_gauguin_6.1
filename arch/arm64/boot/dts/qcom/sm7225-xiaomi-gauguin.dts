@@ -586,6 +586,17 @@
 };
 
 &soc {
+	/* Lagoon DISP_CC. Add DSI PHY parents when bringing up DSI0. */
+	dispcc: clock-controller@af00000 {
+		compatible = "qcom,sm6350-dispcc";
+		reg = <0 0x0af00000 0 0x20000>;
+		clocks = <&rpmhcc RPMH_CXO_CLK>,
+			 <&gcc GCC_DISP_GPLL0_CLK>;
+		clock-names = "bi_tcxo", "gcc_disp_gpll0_clk";
+		#clock-cells = <1>;
+		#power-domain-cells = <1>;
+	};
+
 	gpucc: clock-controller@3d90000 {
 		compatible = "qcom,sm6350-gpucc";
 		reg = <0 0x03d90000 0 0x9000>;
