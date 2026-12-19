@@ -234,3 +234,13 @@
 	/delete-property/ qcom,dsi-dyn-clk-type;
 	/delete-property/ qcom,dsi-dyn-clk-list;
 };
+
+/* Bring-up: the panel's DCS status read is unreliable on this host. */
+&dsi_j17_36_02_0a_video {
+	/delete-property/ qcom,esd-check-enabled;
+	/delete-property/ qcom,mdss-dsi-panel-status-check-mode;
+	/delete-property/ qcom,mdss-dsi-panel-status-command;
+	/delete-property/ qcom,mdss-dsi-panel-status-command-state;
+	/delete-property/ qcom,mdss-dsi-panel-status-value;
+	/delete-property/ qcom,mdss-dsi-panel-status-read-length;
+};
