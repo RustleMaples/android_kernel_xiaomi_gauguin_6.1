@@ -853,3 +853,4 @@
 		qcom,iommu-dma = "disabled";
 	};
 };
+#include "sm7225-gauguin-sde.dtsi"
