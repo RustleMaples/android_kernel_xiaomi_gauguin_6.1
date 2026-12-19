@@ -144,3 +144,6 @@ ADB 未上线。ramoops55.txt 部分字符损坏，可辨首条 HFI queued seq=1
 ### #57 df90e40ac 实测
 2026-12-19 原厂 qcom,gpu-quirk-hfi-use-reg 路径使 a6xx_gmu_gfx_rail_on 在 a6xx_hfi_start 前执行。ramoops57.txt 中约 22.12 秒 ADRENO Init，23.63 秒 GMU watchdog，后续栈可辨 a6xx_gmu_oob_set、gmu_core_fault_snapshot、kgsl_iommu_enable_clk。不能判定 #56 第五条消息的问题已解决。下步核对原厂 boot/slumber OOB 请求与应答位、上电投票和失败快照时钟路径。显示 DRM 尚未移植。
 #55–57 均已测试并恢复。#57 恢复后读回原厂 DTBO 哈希一致，4.19 启动完成，LTE 正常，指纹记录一枚，未实测解锁。未写 boot。
+
+### #58–61
+#58 初始档位 253 MHz，上电请求 0x400000 无应答。#59–60 已实测增量构建。#61 按 4.19 提前加载 RSC/PDC，ramoops61.txt 可辨 HFI 序号 5 processed，随后 surfaceflinger 线程停滞。日志部分损坏，未确认出帧。已恢复原厂 DTBO 校验一致，4.19 启动完成。下一版记录首次 GPU 启动步骤。

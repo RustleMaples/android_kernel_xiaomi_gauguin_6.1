@@ -3211,14 +3211,17 @@ static int a6xx_gpu_boot(struct adreno_device *adreno_dev)
 
 	adreno_set_active_ctxs_null(adreno_dev);
 
+	dev_info_once(device->dev, "GPU init kgsl_mmu_start\n");
 	ret = kgsl_mmu_start(device);
 	if (ret)
 		goto err;
 
+	dev_info_once(device->dev, "GPU init a6xx_gmu_oob_set\n");
 	ret = a6xx_gmu_oob_set(device, oob_gpu);
 	if (ret)
 		goto oob_clear;
 
+	dev_info_once(device->dev, "GPU init a6xx_gmu_hfi_start_msg\n");
 	ret = a6xx_gmu_hfi_start_msg(adreno_dev);
 	if (ret)
 		goto oob_clear;
@@ -3227,20 +3230,27 @@ static int a6xx_gpu_boot(struct adreno_device *adreno_dev)
 	memset(&adreno_dev->busy_data, 0, sizeof(adreno_dev->busy_data));
 
 	/* Restore performance counter registers with saved values */
+	dev_info_once(device->dev, "GPU init adreno_perfcounter_restore\n");
 	adreno_perfcounter_restore(adreno_dev);
 
+	dev_info_once(device->dev, "GPU init a6xx_start\n");
 	a6xx_start(adreno_dev);
 
 	/* Re-initialize the coresight registers if applicable */
+	dev_info_once(device->dev, "GPU init adreno_coresight_start\n");
 	adreno_coresight_start(adreno_dev);
 
+	dev_info_once(device->dev, "GPU init adreno_perfcounter_start\n");
 	adreno_perfcounter_start(adreno_dev);
 
 	/* Clear FSR here in case it is set from a previous pagefault */
+	dev_info_once(device->dev, "GPU init kgsl_mmu_clear_fsr\n");
 	kgsl_mmu_clear_fsr(&device->mmu);
 
+	dev_info_once(device->dev, "GPU init a6xx_enable_gpu_irq\n");
 	a6xx_enable_gpu_irq(adreno_dev);
 
+	dev_info_once(device->dev, "GPU init a6xx_rb_start\n");
 	ret = a6xx_rb_start(adreno_dev);
 	if (ret) {
 		a6xx_disable_gpu_irq(adreno_dev);
@@ -3256,6 +3266,7 @@ static int a6xx_gpu_boot(struct adreno_device *adreno_dev)
 		device->snapshot->recovered = true;
 
 	/* Start the dispatcher */
+	dev_info_once(device->dev, "GPU init dispatcher\n");
 	adreno_dispatcher_start(device);
 
 	device->reset_counter++;
