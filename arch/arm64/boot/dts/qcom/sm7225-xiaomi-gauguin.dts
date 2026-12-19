@@ -855,3 +855,9 @@
 };
 #include "sm7225-gauguin-sde.dtsi"
 #include "sm7225-gauguin-dsi.dtsi"
+
+/ {
+	dma-heaps {
+		compatible = "qcom,dma-heaps";
+	};
+};

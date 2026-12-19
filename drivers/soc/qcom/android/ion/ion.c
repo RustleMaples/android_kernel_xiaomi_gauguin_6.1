@@ -7,6 +7,7 @@
  *
  */
 
+#include <linux/dma-heap.h>
 #include <linux/anon_inodes.h>
 #include <linux/debugfs.h>
 #include <linux/device.h>
@@ -1092,7 +1093,25 @@ int ion_alloc_fd(size_t len, unsigned int heap_id_mask, unsigned int flags)
 	int fd;
 	struct dma_buf *dmabuf;
 
+	/* Keep the vendor ION fd ABI, but let the QCOM exporter track
+	 * VM permissions for ordinary system-heap allocations. */
+#if IS_ENABLED(CONFIG_QCOM_DMABUF_HEAPS_SYSTEM_UNCACHED)
+	if (heap_id_mask == BIT(25) && !(flags & ~ION_FLAG_CACHED) &&
+	    len && PAGE_ALIGN(len)) {
+		struct dma_heap *heap = dma_heap_find(flags & ION_FLAG_CACHED ?
+				"qcom,system" : "qcom,system-uncached");
+
+		if (heap) {
+			dmabuf = dma_heap_buffer_alloc(heap, len, O_RDWR, 0);
+			dma_heap_put(heap);
+			goto export_fd;
+		}
+	}
+#endif
 	dmabuf = ion_alloc_dmabuf(len, heap_id_mask, flags);
+#if IS_ENABLED(CONFIG_QCOM_DMABUF_HEAPS_SYSTEM_UNCACHED)
+export_fd:
+#endif
 	if (IS_ERR(dmabuf))
 		return PTR_ERR(dmabuf);
 
