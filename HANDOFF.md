@@ -174,3 +174,6 @@ Actions 50455660332 成功。加入 J17 36-02-0A DSC、connectors、10nm PHY PLL
 #82 修正另五处 read_poll_timeout 参数顺序，#83 临时删除 sixzone 后仍失败。旧版 3104 字节与新版 4648 字节调色结构不兼容，待专门适配。#85 诊断版追到 sde_plane_validate_multirect_v2 选择 NONE 返回 -EINVAL，见 visible85.txt。#86 撤回临时行号诊断，恢复 sixzone，移除 Smart DMA rev/priority，仅提供物理 SSPP。与 #82 只差这两项 DTS 属性。
 #86 a2d0d54ad，Actions 50470551083。visible86.txt 记录 6.1、sys.boot_completed=1、Awake、bootanim stopped，窗口焦点采样为 null。sdm86.txt 无 AtomicCommit 失败，仍有 disp_pcc 缺失和 Preferred mode 0 is disallowed。需实屏确认并延长观察，不能由日志断定桌面可见。诊断材料在 Windows gauguin-dev-workspace/kgsl44。原厂 DTBO 已读回校验。使用临时 boot，未写 boot/super。
 仍为单一 120 Hz 模式，ESD 检查和多矩形复用暂关。仅 J17 36-02-0A。未确认触控、指纹、相机、通信和休眠唤醒在 6.1 可用。启动测试必须继续区分 6.1 与恢复后的 4.19。
+
+### #86 实屏反馈与 #87 回退
+用户确认 #86 动画后仍只有背光。复测 6.1 sys.boot_completed=1 且唤醒后 NotificationShade 拿到焦点，SDM AtomicCommit failed 计数 0。#87 关闭整个调色属性注册后，厂商 DPPS 反复提交 prop_id 0，启动回退到动画阶段，截图超时，已撤回这次改动。不要使用 #87。保留 #86 为可进入系统的对照。
