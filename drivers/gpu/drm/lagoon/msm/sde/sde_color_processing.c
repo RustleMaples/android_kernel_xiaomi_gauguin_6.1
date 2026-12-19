@@ -6,6 +6,8 @@
 
 #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
 
+extern int j17_atomic[12];
+#define J17_RESULT(x) ({ int __jrc = (x); if (__jrc == -EINVAL) WRITE_ONCE(j17_atomic[6], __LINE__); __jrc; })
 #include <linux/dma-buf.h>
 #include <linux/string.h>
 #include <drm/msm_drm_pp.h>
@@ -241,10 +243,10 @@ static int _set_dspp_vlut_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_vlut)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_vlut(hw_dspp, hw_cfg);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_pcc_feature(struct sde_hw_dspp *hw_dspp,
@@ -254,10 +256,10 @@ static int _set_dspp_pcc_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_pcc)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_pcc(hw_dspp, hw_cfg);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_igc_feature(struct sde_hw_dspp *hw_dspp,
@@ -267,10 +269,10 @@ static int _set_dspp_igc_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_igc)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_igc(hw_dspp, hw_cfg);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_gc_feature(struct sde_hw_dspp *hw_dspp,
@@ -280,10 +282,10 @@ static int _set_dspp_gc_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_gc)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_gc(hw_dspp, hw_cfg);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_hsic_feature(struct sde_hw_dspp *hw_dspp,
@@ -293,11 +295,11 @@ static int _set_dspp_hsic_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_pa_hsic)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_pa_hsic(hw_dspp, hw_cfg);
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 
@@ -308,10 +310,10 @@ static int _set_dspp_memcol_skin_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_pa_memcol_skin)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_pa_memcol_skin(hw_dspp, hw_cfg);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_memcol_sky_feature(struct sde_hw_dspp *hw_dspp,
@@ -321,10 +323,10 @@ static int _set_dspp_memcol_sky_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_pa_memcol_sky)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_pa_memcol_sky(hw_dspp, hw_cfg);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_memcol_foliage_feature(struct sde_hw_dspp *hw_dspp,
@@ -334,10 +336,10 @@ static int _set_dspp_memcol_foliage_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_pa_memcol_foliage)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_pa_memcol_foliage(hw_dspp, hw_cfg);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 
@@ -348,10 +350,10 @@ static int _set_dspp_memcol_prot_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_pa_memcol_prot)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_pa_memcol_prot(hw_dspp, hw_cfg);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_sixzone_feature(struct sde_hw_dspp *hw_dspp,
@@ -361,10 +363,10 @@ static int _set_dspp_sixzone_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_sixzone)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_sixzone(hw_dspp, hw_cfg);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_gamut_feature(struct sde_hw_dspp *hw_dspp,
@@ -374,10 +376,10 @@ static int _set_dspp_gamut_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_gamut)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_gamut(hw_dspp, hw_cfg);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_dither_feature(struct sde_hw_dspp *hw_dspp,
@@ -387,10 +389,10 @@ static int _set_dspp_dither_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_pa_dither)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_pa_dither(hw_dspp, hw_cfg);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_hist_ctrl_feature(struct sde_hw_dspp *hw_dspp,
@@ -401,13 +403,13 @@ static int _set_dspp_hist_ctrl_feature(struct sde_hw_dspp *hw_dspp,
 	bool feature_enabled;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_histogram) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		feature_enabled = hw_cfg->payload &&
 			*((u64 *)hw_cfg->payload) != 0;
 		hw_dspp->ops.setup_histogram(hw_dspp, &feature_enabled);
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_hist_irq_feature(struct sde_hw_dspp *hw_dspp,
@@ -418,10 +420,10 @@ static int _set_dspp_hist_irq_feature(struct sde_hw_dspp *hw_dspp,
 	struct sde_hw_mixer *hw_lm = hw_cfg->mixer_info;
 
 	if (!hw_dspp)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else if (!hw_lm->cfg.right_mixer)
 		_sde_cp_crtc_enable_hist_irq(hw_crtc);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 
@@ -432,7 +434,7 @@ static int _set_dspp_ad_mode_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_ad) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		struct sde_ad_hw_cfg ad_cfg;
 
@@ -440,7 +442,7 @@ static int _set_dspp_ad_mode_feature(struct sde_hw_dspp *hw_dspp,
 		ad_cfg.hw_cfg = hw_cfg;
 		hw_dspp->ops.setup_ad(hw_dspp, &ad_cfg);
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_ad_init_feature(struct sde_hw_dspp *hw_dspp,
@@ -450,7 +452,7 @@ static int _set_dspp_ad_init_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_ad) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		struct sde_ad_hw_cfg ad_cfg;
 
@@ -458,7 +460,7 @@ static int _set_dspp_ad_init_feature(struct sde_hw_dspp *hw_dspp,
 		ad_cfg.hw_cfg = hw_cfg;
 		hw_dspp->ops.setup_ad(hw_dspp, &ad_cfg);
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_ad_cfg_feature(struct sde_hw_dspp *hw_dspp,
@@ -468,7 +470,7 @@ static int _set_dspp_ad_cfg_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_ad) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		struct sde_ad_hw_cfg ad_cfg;
 
@@ -476,7 +478,7 @@ static int _set_dspp_ad_cfg_feature(struct sde_hw_dspp *hw_dspp,
 		ad_cfg.hw_cfg = hw_cfg;
 		hw_dspp->ops.setup_ad(hw_dspp, &ad_cfg);
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_ad_input_feature(struct sde_hw_dspp *hw_dspp,
@@ -486,7 +488,7 @@ static int _set_dspp_ad_input_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_ad) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		struct sde_ad_hw_cfg ad_cfg;
 
@@ -494,7 +496,7 @@ static int _set_dspp_ad_input_feature(struct sde_hw_dspp *hw_dspp,
 		ad_cfg.hw_cfg = hw_cfg;
 		hw_dspp->ops.setup_ad(hw_dspp, &ad_cfg);
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_ad_assertive_feature(struct sde_hw_dspp *hw_dspp,
@@ -504,7 +506,7 @@ static int _set_dspp_ad_assertive_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_ad) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		struct sde_ad_hw_cfg ad_cfg;
 
@@ -512,7 +514,7 @@ static int _set_dspp_ad_assertive_feature(struct sde_hw_dspp *hw_dspp,
 		ad_cfg.hw_cfg = hw_cfg;
 		hw_dspp->ops.setup_ad(hw_dspp, &ad_cfg);
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_ad_backlight_feature(struct sde_hw_dspp *hw_dspp,
@@ -522,7 +524,7 @@ static int _set_dspp_ad_backlight_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_ad) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		struct sde_ad_hw_cfg ad_cfg;
 
@@ -530,7 +532,7 @@ static int _set_dspp_ad_backlight_feature(struct sde_hw_dspp *hw_dspp,
 		ad_cfg.hw_cfg = hw_cfg;
 		hw_dspp->ops.setup_ad(hw_dspp, &ad_cfg);
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_ad_strength_feature(struct sde_hw_dspp *hw_dspp,
@@ -540,7 +542,7 @@ static int _set_dspp_ad_strength_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_ad) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		struct sde_ad_hw_cfg ad_cfg;
 
@@ -548,7 +550,7 @@ static int _set_dspp_ad_strength_feature(struct sde_hw_dspp *hw_dspp,
 		ad_cfg.hw_cfg = hw_cfg;
 		hw_dspp->ops.setup_ad(hw_dspp, &ad_cfg);
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_dspp_ad_roi_feature(struct sde_hw_dspp *hw_dspp,
@@ -558,7 +560,7 @@ static int _set_dspp_ad_roi_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_ad) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		struct sde_ad_hw_cfg ad_cfg;
 
@@ -566,7 +568,7 @@ static int _set_dspp_ad_roi_feature(struct sde_hw_dspp *hw_dspp,
 		ad_cfg.hw_cfg = hw_cfg;
 		hw_dspp->ops.setup_ad(hw_dspp, &ad_cfg);
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_lm_gc_feature(struct sde_hw_dspp *hw_dspp,
@@ -577,10 +579,10 @@ static int _set_lm_gc_feature(struct sde_hw_dspp *hw_dspp,
 	struct sde_hw_mixer *hw_lm = (struct sde_hw_mixer *)hw_cfg->mixer_info;
 
 	if (!hw_lm->ops.setup_gc)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_lm->ops.setup_gc(hw_lm, hw_cfg);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_ltm_init_feature(struct sde_hw_dspp *hw_dspp,
@@ -590,11 +592,11 @@ static int _set_ltm_init_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_ltm_init)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_ltm_init(hw_dspp, hw_cfg);
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_ltm_roi_feature(struct sde_hw_dspp *hw_dspp,
@@ -604,13 +606,13 @@ static int _set_ltm_roi_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_ltm_roi) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		hw_dspp->ops.setup_ltm_roi(hw_dspp, hw_cfg);
 		_sde_cp_crtc_update_ltm_roi(hw_crtc, hw_cfg);
 	}
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_ltm_vlut_feature(struct sde_hw_dspp *hw_dspp,
@@ -620,11 +622,11 @@ static int _set_ltm_vlut_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_ltm_vlut)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_ltm_vlut(hw_dspp, hw_cfg);
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_ltm_thresh_feature(struct sde_hw_dspp *hw_dspp,
@@ -634,11 +636,11 @@ static int _set_ltm_thresh_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp || !hw_dspp->ops.setup_ltm_thresh)
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	else
 		hw_dspp->ops.setup_ltm_thresh(hw_dspp, hw_cfg);
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_ltm_buffers_feature(struct sde_hw_dspp *hw_dspp,
@@ -650,7 +652,7 @@ static int _set_ltm_buffers_feature(struct sde_hw_dspp *hw_dspp,
 	struct drm_msm_ltm_buffers_ctrl *payload;
 
 	if (!sde_crtc || !hw_dspp) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		hw_lm = hw_cfg->mixer_info;
 		/* in merge mode, both LTM cores use the same buffer */
@@ -665,7 +667,7 @@ static int _set_ltm_buffers_feature(struct sde_hw_dspp *hw_dspp,
 		}
 	}
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_ltm_queue_buf_feature(struct sde_hw_dspp *hw_dspp,
@@ -676,7 +678,7 @@ static int _set_ltm_queue_buf_feature(struct sde_hw_dspp *hw_dspp,
 	struct sde_hw_mixer *hw_lm;
 
 	if (!sde_crtc || !hw_dspp) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		hw_lm = hw_cfg->mixer_info;
 		/* in merge mode, both LTM cores use the same buffer */
@@ -687,7 +689,7 @@ static int _set_ltm_queue_buf_feature(struct sde_hw_dspp *hw_dspp,
 		}
 	}
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_ltm_hist_crtl_feature(struct sde_hw_dspp *hw_dspp,
@@ -698,7 +700,7 @@ static int _set_ltm_hist_crtl_feature(struct sde_hw_dspp *hw_dspp,
 	bool feature_enabled = false;
 
 	if (!sde_crtc || !hw_dspp || !hw_dspp->ops.setup_ltm_hist_ctrl) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		mutex_lock(&sde_crtc->ltm_buffer_lock);
 		feature_enabled = hw_cfg->payload &&
@@ -711,7 +713,7 @@ static int _set_ltm_hist_crtl_feature(struct sde_hw_dspp *hw_dspp,
 		mutex_unlock(&sde_crtc->ltm_buffer_lock);
 	}
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _disable_rc_mask_feature(struct sde_hw_dspp *hw_dspp,
@@ -722,12 +724,12 @@ static int _disable_rc_mask_feature(struct sde_hw_dspp *hw_dspp,
 
 	if (!hw_dspp || !hw_cfg || !sde_crtc) {
 		DRM_ERROR("invalid arguments");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (!hw_dspp->ops.setup_rc_mask) {
 		DRM_ERROR("invalid rc ops\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	DRM_DEBUG_DRIVER("dspp %d setup mask for rc instance %u\n",
@@ -742,7 +744,7 @@ static int _disable_rc_mask_feature(struct sde_hw_dspp *hw_dspp,
 		DRM_ERROR("failed to disable rc feature, ret %d\n", ret);
 
 	_update_pu_feature_enable(sde_crtc, SDE_CP_CRTC_DSPP_RC_PU, false);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _check_rc_mask_feature(struct sde_hw_dspp *hw_dspp,
@@ -753,19 +755,19 @@ static int _check_rc_mask_feature(struct sde_hw_dspp *hw_dspp,
 
 	if (!hw_dspp || !hw_cfg || !sde_crtc) {
 		DRM_ERROR("invalid arguments");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (!hw_dspp->ops.validate_rc_mask) {
 		DRM_ERROR("invalid rc ops");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	ret = hw_dspp->ops.validate_rc_mask(hw_dspp, hw_cfg);
 	if (ret)
 		DRM_ERROR("failed to validate rc mask %d", ret);
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _check_spr_init_feature(struct sde_hw_dspp *hw_dspp,
@@ -776,19 +778,19 @@ static int _check_spr_init_feature(struct sde_hw_dspp *hw_dspp,
 
 	if (!hw_dspp || !hw_cfg || !sde_crtc) {
 		DRM_ERROR("invalid arguments");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (!hw_dspp->ops.validate_spr_init_config) {
 		DRM_ERROR("invalid spr validate op");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	ret = hw_dspp->ops.validate_spr_init_config(hw_dspp, hw_cfg);
 	if (ret)
 		DRM_ERROR("failed to validate spr config %d", ret);
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _check_spr_udc_feature(struct sde_hw_dspp *hw_dspp,
@@ -799,19 +801,19 @@ static int _check_spr_udc_feature(struct sde_hw_dspp *hw_dspp,
 
 	if (!hw_dspp || !hw_cfg || !sde_crtc) {
 		DRM_ERROR("invalid arguments");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (!hw_dspp->ops.validate_spr_udc_config) {
 		DRM_ERROR("invalid spr udc validate op");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	ret = hw_dspp->ops.validate_spr_udc_config(hw_dspp, hw_cfg);
 	if (ret)
 		DRM_ERROR("failed to validate spr udc config %d", ret);
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_rc_mask_feature(struct sde_hw_dspp *hw_dspp,
@@ -822,12 +824,12 @@ static int _set_rc_mask_feature(struct sde_hw_dspp *hw_dspp,
 
 	if (!hw_dspp || !hw_cfg || !sde_crtc) {
 		DRM_ERROR("invalid arguments\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (!hw_dspp->ops.setup_rc_mask) {
 		DRM_ERROR("invalid rc ops\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	DRM_DEBUG_DRIVER("dspp %d setup mask for rc instance %u\n",
@@ -842,7 +844,7 @@ static int _set_rc_mask_feature(struct sde_hw_dspp *hw_dspp,
 	_update_pu_feature_enable(sde_crtc, SDE_CP_CRTC_DSPP_RC_PU,
 			hw_cfg->payload != NULL);
 exit:
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_rc_pu_feature(struct sde_hw_dspp *hw_dspp,
@@ -853,12 +855,12 @@ static int _set_rc_pu_feature(struct sde_hw_dspp *hw_dspp,
 
 	if (!hw_dspp || !hw_cfg || !sde_crtc) {
 		DRM_ERROR("invalid arguments\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (!hw_dspp->ops.setup_rc_pu_roi) {
 		DRM_ERROR("invalid rc ops\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	DRM_DEBUG_DRIVER("dspp %d setup pu roi for rc instance %u\n",
@@ -868,7 +870,7 @@ static int _set_rc_pu_feature(struct sde_hw_dspp *hw_dspp,
 	if (ret < 0)
 		DRM_ERROR("failed to setup rc pu roi, ret %d\n", ret);
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _check_rc_pu_feature(struct sde_hw_dspp *hw_dspp,
@@ -879,19 +881,19 @@ static int _check_rc_pu_feature(struct sde_hw_dspp *hw_dspp,
 
 	if (!hw_dspp || !hw_cfg || !sde_crtc) {
 		DRM_ERROR("invalid arguments\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (!hw_dspp->ops.validate_rc_pu_roi) {
 		SDE_ERROR("invalid rc ops");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	ret = hw_dspp->ops.validate_rc_pu_roi(hw_dspp, hw_cfg);
 	if (ret)
 		SDE_ERROR("failed to validate rc pu roi, ret %d", ret);
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_spr_pu_feature(struct sde_hw_dspp *hw_dspp,
@@ -899,7 +901,7 @@ static int _set_spr_pu_feature(struct sde_hw_dspp *hw_dspp,
 {
 	if (!hw_dspp || !hw_cfg || !sde_crtc) {
 		DRM_ERROR("invalid argumets\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (hw_dspp->ops.setup_spr_pu_config)
@@ -913,13 +915,13 @@ int sde_dspp_spr_read_opr_value(struct sde_hw_dspp *hw_dspp, u32 *opr_value)
 	int rc;
 
 	if (!opr_value || !hw_dspp || !hw_dspp->ops.read_spr_opr_value)
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 
 	rc = hw_dspp->ops.read_spr_opr_value(hw_dspp, opr_value);
 	if (rc)
 		SDE_ERROR("invalid opr read %d", rc);
 
-	return rc;
+	return J17_RESULT(rc);
 }
 
 static int _set_demura_pu_feature(struct sde_hw_dspp *hw_dspp,
@@ -927,7 +929,7 @@ static int _set_demura_pu_feature(struct sde_hw_dspp *hw_dspp,
 {
 	if (!hw_dspp || !hw_cfg || !sde_crtc) {
 		DRM_ERROR("invalid argumets\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (hw_dspp->ops.setup_demura_pu_config)
@@ -943,19 +945,19 @@ static int _check_spr_pu_feature(struct sde_hw_dspp *hw_dspp,
 
 	if (!hw_cfg || hw_cfg->len != sizeof(struct sde_drm_roi_v1)) {
 		SDE_ERROR("invalid payload\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	roi_list = hw_cfg->payload;
 	if (roi_list->num_rects > 1) {
 		SDE_ERROR("multiple pu regions not supported with spr\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if ((roi_list->roi[0].x2 - roi_list->roi[0].x1) != hw_cfg->displayh) {
 		SDE_ERROR("pu region not full width %d\n",
 				(roi_list->roi[0].x2 - roi_list->roi[0].x1));
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	return 0;
@@ -969,7 +971,7 @@ static int _set_spr_init_feature(struct sde_hw_dspp *hw_dspp,
 
 	if (!sde_crtc || !hw_dspp) {
 		DRM_ERROR("invalid arguments\n");
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		if (hw_dspp->ops.setup_spr_init_config) {
 			hw_dspp->ops.setup_spr_init_config(hw_dspp, hw_cfg);
@@ -978,7 +980,7 @@ static int _set_spr_init_feature(struct sde_hw_dspp *hw_dspp,
 		}
 	}
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_spr_udc_feature(struct sde_hw_dspp *hw_dspp,
@@ -989,13 +991,13 @@ static int _set_spr_udc_feature(struct sde_hw_dspp *hw_dspp,
 
 	if (!sde_crtc || !hw_dspp) {
 		DRM_ERROR("invalid arguments\n");
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		if (hw_dspp->ops.setup_spr_udc_config)
 			hw_dspp->ops.setup_spr_udc_config(hw_dspp, hw_cfg);
 	}
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_demura_feature(struct sde_hw_dspp *hw_dspp,
@@ -1005,7 +1007,7 @@ static int _set_demura_feature(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		if (hw_dspp->ops.setup_demura_cfg) {
 			hw_dspp->ops.setup_demura_cfg(hw_dspp, hw_cfg);
@@ -1014,7 +1016,7 @@ static int _set_demura_feature(struct sde_hw_dspp *hw_dspp,
 		}
 	}
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _set_demura_cfg0_param2(struct sde_hw_dspp *hw_dspp,
@@ -1024,13 +1026,13 @@ static int _set_demura_cfg0_param2(struct sde_hw_dspp *hw_dspp,
 	int ret = 0;
 
 	if (!hw_dspp) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		if (hw_dspp->ops.setup_demura_cfg0_param2)
 			hw_dspp->ops.setup_demura_cfg0_param2(hw_dspp, hw_cfg);
 	}
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _feature_unsupported(struct sde_hw_dspp *hw_dspp,
@@ -1039,7 +1041,7 @@ static int _feature_unsupported(struct sde_hw_dspp *hw_dspp,
 {
 	if (!hw_dspp || !hw_cfg || !sde_crtc) {
 		DRM_ERROR("invalid argumets\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	return 0;
@@ -1251,7 +1253,7 @@ static int _sde_cp_create_local_blob(struct drm_crtc *crtc, u32 feature, int len
 	if (!found || !(prop_node->prop_flags & DRM_MODE_PROP_RANGE)) {
 		DRM_ERROR("local blob create failed prop found %d flags %d\n",
 		       found, prop_node->prop_flags);
-		return ret;
+		return J17_RESULT(ret);
 	}
 
 	blob_ptr = drm_property_create_blob(crtc->dev, len, NULL);
@@ -1259,7 +1261,7 @@ static int _sde_cp_create_local_blob(struct drm_crtc *crtc, u32 feature, int len
 	if (!ret)
 		prop_node->blob_ptr = blob_ptr;
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static void _sde_cp_destroy_local_blob(struct sde_cp_node *prop_node)
@@ -1289,7 +1291,7 @@ static int _sde_cp_cache_range_property(struct drm_crtc *crtc,
 
 	if (!cstate) {
 		DRM_ERROR("invalid cstate provided\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (!cstate->cp_range_payload[prop_node->feature].addr ||
@@ -1300,13 +1302,13 @@ static int _sde_cp_cache_range_property(struct drm_crtc *crtc,
 			blob_ptr->length,
 			cstate->cp_range_payload[prop_node->feature].len,
 			prop_node->feature);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 	memcpy(blob_ptr->data,
 		(u8 *)cstate->cp_range_payload[prop_node->feature].addr,
 		blob_ptr->length);
 	prop_node->prop_val = val;
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _sde_cp_crtc_cache_blob_property(struct drm_crtc *crtc,
@@ -1331,13 +1333,13 @@ static int _sde_cp_crtc_cache_blob_property(struct drm_crtc *crtc,
 	blob = drm_property_lookup_blob(crtc->dev, val);
 	if (!blob) {
 		DRM_ERROR("invalid blob id %lld feature %d\n", val, prop_node->feature);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 	if (blob->length != prop_node->prop_blob_sz) {
 		DRM_ERROR("invalid blob len %zd exp %d feature %d\n",
 		    blob->length, prop_node->prop_blob_sz, prop_node->feature);
 		drm_property_blob_put(blob);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 	/* Release refernce to existing payload of the property */
 	if (prop_node->blob_ptr)
@@ -1365,7 +1367,7 @@ static int _sde_cp_crtc_cache_property_helper(struct drm_crtc *crtc,
 		ret = 0;
 		prop_node->prop_val = val;
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 
@@ -1721,7 +1723,7 @@ static int _sde_cp_crtc_checkfeature(u32 feature,
 
 	if (feature  >= SDE_CP_CRTC_MAX_FEATURES) {
 		DRM_ERROR("invalid feature %d\n", feature);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 	check_feature = check_crtc_feature_wrappers[feature];
 	if (check_feature == NULL)
@@ -1732,7 +1734,7 @@ static int _sde_cp_crtc_checkfeature(u32 feature,
 			sde_crtc_state, &hw_cfg, &feature_enabled);
 	ret = PTR_ERR_OR_ZERO(blob);
 	if (ret)
-		return ret;
+		return J17_RESULT(ret);
 
 	hw_cfg.num_of_mixers = sde_crtc->num_mixers;
 	hw_cfg.last_feature = 0;
@@ -1751,7 +1753,7 @@ static int _sde_cp_crtc_checkfeature(u32 feature,
 		hw_lm = sde_crtc->mixers[i].hw_lm;
 		hw_dspp = sde_crtc->mixers[i].hw_dspp;
 		if (!hw_lm) {
-			ret = -EINVAL;
+			ret = J17_RESULT(-EINVAL);
 			continue;
 		}
 		hw_cfg.ctl = sde_crtc->mixers[i].hw_ctl;
@@ -1771,7 +1773,7 @@ static int _sde_cp_crtc_checkfeature(u32 feature,
 	if (blob)
 		drm_property_blob_put(blob);
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static void _sde_cp_crtc_commit_feature(struct sde_cp_node *prop_node,
@@ -1816,7 +1818,7 @@ static void _sde_cp_crtc_commit_feature(struct sde_cp_node *prop_node,
 
 	if ((prop_node->feature >= SDE_CP_CRTC_MAX_FEATURES) ||
 			set_crtc_feature_wrappers[prop_node->feature] == NULL) {
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 	} else {
 		feature_wrapper commit_feature =
 			set_crtc_feature_wrappers[prop_node->feature];
@@ -1827,7 +1829,7 @@ static void _sde_cp_crtc_commit_feature(struct sde_cp_node *prop_node,
 			hw_lm = sde_crtc->mixers[i].hw_lm;
 			hw_dspp = sde_crtc->mixers[i].hw_dspp;
 			if (!hw_lm) {
-				ret = -EINVAL;
+				ret = J17_RESULT(-EINVAL);
 				continue;
 			}
 			hw_cfg.ctl = sde_crtc->mixers[i].hw_ctl;
@@ -1872,7 +1874,7 @@ disable_feature:
 			hw_lm = sde_crtc->mixers[i].hw_lm;
 			hw_dspp = sde_crtc->mixers[i].hw_dspp;
 			if (!hw_lm) {
-				ret = -EINVAL;
+				ret = J17_RESULT(-EINVAL);
 				continue;
 			}
 			hw_cfg.ctl = sde_crtc->mixers[i].hw_ctl;
@@ -2001,30 +2003,30 @@ static int _sde_cp_crtc_check_pu_features(struct drm_crtc *crtc)
 
 	if (!crtc) {
 		DRM_ERROR("invalid crtc %pK\n", crtc);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
 	if (!sde_crtc) {
 		DRM_ERROR("invalid sde_crtc %pK\n", sde_crtc);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	sde_crtc_state = to_sde_crtc_state(crtc->state);
 	if (!sde_crtc_state) {
 		DRM_ERROR("invalid sde_crtc_state %pK\n", sde_crtc_state);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	for (i = 0; i < sde_crtc->num_mixers; i++) {
 		if (!sde_crtc->mixers[i].hw_lm) {
 			DRM_ERROR("invalid lm in mixer %d\n", i);
-			return -EINVAL;
+			return J17_RESULT(-EINVAL);
 		}
 
 		if (!sde_crtc->mixers[i].hw_ctl) {
 			DRM_ERROR("invalid ctl in mixer %d\n", i);
-			return -EINVAL;
+			return J17_RESULT(-EINVAL);
 		}
 	}
 
@@ -2072,7 +2074,7 @@ static int _sde_cp_crtc_check_pu_features(struct drm_crtc *crtc)
 		}
 	}
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 int sde_cp_crtc_check_properties(struct drm_crtc *crtc,
@@ -2085,19 +2087,19 @@ int sde_cp_crtc_check_properties(struct drm_crtc *crtc,
 	if (!crtc || !crtc->dev || !state) {
 		DRM_ERROR("invalid crtc %pK dev %pK state %pK\n", crtc,
 				(crtc ? crtc->dev : NULL), state);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
 	if (!sde_crtc) {
 		DRM_ERROR("invalid sde_crtc %pK\n", sde_crtc);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	sde_crtc_state = to_sde_crtc_state(state);
 	if (!sde_crtc_state) {
 		DRM_ERROR("invalid sde_crtc_state %pK\n", sde_crtc_state);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	/* force revalidation of some properties when there is a mode switch */
@@ -2131,7 +2133,7 @@ int sde_cp_crtc_check_properties(struct drm_crtc *crtc,
 
 exit:
 	mutex_unlock(&sde_crtc->crtc_cp_lock);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _sde_cp_crtc_update_pu_features(struct drm_crtc *crtc, bool *need_flush)
@@ -2147,35 +2149,35 @@ static int _sde_cp_crtc_update_pu_features(struct drm_crtc *crtc, bool *need_flu
 
 	if (!need_flush) {
 		DRM_ERROR("invalid need_flush %pK\n", need_flush);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (!crtc) {
 		DRM_ERROR("invalid crtc %pK\n", crtc);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
 	if (!sde_crtc) {
 		DRM_ERROR("invalid sde_crtc %pK\n", sde_crtc);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	sde_crtc_state = to_sde_crtc_state(crtc->state);
 	if (!sde_crtc_state) {
 		DRM_ERROR("invalid sde_crtc_state %pK\n", sde_crtc_state);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	for (i = 0; i < sde_crtc->num_mixers; i++) {
 		if (!sde_crtc->mixers[i].hw_lm) {
 			DRM_ERROR("invalid lm in mixer %d\n", i);
-			return -EINVAL;
+			return J17_RESULT(-EINVAL);
 		}
 
 		if (!sde_crtc->mixers[i].hw_ctl) {
 			DRM_ERROR("invalid ctl in mixer %d\n", i);
-			return -EINVAL;
+			return J17_RESULT(-EINVAL);
 		}
 	}
 
@@ -2231,7 +2233,7 @@ static int _sde_cp_crtc_update_pu_features(struct drm_crtc *crtc, bool *need_flu
 			if (ret < 0) {
 				DRM_ERROR("failed pu feature %d in mixer %d\n",
 						i, j);
-				return ret;
+				return J17_RESULT(ret);
 			} else if (ret == 0) {
 				_sde_cp_dspp_flush_helper(sde_crtc,
 						sde_cp_crtc_pu_to_feature[i]);
@@ -2547,7 +2549,7 @@ static int _sde_cp_crtc_set_range_prop(
 		cstate->cp_range_payload[feature].addr = 0;
 		ret = -EFAULT;
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 void sde_cp_crtc_refresh_status_properties(struct drm_crtc *crtc)
@@ -2602,13 +2604,13 @@ int sde_cp_crtc_set_property(struct drm_crtc *crtc,
 	if (!crtc || !property || !state) {
 		DRM_ERROR("invalid crtc %pK property %pK state %pK\n",
 			crtc, property, state);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
 	if (!sde_crtc) {
 		DRM_ERROR("invalid sde_crtc %pK\n", sde_crtc);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 	cstate = to_sde_crtc_state(state);
 
@@ -2629,7 +2631,7 @@ int sde_cp_crtc_set_property(struct drm_crtc *crtc,
 		DRM_ERROR("invalid cnt %d exp %d feature %d\n",
 		    cstate->cp_prop_cnt, ARRAY_SIZE(cstate->cp_dirty_list),
 		    prop_node->feature);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (!cstate->cp_prop_values[prop_node->feature].prop) {
@@ -2644,7 +2646,7 @@ int sde_cp_crtc_set_property(struct drm_crtc *crtc,
 	ret = _sde_cp_crtc_set_range_prop(cstate, prop_node,
 				property,
 				prop_node->feature, val);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _sde_cp_flush_properties(struct drm_crtc *crtc)
@@ -2657,7 +2659,7 @@ static int _sde_cp_flush_properties(struct drm_crtc *crtc)
 
 	if (!cstate) {
 		DRM_ERROR("invalid sde_crtc_state %pK\n", cstate);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (!cstate->cp_prop_cnt ||
@@ -2699,7 +2701,7 @@ static int _sde_cp_crtc_cache_property(struct drm_crtc *crtc,
 	sde_crtc = to_sde_crtc(crtc);
 	if (!sde_crtc) {
 		DRM_ERROR("invalid sde_crtc %pK\n", sde_crtc);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	mutex_lock(&sde_crtc->crtc_cp_lock);
@@ -2728,12 +2730,12 @@ static int _sde_cp_crtc_cache_property(struct drm_crtc *crtc,
 	if (prop_node->is_dspp_feature && dspp_cnt < sde_crtc->num_mixers) {
 		DRM_ERROR("invalid dspp cnt %d mixer cnt %d\n", dspp_cnt,
 			sde_crtc->num_mixers);
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 		goto exit;
 	} else if (lm_cnt < sde_crtc->num_mixers) {
 		DRM_ERROR("invalid lm cnt %d mixer cnt %d\n", lm_cnt,
 			sde_crtc->num_mixers);
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 		goto exit;
 	}
 
@@ -2757,7 +2759,7 @@ static int _sde_cp_crtc_cache_property(struct drm_crtc *crtc,
 	}
 exit:
 	mutex_unlock(&sde_crtc->crtc_cp_lock);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 int sde_cp_crtc_get_property(struct drm_crtc *crtc,
@@ -2769,13 +2771,13 @@ int sde_cp_crtc_get_property(struct drm_crtc *crtc,
 	if (!crtc || !property || !val) {
 		DRM_ERROR("invalid crtc %pK property %pK val %pK\n",
 			  crtc, property, val);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
 	if (!sde_crtc) {
 		DRM_ERROR("invalid sde_crtc %pK\n", sde_crtc);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 	/* Return 0 if property is not supported */
 	*val = 0;
@@ -2953,7 +2955,7 @@ void sde_cp_disable_features(struct drm_crtc *crtc)
 			hw_lm = sde_crtc->mixers[i].hw_lm;
 			hw_dspp = sde_crtc->mixers[i].hw_dspp;
 			if (!hw_lm) {
-				ret = -EINVAL;
+				ret = J17_RESULT(-EINVAL);
 				continue;
 			}
 			hw_cfg.ctl = sde_crtc->mixers[i].hw_ctl;
@@ -3600,7 +3602,7 @@ static int _sde_cp_ad_validate_prop(struct sde_cp_node *prop_node,
 
 	for (i = 0; i < crtc->num_mixers && !ret; i++) {
 		if (!crtc->mixers[i].hw_dspp) {
-			ret = -EINVAL;
+			ret = J17_RESULT(-EINVAL);
 			continue;
 		}
 		switch (prop_node->feature) {
@@ -3633,12 +3635,12 @@ static int _sde_cp_ad_validate_prop(struct sde_cp_node *prop_node,
 			return 0;
 		}
 		if (!crtc->mixers[i].hw_dspp->ops.validate_ad)
-			ret = -EINVAL;
+			ret = J17_RESULT(-EINVAL);
 		else
 			ret = crtc->mixers[i].hw_dspp->ops.validate_ad(
 				crtc->mixers[i].hw_dspp, &ad_prop);
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static void _sde_cp_ad_interrupt_cb(void *arg, int irq_idx)
@@ -3722,13 +3724,13 @@ int sde_cp_ad_interrupt(struct drm_crtc *crtc_drm, bool en,
 
 	if (!crtc_drm || !ad_irq) {
 		DRM_ERROR("invalid crtc %pK irq %pK\n", crtc_drm, ad_irq);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	crtc = to_sde_crtc(crtc_drm);
 	if (!crtc) {
 		DRM_ERROR("invalid sde_crtc %pK\n", crtc);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	kms = get_kms(crtc_drm);
@@ -3751,7 +3753,7 @@ int sde_cp_ad_interrupt(struct drm_crtc *crtc_drm, bool en,
 
 	if (!hw_dspp) {
 		DRM_ERROR("invalid dspp\n");
-		ret = -EINVAL;
+		ret = J17_RESULT(-EINVAL);
 		goto exit;
 	}
 
@@ -3804,7 +3806,7 @@ int sde_cp_ad_interrupt(struct drm_crtc *crtc_drm, bool en,
 	spin_unlock_irqrestore(&node->state_lock, flags);
 
 exit:
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static void _sde_cp_ad_set_prop(struct sde_crtc *sde_crtc,
@@ -3824,7 +3826,7 @@ static void _sde_cp_ad_set_prop(struct sde_crtc *sde_crtc,
 		hw_dspp = sde_crtc->mixers[i].hw_dspp;
 		if (!hw_lm || !hw_dspp || !hw_dspp->ops.validate_ad ||
 				!hw_dspp->ops.setup_ad) {
-			ret = -EINVAL;
+			ret = J17_RESULT(-EINVAL);
 			continue;
 		}
 
@@ -4024,13 +4026,13 @@ int sde_cp_hist_interrupt(struct drm_crtc *crtc_drm, bool en,
 
 	if (!crtc_drm || !hist_irq) {
 		DRM_ERROR("invalid crtc %pK irq %pK\n", crtc_drm, hist_irq);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	crtc = to_sde_crtc(crtc_drm);
 	if (!crtc) {
 		DRM_ERROR("invalid sde_crtc %pK\n", crtc);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	kms = get_kms(crtc_drm);
@@ -4108,7 +4110,7 @@ int sde_cp_hist_interrupt(struct drm_crtc *crtc_drm, bool en,
 	spin_unlock_irqrestore(&node->state_lock, flags);
 
 exit:
-	return ret;
+	return J17_RESULT(ret);
 }
 
 /* needs to be called within ltm_buffer_lock mutex */
@@ -4364,7 +4366,7 @@ static int _sde_cp_crtc_get_ltm_buffer(struct sde_crtc *sde_crtc, u64 *addr)
 	if (!sde_crtc || !addr) {
 		DRM_ERROR("invalid parameters sde_crtc %pK cfg %pK\n",
 				sde_crtc, addr);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	/**
@@ -4691,7 +4693,7 @@ static int _sde_cp_ltm_register_irq(struct sde_kms *kms,
 		ltm_irq->func = _sde_cp_ltm_wb_pb_interrupt_cb;
 	} else {
 		DRM_ERROR("invalid irq type %d\n", irq);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	irq_idx = sde_core_irq_idx_lookup(kms, irq, hw_dspp->idx);
@@ -4704,7 +4706,7 @@ static int _sde_cp_ltm_register_irq(struct sde_kms *kms,
 	ret = sde_core_irq_register_callback(kms, irq_idx, ltm_irq);
 	if (ret) {
 		DRM_ERROR("failed to register the callback ret %d\n", ret);
-		return ret;
+		return J17_RESULT(ret);
 	}
 
 	ret = sde_core_irq_enable(kms, &irq_idx, 1);
@@ -4713,7 +4715,7 @@ static int _sde_cp_ltm_register_irq(struct sde_kms *kms,
 		sde_core_irq_unregister_callback(kms, irq_idx, ltm_irq);
 	}
 
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static int _sde_cp_ltm_unregister_irq(struct sde_kms *kms,
@@ -4725,7 +4727,7 @@ static int _sde_cp_ltm_unregister_irq(struct sde_kms *kms,
 	if (!(irq == SDE_IRQ_TYPE_LTM_STATS_DONE ||
 		irq == SDE_IRQ_TYPE_LTM_STATS_WB_PB)) {
 		DRM_ERROR("invalid irq type %d\n", irq);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	irq_idx = sde_core_irq_idx_lookup(kms, irq, hw_dspp->idx);
@@ -4739,7 +4741,7 @@ static int _sde_cp_ltm_unregister_irq(struct sde_kms *kms,
 		DRM_ERROR("disable irq %d error %d\n", irq_idx, ret);
 
 	sde_core_irq_unregister_callback(kms, irq_idx, ltm_irq);
-	return ret;
+	return J17_RESULT(ret);
 }
 
 int sde_cp_ltm_hist_interrupt(struct drm_crtc *crtc, bool en,
@@ -4752,7 +4754,7 @@ int sde_cp_ltm_hist_interrupt(struct drm_crtc *crtc, bool en,
 
 	if (!crtc || !ltm_irq) {
 		DRM_ERROR("invalid params: crtc %pK irq %pK\n", crtc, ltm_irq);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	kms = get_kms(crtc);
@@ -4760,7 +4762,7 @@ int sde_cp_ltm_hist_interrupt(struct drm_crtc *crtc, bool en,
 	if (!kms || !sde_crtc) {
 		DRM_ERROR("invalid params: kms %pK sde_crtc %pK\n", kms,
 				sde_crtc);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	/* enable interrupt on master LTM block */
@@ -4781,7 +4783,7 @@ int sde_cp_ltm_hist_interrupt(struct drm_crtc *crtc, bool en,
 		if (ret)
 			DRM_ERROR("failed to unregister stats_done irq\n");
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 int sde_cp_ltm_wb_pb_interrupt(struct drm_crtc *crtc, bool en,
@@ -4794,7 +4796,7 @@ int sde_cp_ltm_wb_pb_interrupt(struct drm_crtc *crtc, bool en,
 
 	if (!crtc || !ltm_irq) {
 		DRM_ERROR("invalid params: crtc %pK irq %pK\n", crtc, ltm_irq);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	kms = get_kms(crtc);
@@ -4802,7 +4804,7 @@ int sde_cp_ltm_wb_pb_interrupt(struct drm_crtc *crtc, bool en,
 	if (!kms || !sde_crtc) {
 		DRM_ERROR("invalid params: kms %pK sde_crtc %pK\n", kms,
 				sde_crtc);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	/* enable interrupt on master LTM block */
@@ -4823,7 +4825,7 @@ int sde_cp_ltm_wb_pb_interrupt(struct drm_crtc *crtc, bool en,
 		if (ret)
 			DRM_ERROR("failed to unregister WB_PB irq\n");
 	}
-	return ret;
+	return J17_RESULT(ret);
 }
 
 static void _sde_cp_crtc_update_ltm_roi(struct sde_crtc *sde_crtc,

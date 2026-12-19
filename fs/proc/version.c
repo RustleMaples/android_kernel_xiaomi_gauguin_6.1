@@ -7,12 +7,24 @@
 #include <linux/utsname.h>
 #include "internal.h"
 
+int j17_atomic[12];
+
 static int version_proc_show(struct seq_file *m, void *v)
 {
 	seq_printf(m, linux_proc_banner,
 		utsname()->sysname,
 		utsname()->release,
 		utsname()->version);
+	#ifdef CONFIG_DRM_LAGOON
+	{
+		int i;
+
+		seq_puts(m, "J17");
+		for (i = 0; i < ARRAY_SIZE(j17_atomic); i++)
+			seq_printf(m, " %d", READ_ONCE(j17_atomic[i]));
+		seq_putc(m, '\n');
+	}
+#endif
 	return 0;
 }
 

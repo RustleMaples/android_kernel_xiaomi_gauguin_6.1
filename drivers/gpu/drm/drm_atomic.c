@@ -27,6 +27,8 @@
  */
 
 
+extern int j17_atomic[12];
+#define J17_RESULT(x) ({ int __jrc = (x); if (__jrc == -EINVAL) WRITE_ONCE(j17_atomic[1], __LINE__); __jrc; })
 #include <linux/sync_file.h>
 
 #include <drm/drm_atomic.h>
@@ -393,7 +395,7 @@ static int drm_atomic_crtc_check(const struct drm_crtc_state *old_crtc_state,
 		drm_dbg_atomic(crtc->dev,
 			       "[CRTC:%d:%s] active without enabled\n",
 			       crtc->base.id, crtc->name);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	/* The state->enable vs. state->mode_blob checks can be WARN_ON,
@@ -405,7 +407,7 @@ static int drm_atomic_crtc_check(const struct drm_crtc_state *old_crtc_state,
 		drm_dbg_atomic(crtc->dev,
 			       "[CRTC:%d:%s] enabled without mode blob\n",
 			       crtc->base.id, crtc->name);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (drm_core_check_feature(crtc->dev, DRIVER_ATOMIC) &&
@@ -413,7 +415,7 @@ static int drm_atomic_crtc_check(const struct drm_crtc_state *old_crtc_state,
 		drm_dbg_atomic(crtc->dev,
 			       "[CRTC:%d:%s] disabled with mode blob\n",
 			       crtc->base.id, crtc->name);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	/*
@@ -431,7 +433,7 @@ static int drm_atomic_crtc_check(const struct drm_crtc_state *old_crtc_state,
 		drm_dbg_atomic(crtc->dev,
 			       "[CRTC:%d:%s] requesting event but off\n",
 			       crtc->base.id, crtc->name);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	return 0;
@@ -478,7 +480,7 @@ static int drm_atomic_connector_check(struct drm_connector *connector,
 		drm_dbg_atomic(connector->dev,
 			       "[CONNECTOR:%d:%s] framebuffer without CRTC\n",
 			       connector->base.id, connector->name);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (state->crtc)
@@ -490,7 +492,7 @@ static int drm_atomic_connector_check(struct drm_connector *connector,
 			       "[CONNECTOR:%d:%s] has framebuffer, but [CRTC:%d] is off\n",
 			       connector->base.id, connector->name,
 			       state->crtc->base.id);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	if (!writeback_job->fb) {
@@ -498,7 +500,7 @@ static int drm_atomic_connector_check(struct drm_connector *connector,
 			drm_dbg_atomic(connector->dev,
 				       "[CONNECTOR:%d:%s] requesting out-fence without framebuffer\n",
 				       connector->base.id, connector->name);
-			return -EINVAL;
+			return J17_RESULT(-EINVAL);
 		}
 
 		drm_writeback_cleanup_job(writeback_job);
@@ -614,11 +616,11 @@ static int drm_atomic_plane_check(const struct drm_plane_state *old_plane_state,
 	if (crtc && !fb) {
 		drm_dbg_atomic(plane->dev, "[PLANE:%d:%s] CRTC set but no FB\n",
 			       plane->base.id, plane->name);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	} else if (fb && !crtc) {
 		drm_dbg_atomic(plane->dev, "[PLANE:%d:%s] FB set but no CRTC\n",
 			       plane->base.id, plane->name);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	/* if disabled, we don't care about the rest of the state: */
@@ -631,7 +633,7 @@ static int drm_atomic_plane_check(const struct drm_plane_state *old_plane_state,
 			       "Invalid [CRTC:%d:%s] for [PLANE:%d:%s]\n",
 			       crtc->base.id, crtc->name,
 			       plane->base.id, plane->name);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	/* Check whether this plane supports the fb pixel format. */
@@ -642,7 +644,7 @@ static int drm_atomic_plane_check(const struct drm_plane_state *old_plane_state,
 			       "[PLANE:%d:%s] invalid pixel format %p4cc, modifier 0x%llx\n",
 			       plane->base.id, plane->name,
 			       &fb->format->format, fb->modifier);
-		return ret;
+		return J17_RESULT(ret);
 	}
 
 	/* Give drivers some help against integer overflows */
@@ -697,7 +699,7 @@ static int drm_atomic_plane_check(const struct drm_plane_state *old_plane_state,
 				       "[PLANE:%d:%s] invalid damage clip %d %d %d %d\n",
 				       plane->base.id, plane->name, clips->x1,
 				       clips->y1, clips->x2, clips->y2);
-			return -EINVAL;
+			return J17_RESULT(-EINVAL);
 		}
 		clips++;
 		num_clips--;
@@ -707,7 +709,7 @@ static int drm_atomic_plane_check(const struct drm_plane_state *old_plane_state,
 		drm_dbg_atomic(plane->dev,
 			       "[PLANE:%d:%s] switching CRTC directly\n",
 			       plane->base.id, plane->name);
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	return 0;
@@ -1240,7 +1242,7 @@ drm_atomic_add_affected_connectors(struct drm_atomic_state *state,
 
 	ret = drm_modeset_lock(&config->connection_mutex, state->acquire_ctx);
 	if (ret)
-		return ret;
+		return J17_RESULT(ret);
 
 	drm_dbg_atomic(crtc->dev,
 		       "Adding all current connectors for [CRTC:%d:%s] to %p\n",
@@ -1351,7 +1353,7 @@ int drm_atomic_check_only(struct drm_atomic_state *state)
 		if (ret) {
 			drm_dbg_atomic(dev, "[PLANE:%d:%s] atomic core check failed\n",
 				       plane->base.id, plane->name);
-			return ret;
+			return J17_RESULT(ret);
 		}
 	}
 
@@ -1360,7 +1362,7 @@ int drm_atomic_check_only(struct drm_atomic_state *state)
 		if (ret) {
 			drm_dbg_atomic(dev, "[CRTC:%d:%s] atomic core check failed\n",
 				       crtc->base.id, crtc->name);
-			return ret;
+			return J17_RESULT(ret);
 		}
 	}
 
@@ -1369,7 +1371,7 @@ int drm_atomic_check_only(struct drm_atomic_state *state)
 		if (ret) {
 			drm_dbg_atomic(dev, "[CONNECTOR:%d:%s] atomic core check failed\n",
 				       conn->base.id, conn->name);
-			return ret;
+			return J17_RESULT(ret);
 		}
 	}
 
@@ -1379,7 +1381,7 @@ int drm_atomic_check_only(struct drm_atomic_state *state)
 		if (ret) {
 			drm_dbg_atomic(dev, "atomic driver check for %p failed: %d\n",
 				       state, ret);
-			return ret;
+			return J17_RESULT(ret);
 		}
 	}
 
@@ -1388,7 +1390,7 @@ int drm_atomic_check_only(struct drm_atomic_state *state)
 			if (drm_atomic_crtc_needs_modeset(new_crtc_state)) {
 				drm_dbg_atomic(dev, "[CRTC:%d:%s] requires full modeset\n",
 					       crtc->base.id, crtc->name);
-				return -EINVAL;
+				return J17_RESULT(-EINVAL);
 			}
 		}
 	}
@@ -1445,7 +1447,7 @@ int drm_atomic_commit(struct drm_atomic_state *state)
 
 	ret = drm_atomic_check_only(state);
 	if (ret)
-		return ret;
+		return J17_RESULT(ret);
 
 	drm_dbg_atomic(state->dev, "committing %p\n", state);
 
@@ -1474,7 +1476,7 @@ int drm_atomic_nonblocking_commit(struct drm_atomic_state *state)
 
 	ret = drm_atomic_check_only(state);
 	if (ret)
-		return ret;
+		return J17_RESULT(ret);
 
 	drm_dbg_atomic(state->dev, "committing %p nonblocking\n", state);
 
@@ -1490,7 +1492,7 @@ int __drm_atomic_helper_disable_plane(struct drm_plane *plane,
 
 	ret = drm_atomic_set_crtc_for_plane(plane_state, NULL);
 	if (ret != 0)
-		return ret;
+		return J17_RESULT(ret);
 
 	drm_atomic_set_fb_for_plane(plane_state, NULL);
 	plane_state->crtc_x = 0;
@@ -1519,19 +1521,19 @@ static int update_output_state(struct drm_atomic_state *state,
 	ret = drm_modeset_lock(&dev->mode_config.connection_mutex,
 			       state->acquire_ctx);
 	if (ret)
-		return ret;
+		return J17_RESULT(ret);
 
 	/* First disable all connectors on the target crtc. */
 	ret = drm_atomic_add_affected_connectors(state, set->crtc);
 	if (ret)
-		return ret;
+		return J17_RESULT(ret);
 
 	for_each_new_connector_in_state(state, connector, new_conn_state, i) {
 		if (new_conn_state->crtc == set->crtc) {
 			ret = drm_atomic_set_crtc_for_connector(new_conn_state,
 								NULL);
 			if (ret)
-				return ret;
+				return J17_RESULT(ret);
 
 			/* Make sure legacy setCrtc always re-trains */
 			new_conn_state->link_status = DRM_LINK_STATUS_GOOD;
@@ -1548,7 +1550,7 @@ static int update_output_state(struct drm_atomic_state *state,
 		ret = drm_atomic_set_crtc_for_connector(new_conn_state,
 							set->crtc);
 		if (ret)
-			return ret;
+			return J17_RESULT(ret);
 	}
 
 	for_each_new_crtc_in_state(state, crtc, new_crtc_state, i) {
@@ -1565,7 +1567,7 @@ static int update_output_state(struct drm_atomic_state *state,
 			ret = drm_atomic_set_mode_prop_for_crtc(new_crtc_state,
 								NULL);
 			if (ret < 0)
-				return ret;
+				return J17_RESULT(ret);
 
 			new_crtc_state->active = false;
 		}
@@ -1598,13 +1600,13 @@ int __drm_atomic_helper_set_config(struct drm_mode_set *set,
 
 		ret = drm_atomic_set_mode_for_crtc(crtc_state, NULL);
 		if (ret != 0)
-			return ret;
+			return J17_RESULT(ret);
 
 		crtc_state->active = false;
 
 		ret = drm_atomic_set_crtc_for_plane(primary_state, NULL);
 		if (ret != 0)
-			return ret;
+			return J17_RESULT(ret);
 
 		drm_atomic_set_fb_for_plane(primary_state, NULL);
 
@@ -1616,13 +1618,13 @@ int __drm_atomic_helper_set_config(struct drm_mode_set *set,
 
 	ret = drm_atomic_set_mode_for_crtc(crtc_state, set->mode);
 	if (ret != 0)
-		return ret;
+		return J17_RESULT(ret);
 
 	crtc_state->active = true;
 
 	ret = drm_atomic_set_crtc_for_plane(primary_state, crtc);
 	if (ret != 0)
-		return ret;
+		return J17_RESULT(ret);
 
 	drm_mode_get_hv_timing(set->mode, &hdisplay, &vdisplay);
 
@@ -1644,7 +1646,7 @@ int __drm_atomic_helper_set_config(struct drm_mode_set *set,
 commit:
 	ret = update_output_state(state, set);
 	if (ret)
-		return ret;
+		return J17_RESULT(ret);
 
 	return 0;
 }

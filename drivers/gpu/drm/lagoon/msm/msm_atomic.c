@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License along with
  * this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+extern int j17_atomic[12];
+#define J17_RESULT(x) ({ int __jrc = (x); if (__jrc == -EINVAL) WRITE_ONCE(j17_atomic[7], __LINE__); __jrc; })
 #include <drm/drm_panel.h>
 #include <drm/drm_vblank.h>
 #include <linux/version.h>
@@ -755,7 +757,7 @@ static void msm_atomic_commit_dispatch(struct drm_device *dev,
 				} else {
 					DRM_ERROR(" Error for crtc_id: %d\n",
 						priv->disp_thread[j].crtc_id);
-					ret = -EINVAL;
+					ret = J17_RESULT(-EINVAL);
 				}
 				break;
 			}
@@ -817,14 +819,14 @@ int msm_atomic_commit(struct drm_device *dev,
 
 	if (!priv || priv->shutdown_in_progress) {
 		DRM_ERROR("priv is null or shutdwon is in-progress\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	SDE_ATRACE_BEGIN("atomic_commit");
 	ret = drm_atomic_helper_prepare_planes(dev, state);
 	if (ret) {
 		SDE_ATRACE_END("atomic_commit");
-		return ret;
+		return J17_RESULT(ret);
 	}
 
 	c = commit_init(state, nonblock);
@@ -944,7 +946,7 @@ err_free:
 error:
 	drm_atomic_helper_cleanup_planes(dev, state);
 	SDE_ATRACE_END("atomic_commit");
-	return ret;
+	return J17_RESULT(ret);
 }
 
 struct drm_atomic_state *msm_atomic_state_alloc(struct drm_device *dev)

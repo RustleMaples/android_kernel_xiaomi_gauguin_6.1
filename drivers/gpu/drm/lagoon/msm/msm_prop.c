@@ -4,6 +4,8 @@
  * Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
  */
 
+extern int j17_atomic[12];
+#define J17_RESULT(x) ({ int __jrc = (x); if (__jrc == -EINVAL) WRITE_ONCE(j17_atomic[9], __LINE__); __jrc; })
 #include "msm_prop.h"
 
 void msm_property_init(struct msm_property_info *info,
@@ -75,7 +77,7 @@ int msm_property_pop_dirty(struct msm_property_info *info,
 
 	if (!info || !property_state || !property_state->values) {
 		DRM_ERROR("invalid argument(s)\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	WARN_ON(!mutex_is_locked(&info->property_lock));
@@ -90,7 +92,7 @@ int msm_property_pop_dirty(struct msm_property_info *info,
 		DRM_DEBUG_KMS("property %d dirty\n", rc);
 	}
 
-	return rc;
+	return J17_RESULT(rc);
 }
 
 /**
@@ -334,7 +336,7 @@ int msm_property_install_get_status(struct msm_property_info *info)
 	if (info && (info->install_request == info->install_count))
 		rc = 0;
 
-	return rc;
+	return J17_RESULT(rc);
 }
 
 int msm_property_index(struct msm_property_info *info,
@@ -374,7 +376,7 @@ int msm_property_index(struct msm_property_info *info,
 		mutex_unlock(&info->property_lock);
 	}
 
-	return rc;
+	return J17_RESULT(rc);
 }
 
 int msm_property_set_dirty(struct msm_property_info *info,
@@ -383,7 +385,7 @@ int msm_property_set_dirty(struct msm_property_info *info,
 {
 	if (!info || !property_state || !property_state->values) {
 		DRM_ERROR("invalid argument(s)\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 	mutex_lock(&info->property_lock);
 	_msm_property_set_dirty_no_lock(info, property_state, property_idx);
@@ -400,7 +402,7 @@ int msm_property_atomic_set(struct msm_property_info *info,
 
 	if (!info || !property_state) {
 		DRM_ERROR("invalid argument(s)\n");
-		return -EINVAL;
+		return J17_RESULT(-EINVAL);
 	}
 
 	property_idx = msm_property_index(info, property);
@@ -450,7 +452,7 @@ int msm_property_atomic_set(struct msm_property_info *info,
 		rc = 0;
 	}
 
-	return rc;
+	return J17_RESULT(rc);
 }
 
 int msm_property_atomic_get(struct msm_property_info *info,
@@ -470,7 +472,7 @@ int msm_property_atomic_get(struct msm_property_info *info,
 		rc = 0;
 	}
 
-	return rc;
+	return J17_RESULT(rc);
 }
 
 void *msm_property_alloc_state(struct msm_property_info *info)
@@ -622,7 +624,7 @@ void *msm_property_get_blob(struct msm_property_info *info,
 	if (byte_len)
 		*byte_len = len;
 
-	return rc;
+	return J17_RESULT(rc);
 }
 
 int msm_property_set_blob(struct msm_property_info *info,
@@ -667,7 +669,7 @@ int msm_property_set_blob(struct msm_property_info *info,
 	}
 
 exit:
-	return rc;
+	return J17_RESULT(rc);
 }
 
 int msm_property_set_property(struct msm_property_info *info,
@@ -704,6 +706,6 @@ int msm_property_set_property(struct msm_property_info *info,
 
 	}
 
-	return rc;
+	return J17_RESULT(rc);
 }
 
