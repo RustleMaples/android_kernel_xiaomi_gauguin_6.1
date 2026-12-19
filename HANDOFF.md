@@ -147,3 +147,7 @@ ADB 未上线。ramoops55.txt 部分字符损坏，可辨首条 HFI queued seq=1
 
 ### #58–61
 #58 初始档位 253 MHz，上电请求 0x400000 无应答。#59–60 已实测增量构建。#61 按 4.19 提前加载 RSC/PDC，ramoops61.txt 可辨 HFI 序号 5 processed，随后 surfaceflinger 线程停滞。日志部分损坏，未确认出帧。已恢复原厂 DTBO 校验一致，4.19 启动完成。下一版记录首次 GPU 启动步骤。
+
+### #62–64 GPU 里程碑
+#62 最后可辨标记为 kgsl_mmu_start。#63 将 KGSL 的 reg 双 u32 解析改成 platform_get_resource，ADB、Zygote 恢复，GSL 打开节点返回 ENODEV。#64 dcbd48176 增加 zap-shader 引用 6.1 pil_gpu_mem，沿用 SCM 认证。带 firmware_class.path=/vendor/firmware 临时启动，实机 SurfaceFlinger SkiaGLRenderEngine::createContexts 报 OpenGL ES 3.2 V@0762.31.1，PFP 0x016ee197。此前 EGL_BAD_ALLOC 未再观察到。尚未验证离屏绘制、Vulkan 或实际出帧。SDM 仍持续 drmOpen failed，缺 /dev/dri/card0。#63/#64 pstore 空，依据本地 gl64.txt、probe63.txt、probe64.txt。
+已恢复原厂 DTBO 并读回哈希一致，4.19 启动完成。下一阶段为 Lagoon SDE/DRM、J17 36-02-0A DSC 面板和 DSI0。保留 #64 作为对照。
