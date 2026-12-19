@@ -182,4 +182,8 @@ jobs:
           253000000 64 5
           LEVELS
           grep -qx CONFIG_DRM_LAGOON=y out/.config
-          make -k -j"$(nproc)" "${MAKE_ARGS[@]}" drivers/gpu/drm/lagoon/msm/
+          make -j$(nproc) "${MAKE_ARGS[@]}" Image
+          grep -aFq 'qcom,kgsl-3d0' out/arch/arm64/boot/Image
+          grep -aFq 'gpu_model' out/arch/arm64/boot/Image
+          ccache -s
+          grep -w msm_drm_register out/System.map || grep -w msm_drm_init out/System.map || grep -w sde_kms_init out/System.map
