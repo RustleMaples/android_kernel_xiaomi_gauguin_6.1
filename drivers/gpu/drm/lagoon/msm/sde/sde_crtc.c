@@ -8183,7 +8183,9 @@ struct drm_crtc *sde_crtc_init(struct drm_device *dev, struct drm_plane *plane)
 
 	/* Install color processing properties */
 	sde_cp_crtc_init(crtc);
-	sde_cp_crtc_install_properties(crtc);
+	/* Isolate vendor color payloads on the Lagoon diagnostic build. */
+	if (!IS_LAGOON_TARGET(kms->catalog->hw_rev))
+		sde_cp_crtc_install_properties(crtc);
 
 	for (i = 0; i < SDE_SYS_CACHE_MAX; i++) {
 		sde_crtc->cur_perf.llcc_active[i] = false;
