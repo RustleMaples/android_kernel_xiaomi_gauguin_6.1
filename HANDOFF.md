@@ -177,3 +177,12 @@ Actions 50455660332 成功。加入 J17 36-02-0A DSC、connectors、10nm PHY PLL
 
 ### #86 实屏反馈与 #87 回退
 用户确认 #86 动画后仍只有背光。复测 6.1 sys.boot_completed=1 且唤醒后 NotificationShade 拿到焦点，SDM AtomicCommit failed 计数 0。#87 关闭整个调色属性注册后，厂商 DPPS 反复提交 prop_id 0，启动回退到动画阶段，截图超时，已撤回这次改动。不要使用 #87。保留 #86 为可进入系统的对照。
+
+### 暂停交接 · #88（2026-12-19）
+
+**6.1 已能启动 Android，开机动画可见，动画结束后实屏只有背光。** 用户要求因预算暂停，等待明确继续指令。当前分支 bringup/lagoon-display，源码在 WSL Arch 的 /root/android_kernel_xiaomi_gauguin_6.1。
+
+- #86 a2d0d54ad 为推荐对照。复测时 sys.boot_completed=1、bootanim stopped、NotificationShade 获焦。1080×2400 截图仅在内存统计，动画期灰度均值 2.48，锁屏期 128.24，锁屏有 99.6% 像素灰度不低于 16。系统可合成非黑画面，不能据此确认面板出图。4.19 的 8ddd662 修正 dma_fence 时间戳覆盖，6.1 已用 dma_fence_signal_timestamp_locked。
+- [#88 9e95cf8df](https://github.com/RustleMaples/android_kernel_xiaomi_gauguin_6.1/actions/runs/50473171853) 限制为单 CRTC 和主 VIG。启动完成且 Awake，SurfaceFlinger 报 usesClientComposition=true，用户仍确认只有背光。单通道未解决问题，可能增加 GPU 负载。该实验改动仍在分支上，恢复多通道可仅还原该提交对 drivers/gpu/drm/lagoon/msm/sde/sde_kms.c 的修改。未开始 #89。
+- 本地记录在 D:\Workspace\gauguin-dev-workspace\kgsl44，查 pixelrun86.txt、visible88.txt、sf88.txt、sdm88.txt。下轮建议对比动画与锁屏切换前后的 DSI 命令、WLED 亮度、帧提交、vblank 和 underrun 计数，核对显示控制器是否持续输出。保留厂商调色属性注册，参考 #87 回退记录。实际锁屏可见及灭屏唤醒均待验收。
+- #88 结束已回刷原厂 DTBO，读回 SHA-256 c1a86b1cdc42a9531a3c0e178d057061e2f596f98bc88fc6bd1d3dfde9849a04。已恢复 4.19.325，启动完成，LTE 和指纹服务在线。未写 boot 或 super。
