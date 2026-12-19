@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Lagoon DSI0 with J17 36-02-0A. PMIC settings from gauguinpro. */
+&pm6150l_lsid5 {
+	/delete-node/ leds@d800;
+	regulator@ec00 {
+		compatible = "qcom,lcdb-pm6150l";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		reg = <60416>;
+		interrupts = <5 236 1 1>;
+		interrupt-names = "sc-irq";
+		qcom,voltage-step-ramp;
+		j17_lab: ldo {
+			label = "ldo";
+			regulator-name = "lcdb_ldo";
+			regulator-min-microvolt = <4000000>;
+			regulator-max-microvolt = <6000000>;
+		};
+		j17_ibb: ncp {
+			label = "ncp";
+			regulator-name = "lcdb_ncp";
+			regulator-min-microvolt = <4000000>;
+			regulator-max-microvolt = <6000000>;
+		};
+		bst {
+			label = "bst";
+			regulator-name = "lcdb_bst";
+			regulator-min-microvolt = <4700000>;
+			regulator-max-microvolt = <6275000>;
+		};
+	};
+	backlight@d800 {
+		compatible = "qcom,pm6150l-spmi-wled";
+		reg = <55296 55552>;
+		reg-names = "wled-ctrl-base", "wled-sink-base";
+		label = "backlight";
+		interrupts = <5 216 1 1 5 216 4 3 5 216 5 3>;
+		interrupt-names = "ovp-irq", "pre-flash-irq", "flash-irq";
+		qcom,auto-calibration;
+		qcom,string-cfg = <7>;
+		qcom,ovp = <26500>;
+		qcom,fs-current-limit = <25000>;
+		qcom,cabc-sel = <1>;
+		qcom,wled-flash {
+			label = "flash";
+			qcom,default-led-trigger = "wled_flash";
+		};
+		qcom,wled-torch {
+			label = "torch";
+			qcom,default-led-trigger = "wled_torch";
+			qcom,wled-torch-timer = <1200>;
+		};
+		qcom,wled-switch {
+			label = "switch";
+			qcom,default-led-trigger = "wled_switch";
+		};
+	};
+};
+
+&tlmm {
+	j17_te: j17-te-state {
+		pins = "gpio23";
+		function = "mdp_vsync";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+};
+
+&pm6150l_gpio {
+	j17_reset: j17-reset-state {
+		pins = "gpio9";
+		function = "func1";
+		qcom,drive-strength = <2>;
+		power-source = <1>;
+		bias-disable;
+		output-low;
+	};
+};
+
+&mdss_mdp {
+	connectors = <&sde_dsi>;
+};
+
+&soc {
+	refgen: regulator@88e7000 {
+		compatible = "qcom,refgen-kona-regulator";
+		reg = <0 0x088e7000 0 0x60>;
+		regulator-name = "refgen";
+		regulator-enable-ramp-delay = <5>;
+	};
+
+	dsi_panel_pwr_supply_labibb: dsi-panel-power {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		qcom,panel-supply-entry@0 {
+			reg = <0>;
+			qcom,supply-name = "vddio";
+			qcom,supply-min-voltage = <1896000>;
+			qcom,supply-max-voltage = <1896000>;
+			qcom,supply-enable-load = <62000>;
+			qcom,supply-disable-load = <80>;
+			qcom,supply-post-on-sleep = <1>;
+			qcom,supply-post-off-sleep = <20>;
+			qcom,supply-pre-off-sleep = <5>;
+		};
+		qcom,panel-supply-entry@1 {
+			reg = <1>;
+			qcom,supply-name = "lab";
+			qcom,supply-min-voltage = <4600000>;
+			qcom,supply-max-voltage = <6000000>;
+			qcom,supply-enable-load = <100000>;
+			qcom,supply-disable-load = <100>;
+		};
+		qcom,panel-supply-entry@2 {
+			reg = <2>;
+			qcom,supply-name = "ibb";
+			qcom,supply-min-voltage = <4600000>;
+			qcom,supply-max-voltage = <6000000>;
+			qcom,supply-enable-load = <100000>;
+			qcom,supply-disable-load = <100>;
+			qcom,supply-post-on-sleep = <10>;
+		};
+	};
+	mdss_dsi0: dsi@ae94000 {
+		compatible = "qcom,dsi-ctrl-hw-v2.4";
+		label = "dsi-ctrl-0";
+		cell-index = <0>;
+		frame-threshold-time-us = <1000>;
+		reg = <0 0xae94000 0 0x400>,
+			<0 0xaf08000 0 0x4>;
+		reg-names = "dsi_ctrl", "disp_cc_base";
+		interrupt-parent = <&mdss_mdp>;
+		interrupts = <4>;
+		vdda-1p2-supply = <&vreg_l22a>;
+		refgen-supply = <&refgen>;
+		clocks = <&dispcc DISP_CC_MDSS_BYTE0_CLK>,
+			<&dispcc DISP_CC_MDSS_BYTE0_CLK_SRC>,
+			<&dispcc DISP_CC_MDSS_BYTE0_INTF_CLK>,
+			<&dispcc DISP_CC_MDSS_PCLK0_CLK>,
+			<&dispcc DISP_CC_MDSS_PCLK0_CLK_SRC>,
+			<&dispcc DISP_CC_MDSS_ESC0_CLK>;
+		clock-names = "byte_clk", "byte_clk_rcg", "byte_intf_clk",
+				"pixel_clk", "pixel_clk_rcg", "esc_clk";
+
+		qcom,ctrl-supply-entries {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			qcom,ctrl-supply-entry@0 {
+				reg = <0>;
+				qcom,supply-name = "vdda-1p2";
+				qcom,supply-min-voltage = <1200000>;
+				qcom,supply-max-voltage = <1200000>;
+				qcom,supply-enable-load = <21800>;
+				qcom,supply-disable-load = <0>;
+			};
+		};
+
+		qcom,core-supply-entries {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			qcom,core-supply-entry@0 {
+				reg = <0>;
+				qcom,supply-name = "refgen";
+				qcom,supply-min-voltage = <0>;
+				qcom,supply-max-voltage = <0>;
+				qcom,supply-enable-load = <0>;
+				qcom,supply-disable-load = <0>;
+			};
+		};
+	};
+
+	mdss_dsi_phy0: phy@ae94400 {
+		compatible = "qcom,dsi-phy-v3.0";
+		label = "dsi-phy-0";
+		cell-index = <0>;
+		reg = <0 0xae94400 0 0x800>,
+			<0 0xae94200 0 0x100>,
+			<0 0xae94a00 0 0x1e0>,
+			<0 0xaf03000 0 0x8>;
+		reg-names = "dsi_phy", "dyn_refresh_base", "pll_base", "gdsc_base";
+		pll-label = "dsi_pll_10nm";
+		#clock-cells = <1>;
+		power-domains = <&rpmhpd SM6350_MX>;
+		required-opps = <&rpmhpd_opp_nom>;
+		qcom,dsi-pll-ssc-en;
+		qcom,dsi-pll-ssc-mode = "down-spread";
+		qcom,platform-strength-ctrl = [55 03
+						55 03
+						55 03
+						55 03
+						55 00];
+		qcom,platform-lane-config = [00 00 00 00
+						00 00 00 00
+						00 00 00 00
+						00 00 00 00
+						00 00 00 80];
+		qcom,platform-regulator-settings = [1d 1d 1d 1d 1d];
+		qcom,panel-allow-phy-poweroff;
+	};
+
+	sde_dsi: dsi-display-primary {
+		compatible = "qcom,dsi-display";
+		label = "primary";
+		qcom,mdp = <&mdss_mdp>;
+		qcom,dsi-ctrl = <&mdss_dsi0>;
+		qcom,dsi-phy = <&mdss_dsi_phy0>;
+		qcom,dsi-default-panel = <&dsi_j17_36_02_0a_video>;
+		clocks = <&mdss_dsi_phy0 0>, <&mdss_dsi_phy0 1>;
+		clock-names = "pll_byte_clk0", "pll_dsi_clk0";
+		pinctrl-names = "panel_active", "panel_suspend";
+		pinctrl-0 = <&j17_te &j17_reset>;
+		pinctrl-1 = <&j17_te>;
+		qcom,platform-te-gpio = <&tlmm 23 0>;
+		qcom,panel-te-source = <0>;
+		vddio-supply = <&vreg_l1e>;
+		lab-supply = <&j17_lab>;
+		ibb-supply = <&j17_ibb>;
+	};
+};
+
+#include "dsi-panel-j17-36-02-0a-dsc-video.dtsi"
