@@ -5,8 +5,6 @@
  */
 
 #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
-extern int j17_atomic[12];
-#define J17_RESULT(x) ({ int __jrc = (x); if (__jrc == -EINVAL) WRITE_ONCE(j17_atomic[8], __LINE__); __jrc; })
 #include "msm_drv.h"
 #include "sde_dbg.h"
 
@@ -180,7 +178,7 @@ static int sde_backlight_device_update_status(struct backlight_device *bd)
 	sde_kms = sde_connector_get_kms(&c_conn->base);
 	if (!sde_kms) {
 		SDE_ERROR("invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	brightness = bd->props.brightness;
@@ -257,7 +255,7 @@ done:
 	DISP_DEBUG("set_backlight %d elapsed time - %d.%d(ms)\n", bl_lvl,
 		(int)(elapsed_us / 1000), (int)(elapsed_us % 1000));
 #endif
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int sde_backlight_device_get_brightness(struct backlight_device *bd)
@@ -297,7 +295,7 @@ static int sde_backlight_setup(struct sde_connector *c_conn,
 	sde_kms = sde_connector_get_kms(&c_conn->base);
 	if (!sde_kms) {
 		SDE_ERROR("invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	} else if (c_conn->connector_type != DRM_MODE_CONNECTOR_DSI) {
 		return 0;
 	}
@@ -370,9 +368,9 @@ int sde_connector_trigger_event(void *drm_connector,
 	 * avoid excessive logging/etc.
 	 */
 	if (!drm_connector)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	else if (event_idx >= SDE_CONN_EVENT_COUNT)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	c_conn = to_sde_connector(drm_connector);
 
 	spin_lock_irqsave(&c_conn->event_lock, irq_flags);
@@ -386,7 +384,7 @@ int sde_connector_trigger_event(void *drm_connector,
 	else
 		rc = -EAGAIN;
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 int sde_connector_register_event(struct drm_connector *connector,
@@ -402,11 +400,11 @@ int sde_connector_register_event(struct drm_connector *connector,
 
 	if (!connector) {
 		SDE_ERROR("invalid connector\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	} else if (event_idx >= SDE_CONN_EVENT_COUNT) {
 		SDE_ERROR("conn%d, invalid event %d\n",
 				connector->base.id, event_idx);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 	c_conn = to_sde_connector(connector);
 
@@ -471,7 +469,7 @@ int sde_connector_get_dither_cfg(struct drm_connector *conn,
 
 	if (!conn || !state || !p) {
 		SDE_ERROR("invalid arguments\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(conn);
@@ -539,7 +537,7 @@ int sde_connector_set_msm_mode(struct drm_connector_state *conn_state,
 	if (!c_state || !adj_mode) {
 		SDE_ERROR("invalid params c_state: %d, adj_mode %d\n",
 				c_state == NULL, adj_mode == NULL);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_state->msm_mode.base = adj_mode;
@@ -555,7 +553,7 @@ int sde_connector_get_lm_cnt_from_topology(struct drm_connector *conn,
 
 	if (!c_conn || c_conn->connector_type != DRM_MODE_CONNECTOR_DSI ||
 		!c_conn->ops.get_num_lm_from_mode)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	return c_conn->ops.get_num_lm_from_mode(c_conn->display, drm_mode);
 }
@@ -573,7 +571,7 @@ int sde_connector_get_mode_info(struct drm_connector *conn,
 	sde_conn = to_sde_connector(conn);
 
 	if (!sde_conn)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_connector_get_avail_res_info(conn, &avail_res);
 
@@ -588,7 +586,7 @@ int sde_connector_state_get_mode_info(struct drm_connector_state *conn_state,
 
 	if (!conn_state || !mode_info) {
 		SDE_ERROR("Invalid arguments\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_conn_state = to_sde_connector_state(conn_state);
@@ -609,7 +607,7 @@ static int sde_connector_handle_panel_id(uint32_t event_idx,
 	u8 msb_arr[8];
 
 	if (!c_conn)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	panel_id = (((u64)data0) << 32) | data1;
 	if (panel_id == ~0x0)
@@ -636,11 +634,11 @@ static int sde_connector_handle_disp_recovery(uint32_t event_idx,
 	int rc = 0;
 
 	if (!c_conn)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	rc = sde_kms_handle_recovery(c_conn->encoder);
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 int sde_connector_get_info(struct drm_connector *connector,
@@ -651,7 +649,7 @@ int sde_connector_get_info(struct drm_connector *connector,
 	if (!connector || !info) {
 		SDE_ERROR("invalid argument(s), conn %pK, info %pK\n",
 				connector, info);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
@@ -659,7 +657,7 @@ int sde_connector_get_info(struct drm_connector *connector,
 	if (!c_conn->display || !c_conn->ops.get_info) {
 		SDE_ERROR("display info not supported for %pK\n",
 				c_conn->display);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	return c_conn->ops.get_info(&c_conn->base, info, c_conn->display);
@@ -735,7 +733,7 @@ static int _sde_connector_update_power_locked(struct sde_connector *c_conn)
 #endif
 
 	if (!c_conn)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	connector = &c_conn->base;
 
 	switch (c_conn->dpms_mode) {
@@ -786,7 +784,7 @@ static int _sde_connector_update_power_locked(struct sde_connector *c_conn)
 #ifdef MI_DISPLAY_MODIFY
 	SDE_ATRACE_END(trace_buf);
 #endif
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int _sde_connector_update_dimming_bl_lut(struct sde_connector *c_conn,
@@ -800,7 +798,7 @@ static int _sde_connector_update_dimming_bl_lut(struct sde_connector *c_conn,
 
 	if (!c_conn || !c_state) {
 		SDE_ERROR("invalid arguments\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	dsi_display = c_conn->display;
@@ -808,7 +806,7 @@ static int _sde_connector_update_dimming_bl_lut(struct sde_connector *c_conn,
 		SDE_ERROR("Invalid params(s) dsi_display %pK, panel %pK\n",
 			dsi_display,
 			((dsi_display) ? dsi_display->panel : NULL));
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	is_dirty = msm_property_is_dirty(&c_conn->property_info,
@@ -837,7 +835,7 @@ static int _sde_connector_update_dimming_ctrl(struct sde_connector *c_conn,
 
 	if (!c_conn || !c_state) {
 		SDE_ERROR("invalid arguments\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	dsi_display = c_conn->display;
@@ -845,7 +843,7 @@ static int _sde_connector_update_dimming_ctrl(struct sde_connector *c_conn,
 		SDE_ERROR("Invalid params(s) dsi_display %pK, panel %pK\n",
 			dsi_display,
 			((dsi_display) ? dsi_display->panel : NULL));
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	bl_config = &dsi_display->panel->bl_config;
@@ -875,7 +873,7 @@ static int _sde_connector_update_dimming_min_bl(struct sde_connector *c_conn,
 
 	if (!c_conn || !c_state) {
 		SDE_ERROR("invalid arguments\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	dsi_display = c_conn->display;
@@ -883,7 +881,7 @@ static int _sde_connector_update_dimming_min_bl(struct sde_connector *c_conn,
 		SDE_ERROR("Invalid params(s) dsi_display %pK, panel %pK\n",
 			dsi_display,
 			((dsi_display) ? dsi_display->panel : NULL));
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	bl_config = &dsi_display->panel->bl_config;
@@ -906,7 +904,7 @@ static int _sde_connector_update_bl_scale(struct sde_connector *c_conn)
 
 	if (!c_conn) {
 		SDE_ERROR("Invalid params sde_connector null\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	dsi_display = c_conn->display;
@@ -914,7 +912,7 @@ static int _sde_connector_update_bl_scale(struct sde_connector *c_conn)
 		SDE_ERROR("Invalid params(s) dsi_display %pK, panel %pK\n",
 			dsi_display,
 			((dsi_display) ? dsi_display->panel : NULL));
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	bl_config = &dsi_display->panel->bl_config;
@@ -940,7 +938,7 @@ static int _sde_connector_update_bl_scale(struct sde_connector *c_conn)
 		sde_dimming_bl_notify(c_conn, bl_config);
 	c_conn->unset_bl_level = 0;
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 void sde_connector_set_colorspace(struct sde_connector *c_conn)
@@ -1034,7 +1032,7 @@ static int _sde_connector_update_hdr_metadata(struct sde_connector *c_conn,
 		SDE_ERROR_CONN(c_conn, "cannot apply hdr metadata %d\n", rc);
 
 	SDE_DEBUG_CONN(c_conn, "updated hdr metadata: %d\n", rc);
-	return J17_RESULT(rc);
+	return rc;
 }
 
 int _sde_connector_update_dirty_properties(
@@ -1047,7 +1045,7 @@ int _sde_connector_update_dirty_properties(
 
 	if (!connector) {
 		SDE_ERROR("invalid argument\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
@@ -1119,14 +1117,14 @@ int sde_connector_pre_kickoff(struct drm_connector *connector)
 
 	if (!connector) {
 		SDE_ERROR("invalid argument\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
 	c_state = to_sde_connector_state(connector->state);
 	if (!c_conn->display) {
 		SDE_ERROR("invalid connector display\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	display = (struct dsi_display *)c_conn->display;
@@ -1164,7 +1162,7 @@ int sde_connector_pre_kickoff(struct drm_connector *connector)
 	if (c_conn->connector_type == DRM_MODE_CONNECTOR_DSI)
 		display->queue_cmd_waits = false;
 //end:
-	return J17_RESULT(rc);
+	return rc;
 }
 
 int sde_connector_prepare_commit(struct drm_connector *connector)
@@ -1176,14 +1174,14 @@ int sde_connector_prepare_commit(struct drm_connector *connector)
 
 	if (!connector) {
 		SDE_ERROR("invalid argument\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
 	c_state = to_sde_connector_state(connector->state);
 	if (!c_conn->display) {
 		SDE_ERROR("invalid connector display\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (!c_conn->ops.prepare_commit)
@@ -1201,7 +1199,7 @@ int sde_connector_prepare_commit(struct drm_connector *connector)
 	SDE_EVT32(connector->base.id, params.qsync_mode,
 		  params.qsync_update, rc);
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 void sde_connector_helper_bridge_disable(struct drm_connector *connector)
@@ -1351,7 +1349,7 @@ int sde_connector_clk_ctrl(struct drm_connector *connector, bool enable)
 
 	if (!connector) {
 		SDE_ERROR("invalid connector\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
@@ -1361,7 +1359,7 @@ int sde_connector_clk_ctrl(struct drm_connector *connector, bool enable)
 		rc = c_conn->ops.clk_ctrl(display->mdp_clk_handle,
 				DSI_ALL_CLKS, state);
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 void sde_connector_destroy(struct drm_connector *connector)
@@ -1557,7 +1555,7 @@ int sde_connector_roi_v1_check_roi(struct drm_connector_state *conn_state)
 	int i, w, h;
 
 	if (!conn_state)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	memset(&mode_info, 0, sizeof(mode_info));
 
@@ -1591,7 +1589,7 @@ int sde_connector_roi_v1_check_roi(struct drm_connector_state *conn_state)
 		if (w <= 0 || h <= 0) {
 			SDE_ERROR_CONN(c_conn, "invalid conn roi w %d h %d\n",
 					w, h);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		if (w < align->min_width || w % align->width_pix_align) {
@@ -1599,7 +1597,7 @@ int sde_connector_roi_v1_check_roi(struct drm_connector_state *conn_state)
 					"invalid conn roi width %d min %d align %d\n",
 					w, align->min_width,
 					align->width_pix_align);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		if (h < align->min_height || h % align->height_pix_align) {
@@ -1607,21 +1605,21 @@ int sde_connector_roi_v1_check_roi(struct drm_connector_state *conn_state)
 					"invalid conn roi height %d min %d align %d\n",
 					h, align->min_height,
 					align->height_pix_align);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		if (roi_conn->x1 % align->xstart_pix_align) {
 			SDE_ERROR_CONN(c_conn,
 					"invalid conn roi x1 %d align %d\n",
 					roi_conn->x1, align->xstart_pix_align);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		if (roi_conn->y1 % align->ystart_pix_align) {
 			SDE_ERROR_CONN(c_conn,
 					"invalid conn roi y1 %d align %d\n",
 					roi_conn->y1, align->ystart_pix_align);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 
@@ -1638,7 +1636,7 @@ static int _sde_connector_set_roi_v1(
 
 	if (!c_conn || !c_state) {
 		SDE_ERROR("invalid args\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	memset(&c_state->rois, 0, sizeof(c_state->rois));
@@ -1650,7 +1648,7 @@ static int _sde_connector_set_roi_v1(
 
 	if (copy_from_user(&roi_v1, usr_ptr, sizeof(roi_v1))) {
 		SDE_ERROR_CONN(c_conn, "failed to copy roi_v1 data\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	SDE_DEBUG_CONN(c_conn, "num_rects %d\n", roi_v1.num_rects);
@@ -1663,7 +1661,7 @@ static int _sde_connector_set_roi_v1(
 	if (roi_v1.num_rects > SDE_MAX_ROI_V1) {
 		SDE_ERROR_CONN(c_conn, "num roi rects more than supported: %d",
 				roi_v1.num_rects);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_state->rois.num_rects = roi_v1.num_rects;
@@ -1692,7 +1690,7 @@ static int _sde_connector_set_ext_hdr_info(
 
 	if (!c_conn || !c_state) {
 		SDE_ERROR_CONN(c_conn, "invalid args\n");
-		rc = J17_RESULT(-EINVAL);
+		rc = -EINVAL;
 		goto end;
 	}
 
@@ -1732,7 +1730,7 @@ static int _sde_connector_set_ext_hdr_info(
 	payload_size = hdr_meta->hdr_plus_payload_size;
 	if (payload_size > sizeof(c_state->dyn_hdr_meta.dynamic_hdr_payload)) {
 		SDE_ERROR_CONN(c_conn, "payload size exceeds limit\n");
-		rc = J17_RESULT(-EINVAL);
+		rc = -EINVAL;
 		goto end;
 	}
 
@@ -1749,7 +1747,7 @@ static int _sde_connector_set_ext_hdr_info(
 	if (payload_size < 1 || (payload[0] != HDR10_PLUS_VSIF_TYPE_CODE)) {
 		SDE_ERROR_CONN(c_conn, "invalid payload detected, size: %zd\n",
 				payload_size);
-		rc = J17_RESULT(-EINVAL);
+		rc = -EINVAL;
 		goto end;
 	}
 
@@ -1780,7 +1778,7 @@ skip_dhdr:
 			c_state->dyn_hdr_meta.dynamic_hdr_payload_size);
 
 end:
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int _sde_connector_set_prop_out_fb(struct drm_connector *connector,
@@ -1809,7 +1807,7 @@ static int _sde_connector_set_prop_out_fb(struct drm_connector *connector,
 		rc = 0;
 	}
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static struct drm_encoder *
@@ -1893,7 +1891,7 @@ static int _sde_connector_set_prop_retire_fence(struct drm_connector *connector,
 		}
 	}
 end:
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int _sde_connector_set_prop_dyn_transfer_time(struct sde_connector *c_conn, uint64_t val)
@@ -1901,13 +1899,13 @@ static int _sde_connector_set_prop_dyn_transfer_time(struct sde_connector *c_con
 	int rc = 0;
 
 	if (!c_conn->ops.update_transfer_time)
-		return J17_RESULT(rc);
+		return rc;
 
 	rc = c_conn->ops.update_transfer_time(c_conn->display, val);
 	if (rc)
 		SDE_ERROR_CONN(c_conn, "updating transfer time failed, val: %u, rc %d\n", val, rc);
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int sde_connector_atomic_set_property(struct drm_connector *connector,
@@ -1922,7 +1920,7 @@ static int sde_connector_atomic_set_property(struct drm_connector *connector,
 	if (!connector || !state || !property) {
 		SDE_ERROR("invalid argument(s), conn %pK, state %pK, prp %pK\n",
 				connector, state, property);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
@@ -2028,7 +2026,7 @@ static int sde_connector_atomic_set_property(struct drm_connector *connector,
 			_sde_connector_destroy_fb(c_conn, c_state);
 	}
 end:
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int sde_connector_atomic_get_property(struct drm_connector *connector,
@@ -2043,7 +2041,7 @@ static int sde_connector_atomic_get_property(struct drm_connector *connector,
 	if (!connector || !state) {
 		SDE_ERROR("invalid argument(s), conn %pK, state %pK\n",
 				connector, state);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
@@ -2066,7 +2064,7 @@ static int sde_connector_atomic_get_property(struct drm_connector *connector,
 				idx,
 				val,
 				c_conn->display);
-	return J17_RESULT(rc);
+	return rc;
 }
 
 void sde_conn_timeline_status(struct drm_connector *conn)
@@ -2197,7 +2195,7 @@ int sde_connector_get_dpms(struct drm_connector *connector)
 	rc = c_conn->dpms_mode;
 	mutex_unlock(&c_conn->lock);
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 int sde_connector_set_property_for_commit(struct drm_connector *connector,
@@ -2211,7 +2209,7 @@ int sde_connector_set_property_for_commit(struct drm_connector *connector,
 	if (!connector || !atomic_state) {
 		SDE_ERROR("invalid argument(s), conn %d, state %d\n",
 				connector != NULL, atomic_state != NULL);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
@@ -2219,14 +2217,14 @@ int sde_connector_set_property_for_commit(struct drm_connector *connector,
 			&c_conn->property_info, property_idx);
 	if (!property) {
 		SDE_ERROR("invalid property index %d\n", property_idx);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	state = drm_atomic_get_connector_state(atomic_state, connector);
 	if (IS_ERR_OR_NULL(state)) {
 		SDE_ERROR("failed to get conn %d state\n",
 				connector->base.id);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	return sde_connector_atomic_set_property(
@@ -2244,7 +2242,7 @@ int sde_connector_helper_reset_custom_properties(
 
 	if (!connector || !connector_state) {
 		SDE_ERROR("invalid params\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
@@ -2293,31 +2291,31 @@ static int _sde_connector_lm_preference(struct sde_connector *sde_conn,
 
 	if (!sde_conn || !sde_kms || !sde_conn->ops.get_default_lms) {
 		SDE_DEBUG("invalid input params");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (!disp_type || disp_type >= SDE_CONNECTOR_MAX) {
 		SDE_DEBUG("invalid display_type");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	ret = sde_conn->ops.get_default_lms(sde_conn->display, &num_lm);
 	if (ret || !num_lm) {
 		SDE_DEBUG("failed to get default lm count");
-		return J17_RESULT(ret);
+		return ret;
 	}
 
 	if (num_lm > sde_kms->catalog->mixer_count) {
 		SDE_DEBUG(
 				"topology requesting more lms [%d] than hw exists [%d]",
 				num_lm, sde_kms->catalog->mixer_count);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_conn->lm_mask = sde_hw_mixer_set_preference(sde_kms->catalog,
 							num_lm, disp_type);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static void _sde_connector_init_hw_fence(struct sde_connector *c_conn, struct sde_kms *sde_kms)
@@ -2369,7 +2367,7 @@ static ssize_t _sde_debugfs_conn_cmd_tx_sts_read(struct file *file,
 
 	if (!connector) {
 		SDE_ERROR("invalid argument, conn is NULL\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
@@ -2383,7 +2381,7 @@ static ssize_t _sde_debugfs_conn_cmd_tx_sts_read(struct file *file,
 	SDE_DEBUG("output: %s\n", buffer);
 	if (blen <= 0) {
 		SDE_ERROR("snprintf failed, blen %d\n", blen);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (blen > count)
@@ -2413,20 +2411,20 @@ static ssize_t _sde_debugfs_conn_cmd_tx_write(struct file *file,
 
 	if (*ppos || !connector) {
 		SDE_ERROR("invalid argument(s), conn %d\n", connector != NULL);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 	c_conn = to_sde_connector(connector);
 
 	sde_kms = sde_connector_get_kms(&c_conn->base);
 	if (!sde_kms) {
 		SDE_ERROR("invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (!c_conn->ops.cmd_transfer) {
 		SDE_ERROR("no cmd transfer support for connector name %s\n",
 				c_conn->name);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	input = kzalloc(count + 1, GFP_KERNEL);
@@ -2491,7 +2489,7 @@ end1:
 end:
 	sde_vm_unlock(sde_kms);
 	kfree(input);
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static const struct file_operations conn_cmd_tx_fops = {
@@ -2521,13 +2519,13 @@ static ssize_t _sde_debugfs_conn_cmd_rx_read(struct file *file,
 
 	if (!connector) {
 		SDE_ERROR("invalid argument, conn is NULL\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
 	if (c_conn->rx_len <= 0 || c_conn->rx_len > MAX_CMD_RECEIVE_SIZE) {
 		SDE_ERROR("no valid data from panel\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	/*
@@ -2585,14 +2583,14 @@ static ssize_t _sde_debugfs_conn_cmd_rx_write(struct file *file,
 
 	if (*ppos || !connector) {
 		SDE_ERROR("invalid argument(s), conn %d\n", connector != NULL);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
 	if (!c_conn->ops.cmd_receive) {
 		SDE_ERROR("no cmd receive support for connector name %s\n",
 				c_conn->name);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	memset(c_conn->cmd_rx_buf, 0x0, MAX_CMD_RECEIVE_SIZE);
@@ -2655,14 +2653,14 @@ static ssize_t _sde_debugfs_conn_cmd_rx_write(struct file *file,
 	mutex_unlock(&c_conn->lock);
 
 	if (c_conn->rx_len <= 0)
-		rc = J17_RESULT(-EINVAL);
+		rc = -EINVAL;
 	else
 		rc = count;
 end1:
 	kfree(input_dup);
 end:
 	kfree(input);
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static const struct file_operations conn_cmd_rx_fops = {
@@ -2684,13 +2682,13 @@ static int sde_connector_init_debugfs(struct drm_connector *connector)
 
 	if (!connector || !connector->debugfs_entry) {
 		SDE_ERROR("invalid connector\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_kms = sde_connector_get_kms(connector);
 	if (!sde_kms) {
 		SDE_ERROR("invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_connector = to_sde_connector(connector);
@@ -2903,7 +2901,7 @@ static int sde_connector_atomic_check(struct drm_connector *connector,
 
 	if (!connector) {
 		SDE_ERROR("invalid connector\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(connector);
@@ -3032,11 +3030,11 @@ int sde_connector_esd_status(struct drm_connector *conn)
 	int ret = 0;
 
 	if (!conn)
-		return J17_RESULT(ret);
+		return ret;
 
 	sde_conn = to_sde_connector(conn);
 	if (!sde_conn || !sde_conn->ops.check_status)
-		return J17_RESULT(ret);
+		return ret;
 
 	display = sde_conn->display;
 
@@ -3062,7 +3060,7 @@ int sde_connector_esd_status(struct drm_connector *conn)
 	}
 	SDE_EVT32(ret);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static void sde_connector_check_status_work(struct work_struct *work)
@@ -3166,13 +3164,13 @@ static int sde_connector_populate_mode_info(struct drm_connector *conn,
 	sde_kms = sde_connector_get_kms(conn);
 	if (!sde_kms) {
 		SDE_ERROR("invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	c_conn = to_sde_connector(conn);
 	if (!c_conn->ops.get_mode_info) {
 		SDE_ERROR_CONN(c_conn, "get_mode_info not defined\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	list_for_each_entry(mode, &conn->modes, head) {
@@ -3246,7 +3244,7 @@ static int sde_connector_populate_mode_info(struct drm_connector *conn,
 			mode_info.roi_caps.merge_rois);
 	}
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 int sde_connector_set_blob_data(struct drm_connector *conn,
@@ -3263,7 +3261,7 @@ int sde_connector_set_blob_data(struct drm_connector *conn,
 	c_conn = to_sde_connector(conn);
 	if (!c_conn) {
 		SDE_ERROR("invalid argument\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	info = vzalloc(sizeof(*info));
@@ -3326,7 +3324,7 @@ int sde_connector_set_blob_data(struct drm_connector *conn,
 exit:
 	vfree(info);
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static void _sde_connector_install_qsync_properties(struct sde_kms *sde_kms,
@@ -3375,7 +3373,7 @@ static int _sde_connector_install_properties(struct drm_device *dev,
 	if (rc) {
 		SDE_ERROR_CONN(c_conn,
 			"failed to setup connector info, rc = %d\n", rc);
-		return J17_RESULT(rc);
+		return rc;
 	}
 
 	connector = &c_conn->base;
@@ -3782,7 +3780,7 @@ static int _sde_conn_enable_hw_recovery(struct drm_connector *connector)
 
 	if (!connector) {
 		SDE_ERROR("invalid connector\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 	c_conn = to_sde_connector(connector);
 
@@ -3805,7 +3803,7 @@ int sde_connector_register_custom_event(struct sde_kms *kms,
 	case DRM_EVENT_DIMMING_BL:
 		if (!conn_drm) {
 			SDE_ERROR("invalid connector\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 		c_conn = to_sde_connector(conn_drm);
 		c_conn->dimming_bl_notify_enabled = val;
@@ -3814,7 +3812,7 @@ int sde_connector_register_custom_event(struct sde_kms *kms,
 	case DRM_EVENT_MISR_SIGN:
 		if (!conn_drm) {
 			SDE_ERROR("invalid connector\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 		c_conn = to_sde_connector(conn_drm);
 		c_conn->misr_event_notify_enabled = val;
@@ -3830,7 +3828,7 @@ int sde_connector_register_custom_event(struct sde_kms *kms,
 	default:
 		break;
 	}
-	return J17_RESULT(ret);
+	return ret;
 }
 
 int sde_connector_event_notify(struct drm_connector *connector, uint32_t type,
@@ -3841,7 +3839,7 @@ int sde_connector_event_notify(struct drm_connector *connector, uint32_t type,
 
 	if (!connector) {
 		SDE_ERROR("invalid connector\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	switch (type) {
@@ -3855,7 +3853,7 @@ int sde_connector_event_notify(struct drm_connector *connector, uint32_t type,
 	default:
 		SDE_ERROR("connector %d, Unsupported event %d\n",
 				connector->base.id, type);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	event.type = type;
@@ -3867,7 +3865,7 @@ int sde_connector_event_notify(struct drm_connector *connector, uint32_t type,
 	SDE_DEBUG("connector:%d hw recovery event(%d) value (%d) notified\n",
 			connector->base.id, type, val);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 bool sde_connector_is_line_insertion_supported(struct sde_connector *sde_conn)

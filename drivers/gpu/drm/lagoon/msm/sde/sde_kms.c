@@ -19,8 +19,6 @@
 
 #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
 
-extern int j17_atomic[12];
-#define J17_RESULT(x) ({ int __jrc = (x); if (__jrc == -EINVAL) WRITE_ONCE(j17_atomic[5], __LINE__); __jrc; })
 #include <drm/drm_crtc.h>
 #include <drm/drm_fixed.h>
 #include <drm/drm_panel.h>
@@ -157,11 +155,11 @@ static int _sde_debugfs_init(struct sde_kms *sde_kms)
 	p = sde_hw_util_get_log_mask_ptr();
 
 	if (!sde_kms || !p)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	debugfs_root = sde_debugfs_get_root(sde_kms);
 	if (!debugfs_root)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	/* allow debugfs_root to be NULL */
 	debugfs_create_x32(SDE_DEBUGFS_HWMASKNAME, 0600, debugfs_root, p);
@@ -172,7 +170,7 @@ static int _sde_debugfs_init(struct sde_kms *sde_kms)
 	rc = sde_core_perf_debugfs_init(&sde_kms->perf, debugfs_root);
 	if (rc) {
 		SDE_ERROR("failed to init perf %d\n", rc);
-		return J17_RESULT(rc);
+		return rc;
 	}
 	sde_rm_debugfs_init(&sde_kms->rm, debugfs_root);
 
@@ -288,7 +286,7 @@ static int _sde_kms_secure_ctrl_xin_clients(struct sde_kms *sde_kms,
 			sde_cfg->sui_block_xin_mask, enable);
 	if (ret) {
 		SDE_ERROR("failed to halt some xin-clients, ret:%d\n", ret);
-		return J17_RESULT(ret);
+		return ret;
 	}
 
 	if (enable) {
@@ -322,7 +320,7 @@ static int _sde_kms_scm_call(struct sde_kms *sde_kms, int vmid)
 	num_sids = sde_cfg->sec_sid_mask_count;
 	if (!num_sids) {
 		SDE_ERROR("secure SID masks not configured, vmid 0x%x\n", vmid);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (qtee_en) {
@@ -387,7 +385,7 @@ map_error:
 	else
 		kfree(sec_sid);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_detach_all_cb(struct sde_kms *sde_kms, u32 vmid)
@@ -416,7 +414,7 @@ scm_error:
 	sde_kms_mmu_attach(sde_kms, false);
 mmu_error:
 	atomic_dec(&sde_kms->detach_all_cb);
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_attach_all_cb(struct sde_kms *sde_kms, u32 vmid,
@@ -446,7 +444,7 @@ mmu_error:
 	_sde_kms_scm_call(sde_kms, old_vmid);
 scm_error:
 	atomic_inc(&sde_kms->detach_all_cb);
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_detach_sec_cb(struct sde_kms *sde_kms, int vmid)
@@ -475,7 +473,7 @@ scm_error:
 	sde_kms_mmu_attach(sde_kms, true);
 mmu_error:
 	atomic_dec(&sde_kms->detach_sec_cb);
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_attach_sec_cb(struct sde_kms *sde_kms, u32 vmid,
@@ -504,7 +502,7 @@ mmu_error:
 	_sde_kms_scm_call(sde_kms, old_vmid);
 scm_error:
 	atomic_inc(&sde_kms->detach_sec_cb);
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_sui_misr_ctrl(struct sde_kms *sde_kms,
@@ -517,7 +515,7 @@ static int _sde_kms_sui_misr_ctrl(struct sde_kms *sde_kms,
 		if (ret < 0) {
 			SDE_ERROR("failed to enable power resource %d\n", ret);
 			SDE_EVT32(ret, SDE_EVTLOG_ERROR);
-			return J17_RESULT(ret);
+			return ret;
 		}
 
 		sde_crtc_misr_setup(crtc, true, 1);
@@ -526,7 +524,7 @@ static int _sde_kms_sui_misr_ctrl(struct sde_kms *sde_kms,
 		if (ret) {
 			sde_crtc_misr_setup(crtc, false, 0);
 			pm_runtime_put_sync(sde_kms->dev->dev);
-			return J17_RESULT(ret);
+			return ret;
 		}
 
 	} else {
@@ -548,7 +546,7 @@ static int _sde_kms_secure_ctrl(struct sde_kms *sde_kms, struct drm_crtc *crtc,
 
 	if (!sde_kms || !crtc) {
 		SDE_ERROR("invalid argument(s)\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	SDE_EVT32(DRMID(crtc), smmu_state->state, smmu_state->transition_type,
@@ -609,7 +607,7 @@ static int _sde_kms_secure_ctrl(struct sde_kms *sde_kms, struct drm_crtc *crtc,
 		SDE_ERROR("crtc%d: invalid smmu state %d transition type %d\n",
 			DRMID(crtc), smmu_state->state,
 			smmu_state->transition_type);
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 		break;
 	}
 	mutex_unlock(&sde_kms->secure_transition_lock);
@@ -650,7 +648,7 @@ end:
 	smmu_state->sui_misr_state = NONE;
 	smmu_state->transition_type = NONE;
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int sde_kms_prepare_secure_transition(struct msm_kms *kms,
@@ -748,7 +746,7 @@ static int sde_kms_prepare_secure_transition(struct msm_kms *kms,
 					ret = funcs->prepare_fb(plane,
 							plane_state);
 					if (ret)
-						return J17_RESULT(ret);
+						return ret;
 				}
 			}
 		}
@@ -770,7 +768,7 @@ static int _sde_kms_release_shared_buffer(unsigned long mem_addr,
 
 	if (!mem_addr || !splash_buffer_size) {
 		SDE_ERROR("invalid params\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	/* leave ramdump memory only if base address matches */
@@ -801,14 +799,14 @@ static int _sde_kms_release_shared_buffer(unsigned long mem_addr,
 	ret = memblock_free(mem_addr, splash_buffer_size);
 	if (ret) {
 		SDE_ERROR("continuous splash memory free failed:%d\n", ret);
-		return J17_RESULT(ret);
+		return ret;
 	}
 #endif
 
 	for (pfn_idx = pfn_start; pfn_idx < pfn_end; pfn_idx++)
 		free_reserved_page(pfn_to_page(pfn_idx));
 
-	return J17_RESULT(ret);
+	return ret;
 
 }
 
@@ -821,18 +819,18 @@ static int _sde_kms_one2one_mem_map_ipcc_reg(struct sde_kms *sde_kms, u32 buf_si
 	if (!sde_kms->aspace[MSM_SMMU_DOMAIN_UNSECURE]
 		|| !sde_kms->aspace[MSM_SMMU_DOMAIN_UNSECURE]->mmu) {
 		SDE_ERROR("aspace not found for sde kms node\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	mmu = sde_kms->aspace[MSM_SMMU_DOMAIN_UNSECURE]->mmu;
 	if (!mmu) {
 		SDE_ERROR("mmu not found for aspace\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (!mmu->funcs || !mmu->funcs->one_to_one_map) {
 		SDE_ERROR("invalid input params for map\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	ret = mmu->funcs->one_to_one_map(mmu, buf_base, buf_base, buf_size,
@@ -840,7 +838,7 @@ static int _sde_kms_one2one_mem_map_ipcc_reg(struct sde_kms *sde_kms, u32 buf_si
 	if (ret)
 		SDE_ERROR("one2one memory smmu map failed:%d\n", ret);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_splash_mem_get(struct sde_kms *sde_kms,
@@ -851,18 +849,18 @@ static int _sde_kms_splash_mem_get(struct sde_kms *sde_kms,
 
 	if (!sde_kms->aspace[0]) {
 		SDE_ERROR("aspace not found for sde kms node\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	mmu = sde_kms->aspace[0]->mmu;
 	if (!mmu) {
 		SDE_ERROR("mmu not found for aspace\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (!splash || !mmu->funcs || !mmu->funcs->one_to_one_map) {
 		SDE_ERROR("invalid input params for map\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (!splash->ref_cnt) {
@@ -880,7 +878,7 @@ static int _sde_kms_splash_mem_get(struct sde_kms *sde_kms,
 				splash->splash_buf_size,
 				splash->ref_cnt);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_map_all_splash_regions(struct sde_kms *sde_kms)
@@ -890,24 +888,24 @@ static int _sde_kms_map_all_splash_regions(struct sde_kms *sde_kms)
 	struct sde_splash_mem *region;
 
 	if (!sde_kms)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	for (i = 0; i < sde_kms->splash_data.num_splash_displays; i++) {
 		region = sde_kms->splash_data.splash_display[i].splash;
 		ret = _sde_kms_splash_mem_get(sde_kms, region);
 		if (ret)
-			return J17_RESULT(ret);
+			return ret;
 
 		/* Demura is optional and need not exist */
 		region = sde_kms->splash_data.splash_display[i].demura;
 		if (region) {
 			ret = _sde_kms_splash_mem_get(sde_kms, region);
 			if (ret)
-				return J17_RESULT(ret);
+				return ret;
 		}
 	}
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_splash_mem_put(struct sde_kms *sde_kms,
@@ -918,14 +916,14 @@ static int _sde_kms_splash_mem_put(struct sde_kms *sde_kms,
 
 	if (!sde_kms || !sde_kms->aspace[0] || !sde_kms->aspace[0]->mmu) {
 		SDE_ERROR("invalid params\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	mmu = sde_kms->aspace[0]->mmu;
 
 	if (!splash || !splash->ref_cnt ||
 			!mmu || !mmu->funcs || !mmu->funcs->one_to_one_unmap)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	splash->ref_cnt--;
 
@@ -942,7 +940,7 @@ static int _sde_kms_splash_mem_put(struct sde_kms *sde_kms,
 		splash->splash_buf_size = 0;
 	}
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int _sde_kms_unmap_all_splash_regions(struct sde_kms *sde_kms)
@@ -952,7 +950,7 @@ static int _sde_kms_unmap_all_splash_regions(struct sde_kms *sde_kms)
 	struct sde_splash_mem *region;
 
 	if (!sde_kms || !sde_kms->splash_data.num_splash_regions)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	for (i = 0; i < sde_kms->splash_data.num_splash_displays; i++) {
 		region = sde_kms->splash_data.splash_display[i].splash;
@@ -976,9 +974,9 @@ static int _sde_kms_unmap_all_splash_regions(struct sde_kms *sde_kms)
 	}
 
 	if (failure)
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_get_blank(struct drm_crtc_state *crtc_state,
@@ -1243,7 +1241,7 @@ int sde_kms_vm_primary_prepare_commit(struct sde_kms *sde_kms,
 
 	vm_ops = sde_vm_get_ops(sde_kms);
 	if (!vm_ops)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	crtc = sde_kms_vm_get_vm_crtc(state);
 	if (!crtc)
@@ -1289,7 +1287,7 @@ int sde_kms_vm_primary_prepare_commit(struct sde_kms *sde_kms,
 	if (vm_ops->vm_client_post_acquire)
 		rc = vm_ops->vm_client_post_acquire(sde_kms);
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 void sde_kms_vm_set_sid(struct sde_kms *sde_kms, u32 vm)
@@ -1564,7 +1562,7 @@ int sde_kms_vm_pre_release(struct sde_kms *sde_kms,
 		sde_crtc_reset_sw_state(crtc);
 	}
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 int sde_kms_vm_trusted_post_commit(struct sde_kms *sde_kms,
@@ -1578,7 +1576,7 @@ int sde_kms_vm_trusted_post_commit(struct sde_kms *sde_kms,
 	int rc = 0;
 
 	if (!sde_kms || !sde_vm_is_enabled(sde_kms))
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	vm_ops = sde_vm_get_ops(sde_kms);
 
@@ -1602,7 +1600,7 @@ int sde_kms_vm_trusted_post_commit(struct sde_kms *sde_kms,
 
 	sde_vm_unlock(sde_kms);
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 int sde_kms_vm_primary_post_commit(struct sde_kms *sde_kms,
@@ -1616,7 +1614,7 @@ int sde_kms_vm_primary_post_commit(struct sde_kms *sde_kms,
 	int rc = 0;
 
 	if (!sde_kms || !sde_vm_is_enabled(sde_kms))
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	vm_ops = sde_vm_get_ops(sde_kms);
 
@@ -1667,7 +1665,7 @@ int sde_kms_vm_primary_post_commit(struct sde_kms *sde_kms,
 	_sde_crtc_vm_release_notify(crtc);
 
 exit:
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static void sde_kms_complete_commit(struct msm_kms *kms,
@@ -1858,7 +1856,7 @@ static int _sde_kms_get_displays(struct sde_kms *sde_kms)
 
 	if (!sde_kms) {
 		SDE_ERROR("invalid sde kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	/* dsi */
@@ -1926,7 +1924,7 @@ exit_deinit_dsi:
 	kfree(sde_kms->dsi_displays);
 	sde_kms->dsi_display_count = 0;
 	sde_kms->dsi_displays = NULL;
-	return J17_RESULT(rc);
+	return rc;
 }
 
 /**
@@ -2049,7 +2047,7 @@ static int _sde_kms_setup_displays(struct drm_device *dev,
 
 	if (!dev || !priv || !sde_kms) {
 		SDE_ERROR("invalid argument(s)\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	max_encoders = sde_kms->dsi_display_count + sde_kms->wb_display_count +
@@ -2301,7 +2299,7 @@ static int _sde_kms_drm_obj_init(struct sde_kms *sde_kms)
 
 	if (!sde_kms || !sde_kms->dev || !sde_kms->dev->dev) {
 		SDE_ERROR("invalid sde_kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	dev = sde_kms->dev;
@@ -2396,7 +2394,7 @@ fail:
 	_sde_kms_drm_obj_destroy(sde_kms);
 fail_irq:
 	sde_core_irq_domain_fini(sde_kms);
-	return J17_RESULT(ret);
+	return ret;
 }
 
 /**
@@ -2449,7 +2447,7 @@ static int sde_kms_postinit(struct msm_kms *kms)
 	if (!sde_kms || !sde_kms->dev || !sde_kms->dev->dev ||
 			!sde_kms->dev->dev_private) {
 		SDE_ERROR("invalid sde_kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	dev = sde_kms->dev;
@@ -2483,7 +2481,7 @@ static int sde_kms_postinit(struct msm_kms *kms)
 	drm_for_each_crtc(crtc, dev)
 		sde_crtc_post_init(dev, crtc);
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static long sde_kms_round_pixclk(struct msm_kms *kms, unsigned long rate,
@@ -2582,7 +2580,7 @@ int sde_kms_mmu_detach(struct sde_kms *sde_kms, bool secure_only)
 	int i;
 
 	if (!sde_kms)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	for (i = 0; i < MSM_SMMU_DOMAIN_MAX; i++) {
 		struct msm_mmu *mmu;
@@ -2615,7 +2613,7 @@ int sde_kms_mmu_attach(struct sde_kms *sde_kms, bool secure_only)
 	int i;
 
 	if (!sde_kms)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	for (i = 0; i < MSM_SMMU_DOMAIN_MAX; i++) {
 		struct msm_mmu *mmu;
@@ -2700,7 +2698,7 @@ static int sde_kms_set_crtc_for_conn(struct drm_device *dev,
 
 	if (!conn || !enc->crtc) {
 		SDE_ERROR("invalid params for enc:%d\n", DRMID(enc));
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	crtc_state = drm_atomic_get_crtc_state(state, enc->crtc);
@@ -2708,7 +2706,7 @@ static int sde_kms_set_crtc_for_conn(struct drm_device *dev,
 		ret = PTR_ERR(crtc_state);
 		SDE_ERROR("error %d getting crtc %d state\n",
 				ret, DRMID(enc->crtc));
-		return J17_RESULT(ret);
+		return ret;
 	}
 
 	conn_state = drm_atomic_get_connector_state(state, conn);
@@ -2716,7 +2714,7 @@ static int sde_kms_set_crtc_for_conn(struct drm_device *dev,
 		ret = PTR_ERR(conn_state);
 		SDE_ERROR("error %d getting connector %d state\n",
 				ret, DRMID(conn));
-		return J17_RESULT(ret);
+		return ret;
 	}
 
 	crtc_state->active = true;
@@ -2725,7 +2723,7 @@ static int sde_kms_set_crtc_for_conn(struct drm_device *dev,
 	if (ret)
 		SDE_ERROR("error %d setting the crtc\n", ret);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static void _sde_kms_plane_force_remove(struct drm_plane *plane,
@@ -2775,7 +2773,7 @@ static int _sde_kms_connector_add_refcount(struct sde_kms *sde_kms,
 			ret = PTR_ERR(conn_state);
 			SDE_ERROR("error %d getting connector %d state\n",
 					ret, DRMID(conn));
-			return J17_RESULT(ret);
+			return ret;
 		}
 		c_state = to_sde_connector_state(conn_state);
 		if (c_state->out_fb)
@@ -2783,7 +2781,7 @@ static int _sde_kms_connector_add_refcount(struct sde_kms *sde_kms,
 	}
 	drm_connector_list_iter_end(&conn_iter);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_remove_fbs(struct sde_kms *sde_kms, struct drm_file *file,
@@ -2870,7 +2868,7 @@ error:
 	}
 
 end:
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static void sde_kms_preclose(struct msm_kms *kms, struct drm_file *file)
@@ -2941,7 +2939,7 @@ static int _sde_kms_helper_reset_custom_properties(struct sde_kms *sde_kms,
 			ret = PTR_ERR(plane_state);
 			SDE_ERROR("error %d getting plane %d state\n",
 					ret, DRMID(plane));
-			return J17_RESULT(ret);
+			return ret;
 		}
 
 		ret = sde_plane_helper_reset_custom_properties(plane,
@@ -2949,7 +2947,7 @@ static int _sde_kms_helper_reset_custom_properties(struct sde_kms *sde_kms,
 		if (ret) {
 			SDE_ERROR("error %d resetting plane props %d\n",
 					ret, DRMID(plane));
-			return J17_RESULT(ret);
+			return ret;
 		}
 	}
 	drm_for_each_crtc(crtc, dev) {
@@ -2958,14 +2956,14 @@ static int _sde_kms_helper_reset_custom_properties(struct sde_kms *sde_kms,
 			ret = PTR_ERR(crtc_state);
 			SDE_ERROR("error %d getting crtc %d state\n",
 					ret, DRMID(crtc));
-			return J17_RESULT(ret);
+			return ret;
 		}
 
 		ret = sde_crtc_helper_reset_custom_properties(crtc, crtc_state);
 		if (ret) {
 			SDE_ERROR("error %d resetting crtc props %d\n",
 					ret, DRMID(crtc));
-			return J17_RESULT(ret);
+			return ret;
 		}
 	}
 
@@ -2976,7 +2974,7 @@ static int _sde_kms_helper_reset_custom_properties(struct sde_kms *sde_kms,
 			ret = PTR_ERR(conn_state);
 			SDE_ERROR("error %d getting connector %d state\n",
 					ret, DRMID(conn));
-			return J17_RESULT(ret);
+			return ret;
 		}
 
 		ret = sde_connector_helper_reset_custom_properties(conn,
@@ -2984,12 +2982,12 @@ static int _sde_kms_helper_reset_custom_properties(struct sde_kms *sde_kms,
 		if (ret) {
 			SDE_ERROR("error %d resetting connector props %d\n",
 					ret, DRMID(conn));
-			return J17_RESULT(ret);
+			return ret;
 		}
 	}
 	drm_connector_list_iter_end(&conn_iter);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static void sde_kms_lastclose(struct msm_kms *kms)
@@ -3127,21 +3125,21 @@ static int _sde_kms_validate_vm_request(struct drm_atomic_state *state, struct s
 		 */
 		SDE_ERROR("VM switch failed; idle-pc:%d max:%d encoder_cnt:%d\n",
 				idle_pc_state, TRUSTED_VM_MAX_ENCODER_PER_CRTC, crtc_encoder_cnt);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if ((vm_req == VM_REQ_ACQUIRE) && !vm_owns_hw) {
 		rc = vm_ops->vm_acquire(sde_kms);
 		if (rc) {
 			SDE_ERROR("VM acquire failed; hw_owner:%d, rc:%d\n", vm_owns_hw, rc);
-			return J17_RESULT(rc);
+			return rc;
 		}
 
 		if (vm_ops->vm_resource_init)
 			rc = vm_ops->vm_resource_init(sde_kms, state);
 	}
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int sde_kms_check_vm_request(struct msm_kms *kms,
@@ -3157,7 +3155,7 @@ static int sde_kms_check_vm_request(struct msm_kms *kms,
 	bool vm_owns_hw;
 
 	if (!kms || !state)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_kms = to_sde_kms(kms);
 	vm_ops = sde_vm_get_ops(sde_kms);
@@ -3165,7 +3163,7 @@ static int sde_kms_check_vm_request(struct msm_kms *kms,
 		return 0;
 
 	if (!vm_ops->vm_request_valid || !vm_ops->vm_owns_hw || !vm_ops->vm_acquire)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	drm_for_each_crtc(crtc, state->dev) {
 		if (crtc->state && (sde_crtc_get_property(to_sde_crtc_state(crtc->state),
@@ -3226,7 +3224,7 @@ static int sde_kms_check_vm_request(struct msm_kms *kms,
 				vm_req_active ? vm_owns_hw : -1, rc);
 	}
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int sde_kms_check_secure_transition(struct msm_kms *kms,
@@ -3243,7 +3241,7 @@ static int sde_kms_check_secure_transition(struct msm_kms *kms,
 	int i;
 
 	if (!kms || !state) {
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 		SDE_ERROR("invalid arguments\n");
 	}
 
@@ -3355,7 +3353,7 @@ static int sde_kms_check_cwb_concurreny(struct msm_kms *kms,
 
 	if (!kms || !state) {
 		SDE_ERROR("invalid arguments\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_kms = to_sde_kms(kms);
@@ -3389,7 +3387,7 @@ static int sde_kms_atomic_check(struct msm_kms *kms,
 	int ret;
 
 	if (!kms || !state)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_kms = to_sde_kms(kms);
 	dev = sde_kms->dev;
@@ -3432,7 +3430,7 @@ vm_clean_up:
 	sde_kms_vm_res_release(kms, state);
 end:
 	SDE_ATRACE_END("atomic_check");
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static struct msm_gem_address_space*
@@ -3541,7 +3539,7 @@ static int _sde_kms_update_planes_for_cont_splash(struct sde_kms *sde_kms,
 
 	if (!sde_kms || !splash_display || !crtc) {
 		SDE_ERROR("invalid input args\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	priv = sde_kms->dev->dev_private;
@@ -3620,7 +3618,7 @@ static int sde_kms_inform_cont_splash_res_disable(struct msm_kms *kms,
 			break;
 		if (!c_encoder) {
 			SDE_ERROR("c_encoder not found\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		/**
@@ -3658,7 +3656,7 @@ static int sde_kms_vm_trusted_cont_splash_res_init(struct sde_kms *sde_kms)
 	struct drm_encoder *encoder;
 
 	if (!sde_kms)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	if (!sde_in_trusted_vm(sde_kms))
 		return 0;
@@ -3669,7 +3667,7 @@ static int sde_kms_vm_trusted_cont_splash_res_init(struct sde_kms *sde_kms)
 
 		if (!dsi_display->bridge->base.encoder) {
 			SDE_ERROR("no encoder on dsi display:%d", i);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		encoder = dsi_display->bridge->base.encoder;
@@ -3740,20 +3738,20 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms,
 
 	if (!kms) {
 		SDE_ERROR("invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_kms = to_sde_kms(kms);
 	dev = sde_kms->dev;
 	if (!dev) {
 		SDE_ERROR("invalid device\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	rc = sde_kms_vm_trusted_cont_splash_res_init(sde_kms);
 	if (rc) {
 		SDE_ERROR("failed vm cont splash resource init, rc=%d", rc);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (((sde_kms->splash_data.type == SDE_SPLASH_HANDOFF)
@@ -3761,7 +3759,7 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms,
 			!sde_kms->splash_data.num_splash_displays) {
 		DRM_INFO("cont_splash feature not enabled\n");
 		sde_kms_inform_cont_splash_res_disable(kms, NULL);
-		return J17_RESULT(rc);
+		return rc;
 	}
 
 	DRM_INFO("cont_splash enabled in %d of %d display(s)\n",
@@ -3804,7 +3802,7 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms,
 
 		if (!encoder) {
 			SDE_ERROR("encoder not initialized\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		priv = sde_kms->dev->dev_private;
@@ -3826,7 +3824,7 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms,
 			if (!c_encoder) {
 				SDE_ERROR("c_encoder not found\n");
 				mutex_unlock(&dev->mode_config.mutex);
-				return J17_RESULT(-EINVAL);
+				return -EINVAL;
 			}
 			/**
 			 * SDE_KMS doesn't attach more than one encoder to
@@ -3843,7 +3841,7 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms,
 		if (!connector) {
 			SDE_ERROR("connector not initialized\n");
 			mutex_unlock(&dev->mode_config.mutex);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 		mutex_unlock(&dev->mode_config.mutex);
 
@@ -3855,7 +3853,7 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms,
 		if (!drm_mode) {
 			SDE_ERROR("drm_mode not found; handoff_type:%d\n",
 					sde_kms->splash_data.type);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 		SDE_DEBUG(
 		  "drm_mode->name:%s, type:0x%x, flags:0x%x, handoff_type:%d\n",
@@ -3867,7 +3865,7 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms,
 		rc = drm_atomic_set_mode_for_crtc(crtc->state, drm_mode);
 		if (rc) {
 			SDE_ERROR("Failed: set mode for crtc. rc = %d\n", rc);
-			return J17_RESULT(rc);
+			return rc;
 		}
 		drm_mode_copy(&crtc->state->adjusted_mode, drm_mode);
 		drm_mode_copy(&crtc->mode, drm_mode);
@@ -3891,11 +3889,11 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms,
 				splash_display, crtc);
 		if (rc) {
 			SDE_ERROR("Failed: updating plane status rc=%d\n", rc);
-			return J17_RESULT(rc);
+			return rc;
 		}
 	}
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static bool sde_kms_check_for_splash(struct msm_kms *kms)
@@ -3931,14 +3929,14 @@ static int sde_kms_get_mixer_count(const struct msm_kms *kms,
 
 	if (!num_lm) {
 		SDE_ERROR("invalid num_lm pointer\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	/* default to 1 layer mixer */
 	*num_lm = 1;
 	if (!kms || !mode || !res) {
 		SDE_ERROR("invalid input args\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_kms = to_sde_kms(kms);
@@ -3966,7 +3964,7 @@ static int sde_kms_get_mixer_count(const struct msm_kms *kms,
 			lm_width_fp = drm_fixp_div(hdisplay_fp, num_lm_fp);
 
 			if (*num_lm > 4) {
-				rc = J17_RESULT(-EINVAL);
+				rc = -EINVAL;
 				goto error;
 			}
 
@@ -3987,7 +3985,7 @@ error:
 			mode->name, mode->htotal, mode->vtotal, drm_mode_vrefresh(mode),
 			*num_lm, drm_fixp2int(mode_clock_hz),
 			sde_kms->perf.max_core_clk_rate);
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int sde_kms_get_dsc_count(const struct msm_kms *kms,
@@ -3998,13 +3996,13 @@ static int sde_kms_get_dsc_count(const struct msm_kms *kms,
 
 	if (!num_dsc) {
 		SDE_ERROR("invalid num_dsc pointer\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	*num_dsc = 0;
 	if (!kms || !hdisplay) {
 		SDE_ERROR("invalid input args\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_kms = to_sde_kms(kms);
@@ -4076,7 +4074,7 @@ end:
 	drm_modeset_drop_locks(&ctx);
 	drm_modeset_acquire_fini(&ctx);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 
@@ -4114,7 +4112,7 @@ static int sde_kms_trigger_null_flush(struct msm_kms *kms)
 
 	if (!kms) {
 		SDE_ERROR("invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_kms = to_sde_kms(kms);
@@ -4125,7 +4123,7 @@ static int sde_kms_trigger_null_flush(struct msm_kms *kms)
 
 	/* If all builtin-displays are having cont splash enabled, ignore lastclose*/
 	if (sde_kms->dsi_display_count == sde_kms->splash_data.num_splash_displays)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	/*
 	 * Trigger NULL flush if built-in secondary/primary is stuck in splash
@@ -4217,11 +4215,11 @@ static int sde_kms_pm_suspend(struct device *dev)
 	int ret = 0, num_crtcs = 0;
 
 	if (!dev)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	ddev = dev_get_drvdata(dev);
 	if (!ddev || !ddev_to_msm_kms(ddev))
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_kms = to_sde_kms(ddev_to_msm_kms(ddev));
 	SDE_EVT32(0);
@@ -4238,7 +4236,7 @@ static int sde_kms_pm_suspend(struct device *dev)
 		if (sde_encoder_in_cont_splash(enc) && enc->crtc) {
 			SDE_DEBUG("skip PM suspend, splash is enabled on enc:%d\n", DRMID(enc));
 			SDE_EVT32(DRMID(enc), SDE_EVTLOG_FUNC_EXIT);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 
@@ -4301,7 +4299,7 @@ retry:
 				DRM_ERROR("failed to get crtc %d state\n",
 						conn->state->crtc->base.id);
 				drm_connector_list_iter_end(&conn_iter);
-				ret = J17_RESULT(-EINVAL);
+				ret = -EINVAL;
 				goto unlock;
 			}
 
@@ -4363,7 +4361,7 @@ unlock:
 	if (sde_kms->pm_suspend_clk_dump)
 		_sde_kms_dump_clks_state(sde_kms);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int sde_kms_pm_resume(struct device *dev)
@@ -4375,11 +4373,11 @@ static int sde_kms_pm_resume(struct device *dev)
 	int ret, i;
 
 	if (!dev)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	ddev = dev_get_drvdata(dev);
 	if (!ddev || !ddev_to_msm_kms(ddev))
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_kms = to_sde_kms(ddev_to_msm_kms(ddev));
 
@@ -4389,7 +4387,7 @@ static int sde_kms_pm_resume(struct device *dev)
 		if (sde_encoder_in_cont_splash(enc) && enc->crtc) {
 			SDE_DEBUG("skip PM resume entry splash is enabled on enc:%d\n", DRMID(enc));
 			SDE_EVT32(DRMID(enc), SDE_EVTLOG_FUNC_EXIT);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 
@@ -4500,7 +4498,7 @@ static int _sde_kms_mmu_init(struct sde_kms *sde_kms)
 #endif
 
 	if (!sde_kms || !sde_kms->dev || !sde_kms->dev->dev)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	for (i = 0; i < MSM_SMMU_DOMAIN_MAX; i++) {
 		struct msm_gem_address_space *aspace;
@@ -4584,7 +4582,7 @@ enable_trans_fail:
 fail:
 	_sde_kms_mmu_destroy(sde_kms);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static void sde_kms_init_rot_sid_hw(struct sde_kms *sde_kms)
@@ -4641,7 +4639,7 @@ static int _sde_kms_active_override(struct sde_kms *sde_kms, bool enable)
 
 	if (!sde_kms) {
 		SDE_ERROR("invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	uidle = sde_kms->hw_uidle;
@@ -4747,7 +4745,7 @@ static int sde_kms_pd_enable(struct generic_pm_domain *genpd)
 
 	SDE_EVT32(rc, genpd->device_count);
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int sde_kms_pd_disable(struct generic_pm_domain *genpd)
@@ -4798,7 +4796,7 @@ static int _sde_kms_get_demura_plane_data(struct sde_splash_data *data)
 			continue;
 		} else if (of_address_to_resource(node, 0, &r)) {
 			SDE_ERROR("invalid data for:%s\n", node_name);
-			ret = J17_RESULT(-EINVAL);
+			ret = -EINVAL;
 			break;
 		}
 
@@ -4830,7 +4828,7 @@ static int _sde_kms_get_demura_plane_data(struct sde_splash_data *data)
 	if (!ret && !count)
 		SDE_DEBUG("no demura regions for cont. splash found!\n");
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_get_splash_data(struct sde_splash_data *data)
@@ -4849,20 +4847,20 @@ static int _sde_kms_get_splash_data(struct sde_splash_data *data)
 		return 0;
 
 	if (!data)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	memset(data, 0, sizeof(*data));
 
 	parent = of_find_node_by_path("/reserved-memory");
 	if (!parent) {
 		SDE_ERROR("failed to find reserved-memory node\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	node = of_find_node_by_name(parent, node_name);
 	if (!node) {
 		SDE_DEBUG("failed to find node %s\n", node_name);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	node1 = of_find_node_by_name(NULL, "disp_rdump_region");
@@ -4892,7 +4890,7 @@ static int _sde_kms_get_splash_data(struct sde_splash_data *data)
 		if (!i || !share_splash_mem) {
 			if (of_address_to_resource(node, i, &r)) {
 				SDE_ERROR("invalid data for:%s\n", node_name);
-				return J17_RESULT(-EINVAL);
+				return -EINVAL;
 			}
 
 			mem =  &data->splash_mem[i];
@@ -4921,7 +4919,7 @@ static int _sde_kms_get_splash_data(struct sde_splash_data *data)
 
 	data->type = SDE_SPLASH_HANDOFF;
 	ret = _sde_kms_get_demura_plane_data(data);
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_hw_init_ioremap(struct sde_kms *sde_kms,
@@ -5000,7 +4998,7 @@ static int _sde_kms_hw_init_ioremap(struct sde_kms *sde_kms,
 	}
 
 error:
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int _sde_kms_hw_init_power_helper(struct drm_device *dev,
@@ -5017,7 +5015,7 @@ static int _sde_kms_hw_init_power_helper(struct drm_device *dev,
 		if (rc < 0) {
 			SDE_ERROR("failed to init genpd provider %s: %d\n",
 					sde_kms->genpd.name, rc);
-			return J17_RESULT(rc);
+			return rc;
 		}
 
 		rc = of_genpd_add_provider_simple(dev->dev->of_node,
@@ -5026,14 +5024,14 @@ static int _sde_kms_hw_init_power_helper(struct drm_device *dev,
 			SDE_ERROR("failed to add genpd provider %s: %d\n",
 					sde_kms->genpd.name, rc);
 			pm_genpd_remove(&sde_kms->genpd);
-			return J17_RESULT(rc);
+			return rc;
 		}
 
 		sde_kms->genpd_init = true;
 		SDE_DEBUG("added genpd provider %s\n", sde_kms->genpd.name);
 	}
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int _sde_kms_hw_init_blocks(struct sde_kms *sde_kms,
@@ -5046,7 +5044,7 @@ static int _sde_kms_hw_init_blocks(struct sde_kms *sde_kms,
 	if (IS_ERR_OR_NULL(sde_kms->catalog)) {
 		rc = PTR_ERR(sde_kms->catalog);
 		if (!sde_kms->catalog)
-			rc = J17_RESULT(-EINVAL);
+			rc = -EINVAL;
 		SDE_ERROR("catalog init failed: %d\n", rc);
 		sde_kms->catalog = NULL;
 		goto power_error;
@@ -5124,7 +5122,7 @@ static int _sde_kms_hw_init_blocks(struct sde_kms *sde_kms,
 	if (IS_ERR_OR_NULL(sde_kms->hw_mdp)) {
 		rc = PTR_ERR(sde_kms->hw_mdp);
 		if (!sde_kms->hw_mdp)
-			rc = J17_RESULT(-EINVAL);
+			rc = -EINVAL;
 		SDE_ERROR("failed to get hw_mdp: %d\n", rc);
 		sde_kms->hw_mdp = NULL;
 		goto power_error;
@@ -5138,7 +5136,7 @@ static int _sde_kms_hw_init_blocks(struct sde_kms *sde_kms,
 		if (IS_ERR_OR_NULL(sde_kms->hw_vbif[vbif_idx])) {
 			rc = PTR_ERR(sde_kms->hw_vbif[vbif_idx]);
 			if (!sde_kms->hw_vbif[vbif_idx])
-				rc = J17_RESULT(-EINVAL);
+				rc = -EINVAL;
 			SDE_ERROR("failed to init vbif %d: %d\n", vbif_idx, rc);
 			sde_kms->hw_vbif[vbif_idx] = NULL;
 			goto power_error;
@@ -5151,7 +5149,7 @@ static int _sde_kms_hw_init_blocks(struct sde_kms *sde_kms,
 		if (IS_ERR_OR_NULL(sde_kms->hw_uidle)) {
 			rc = PTR_ERR(sde_kms->hw_uidle);
 			if (!sde_kms->hw_uidle)
-				rc = J17_RESULT(-EINVAL);
+				rc = -EINVAL;
 			/* uidle is optional, so do not make it a fatal error */
 			SDE_ERROR("failed to init uidle rc:%d\n", rc);
 			sde_kms->hw_uidle = NULL;
@@ -5205,7 +5203,7 @@ drm_obj_init_err:
 hw_intr_init_err:
 perf_err:
 power_error:
-	return J17_RESULT(rc);
+	return rc;
 }
 
 int _sde_kms_get_tvm_inclusion_mem(struct sde_mdss_cfg *catalog, struct list_head *mem_list)
@@ -5237,7 +5235,7 @@ int _sde_kms_get_tvm_inclusion_mem(struct sde_mdss_cfg *catalog, struct list_hea
 parse_fail:
 	msm_dss_clean_io_mem(&temp_head);
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 #ifdef CONFIG_DRM_SDE_VM
@@ -5249,28 +5247,28 @@ int sde_kms_get_io_resources(struct sde_kms *sde_kms, struct msm_io_res *io_res)
 	rc = msm_dss_get_io_mem(pdev, &io_res->mem);
 	if (rc) {
 		SDE_ERROR("failed to get io mem for KMS, rc = %d\n", rc);
-		return J17_RESULT(rc);
+		return rc;
 	}
 
 	rc = msm_dss_get_pmic_io_mem(pdev, &io_res->mem);
 	if (rc) {
 		SDE_ERROR("failed to get io mem for pmic, rc:%d\n", rc);
-		return J17_RESULT(rc);
+		return rc;
 	}
 
 	rc = msm_dss_get_io_irq(pdev, &io_res->irq, GH_IRQ_LABEL_SDE);
 	if (rc) {
 		SDE_ERROR("failed to get io irq for KMS");
-		return J17_RESULT(rc);
+		return rc;
 	}
 
 	rc = _sde_kms_get_tvm_inclusion_mem(sde_kms->catalog, &io_res->mem);
 	if (rc) {
 		SDE_ERROR("failed to get tvm inclusion mem ranges");
-		return J17_RESULT(rc);
+		return rc;
 	}
 
-	return J17_RESULT(rc);
+	return rc;
 }
 #endif
 
@@ -5354,7 +5352,7 @@ static int sde_kms_hw_init(struct msm_kms *kms)
 error:
 	_sde_kms_hw_destroy(sde_kms, platformdev);
 end:
-	return J17_RESULT(rc);
+	return rc;
 }
 
 struct msm_kms *sde_kms_init(struct drm_device *dev)
@@ -5411,7 +5409,7 @@ int sde_kms_vm_trusted_resource_init(struct sde_kms *sde_kms,
 
 	if (!sde_kms || !sde_kms->dev || !sde_kms->dev->dev_private) {
 		SDE_ERROR("invalid params\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	dev = sde_kms->dev;
@@ -5423,7 +5421,7 @@ int sde_kms_vm_trusted_resource_init(struct sde_kms *sde_kms,
 				&sde_kms->splash_data, sde_kms->catalog);
 	if (ret) {
 		SDE_ERROR("invalid cont splash init, ret:%d\n", ret);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	for (i = 0; i < sde_kms->dsi_display_count; i++) {
@@ -5462,7 +5460,7 @@ int sde_kms_vm_trusted_resource_init(struct sde_kms *sde_kms,
 	return 0;
 
 error:
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_kms_register_events(struct msm_kms *kms,
@@ -5475,7 +5473,7 @@ static int _sde_kms_register_events(struct msm_kms *kms,
 
 	if (!kms || !obj) {
 		SDE_ERROR("invalid argument kms %pK obj %pK\n", kms, obj);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_kms = to_sde_kms(kms);
@@ -5501,7 +5499,7 @@ static int _sde_kms_register_events(struct msm_kms *kms,
 
 	sde_vm_unlock(sde_kms);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 int sde_kms_handle_recovery(struct drm_encoder *encoder)

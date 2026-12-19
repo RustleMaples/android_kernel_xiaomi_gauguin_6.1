@@ -19,8 +19,6 @@
 
 #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
 
-extern int j17_atomic[12];
-#define J17_RESULT(x) ({ int __jrc = (x); if (__jrc == -EINVAL) WRITE_ONCE(j17_atomic[3], __LINE__); __jrc; })
 #include <linux/debugfs.h>
 #include <linux/dma-buf.h>
 #include <drm/sde_drm.h>
@@ -405,7 +403,7 @@ int sde_plane_danger_signal_ctrl(struct drm_plane *plane, bool enable)
 
 	if (!plane) {
 		SDE_ERROR("invalid arguments\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	psde = to_sde_plane(plane);
@@ -417,7 +415,7 @@ int sde_plane_danger_signal_ctrl(struct drm_plane *plane, bool enable)
 	if (rc < 0) {
 		SDE_ERROR("failed to enable power resource %d\n", rc);
 		SDE_EVT32(rc, SDE_EVTLOG_ERROR);
-		return J17_RESULT(rc);
+		return rc;
 	}
 
 	_sde_plane_set_qos_ctrl(plane, enable, SDE_PLANE_QOS_PANIC_CTRL);
@@ -682,7 +680,7 @@ int sde_plane_wait_input_fence(struct drm_plane *plane, uint32_t wait_ms)
 					"invalid fence param for %08X\n",
 						prefix);
 				psde->is_error = true;
-				ret = J17_RESULT(-EINVAL);
+				ret = -EINVAL;
 				break;
 			case -EBADF:
 				SDE_INFO("plane%d spec fd signaled on bind failure fd %lld\n",
@@ -705,7 +703,7 @@ int sde_plane_wait_input_fence(struct drm_plane *plane, uint32_t wait_ms)
 			ret = 0;
 		}
 	}
-	return J17_RESULT(ret);
+	return ret;
 }
 
 /**
@@ -722,13 +720,13 @@ static int _sde_plane_get_aspace(
 
 	if (!psde || !pstate || !aspace) {
 		SDE_ERROR("invalid parameters\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	kms = _sde_plane_get_kms(&psde->base);
 	if (!kms) {
 		SDE_ERROR("invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	mode = sde_plane_get_property(pstate,
@@ -738,12 +736,12 @@ static int _sde_plane_get_aspace(
 	case SDE_DRM_FB_NON_SEC:
 		*aspace = kms->aspace[MSM_SMMU_DOMAIN_UNSECURE];
 		if (!aspace)
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		break;
 	case SDE_DRM_FB_SEC:
 		*aspace = kms->aspace[MSM_SMMU_DOMAIN_SECURE];
 		if (!aspace)
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		break;
 	case SDE_DRM_FB_NON_SEC_DIR_TRANS:
 	case SDE_DRM_FB_SEC_DIR_TRANS:
@@ -844,7 +842,7 @@ static int _sde_plane_setup_scaler3_lut(struct sde_plane *psde,
 
 	if (!psde || !pstate) {
 		SDE_ERROR("invalid args\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	cfg = &psde->scaler3_cfg;
@@ -863,7 +861,7 @@ static int _sde_plane_setup_scaler3_lut(struct sde_plane *psde,
 			PLANE_PROP_SCALER_LUT_SEP);
 	if (!cfg->dir_lut || !cfg->cir_lut || !cfg->sep_lut)
 		ret = -ENODATA;
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_plane_setup_scaler3lite_lut(struct sde_plane *psde,
@@ -1020,7 +1018,7 @@ static int _sde_plane_setup_scaler2(struct sde_plane *psde,
 		SDE_ERROR(
 			"invalid arg(s), plane %d phase %d filter %d fmt %d\n",
 			!psde, !phase_steps, !filter, !fmt);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	/* calculate phase steps, leave init phase as zero */
@@ -1570,12 +1568,12 @@ static int _sde_plane_color_fill(struct sde_plane *psde,
 
 	if (!psde || !psde->base.state) {
 		SDE_ERROR("invalid plane\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (!psde->pipe_hw) {
 		SDE_ERROR_PLANE(psde, "invalid plane h/w pointer\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	plane = &psde->base;
@@ -1647,7 +1645,7 @@ static int sde_plane_rot_atomic_check(struct drm_plane *plane,
 
 	if (!plane || !state) {
 		SDE_ERROR("invalid plane/state\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	psde = to_sde_plane(plane);
@@ -1665,7 +1663,7 @@ static int sde_plane_rot_atomic_check(struct drm_plane *plane,
 		SDE_ERROR_PLANE(psde,
 			"invalid rotation transform must be simplified 0x%x\n",
 			rotation);
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 		goto exit;
 	}
 
@@ -1700,7 +1698,7 @@ static int sde_plane_rot_atomic_check(struct drm_plane *plane,
 				!psde->pipe_sblk->in_rot_format_list,
 				!psde->pipe_sblk->in_rot_maxheight,
 				psde->features);
-			ret = J17_RESULT(-EINVAL);
+			ret = -EINVAL;
 			goto exit;
 		}
 
@@ -1709,7 +1707,7 @@ static int sde_plane_rot_atomic_check(struct drm_plane *plane,
 			SDE_ERROR_PLANE(psde,
 				"invalid height for inline rot:%d max:%d\n",
 				src.h, psde->pipe_sblk->in_rot_maxheight);
-			ret = J17_RESULT(-EINVAL);
+			ret = -EINVAL;
 			goto exit;
 		}
 
@@ -1733,7 +1731,7 @@ static int sde_plane_rot_atomic_check(struct drm_plane *plane,
 
 exit:
 	pstate->rotation = rotation;
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static bool _sde_plane_halt_requests(struct drm_plane *plane,
@@ -1883,7 +1881,7 @@ int sde_plane_validate_multirect_v2(struct sde_multirect_plane_states *plane)
 		drm_state[i] = i ? plane->r1 : plane->r0;
 		if (!drm_state[i]) {
 			SDE_ERROR("drm plane state is NULL\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		pstate[i] = to_sde_plane_state(drm_state[i]);
@@ -1895,14 +1893,14 @@ int sde_plane_validate_multirect_v2(struct sde_multirect_plane_states *plane)
 				SDE_ERROR_PLANE(sde_plane[i],
 					"invalid multirect validate call base:%d xin_id:%d curr:%d xin:%d\n",
 					j, xin_id[j], i, xin_id[i]);
-				return J17_RESULT(-EINVAL);
+				return -EINVAL;
 			}
 		}
 
 		msm_fmt = msm_framebuffer_format(drm_state[i]->fb);
 		if (!msm_fmt) {
 			SDE_ERROR_PLANE(sde_plane[i], "null fb\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 		fmt[i] = to_sde_format(msm_fmt);
 
@@ -1919,19 +1917,19 @@ int sde_plane_validate_multirect_v2(struct sde_multirect_plane_states *plane)
 		if (src[i].w != dst[i].w || src[i].h != dst[i].h) {
 			SDE_ERROR_PLANE(sde_plane[i],
 				"scaling is not supported in multirect mode\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		if (pstate[i]->rotation & DRM_MODE_ROTATE_90) {
 			SDE_ERROR_PLANE(sde_plane[i],
 				"inline rotation is not supported in mulirect mode\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		if (SDE_FORMAT_IS_YUV(fmt[i])) {
 			SDE_ERROR_PLANE(sde_plane[i],
 				"Unsupported format for multirect mode\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		/**
@@ -2020,7 +2018,7 @@ int sde_plane_validate_multirect_v2(struct sde_multirect_plane_states *plane)
 	}
 
 	if (mode == SDE_SSPP_MULTIRECT_NONE)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	if (sde_plane[R0]->is_virtual) {
 		pstate[R0]->multirect_index = SDE_SSPP_RECT_1;
@@ -2078,7 +2076,7 @@ static int sde_plane_prepare_fb(struct drm_plane *plane,
 	ret = _sde_plane_get_aspace(psde, pstate, &aspace);
 	if (ret) {
 		SDE_ERROR_PLANE(psde, "Failed to get aspace\n");
-		return J17_RESULT(ret);
+		return ret;
 	}
 
 	/* cache aspace */
@@ -2107,7 +2105,7 @@ static int sde_plane_prepare_fb(struct drm_plane *plane,
 			SDE_ERROR("failed to prepare framebuffer fb:%d plane:%d pipe:%d ret:%d\n",
 				 fb->base.id, plane->base.id, psde->pipe, ret);
 			SDE_EVT32(fb->base.id, plane->base.id, psde->pipe, ret, SDE_EVTLOG_ERROR);
-			return J17_RESULT(ret);
+			return ret;
 		}
 	}
 
@@ -2121,7 +2119,7 @@ static int sde_plane_prepare_fb(struct drm_plane *plane,
 		ret = sde_format_populate_layout(pstate->aspace, fb, &layout);
 		if (ret) {
 			SDE_ERROR_PLANE(psde, "failed to get format layout, %d\n", ret);
-			return J17_RESULT(ret);
+			return ret;
 		}
 	} else {
 		SDE_DEBUG("deferring dma-buf mapping to commit phase\n");
@@ -2253,7 +2251,7 @@ int sde_plane_validate_src_addr(struct drm_plane *plane,
 
 	if (!psde || !base_addr || !size) {
 		SDE_ERROR_PLANE(psde, "invalid arguments\n");
-		return J17_RESULT(ret);
+		return ret;
 	}
 
 	if (psde->pipe_hw && psde->pipe_hw->ops.get_sourceaddress) {
@@ -2263,7 +2261,7 @@ int sde_plane_validate_src_addr(struct drm_plane *plane,
 			ret = 0;
 	}
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static inline bool _sde_plane_is_pre_downscale_enabled(
@@ -2285,7 +2283,7 @@ static int _sde_plane_validate_scaler_v2(struct sde_plane *psde,
 
 	if (!psde || !pstate || !fmt) {
 		SDE_ERROR_PLANE(psde, "invalid arguments\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (psde->debugfs_default_scale ||
@@ -2363,7 +2361,7 @@ static int _sde_plane_validate_scaler_v2(struct sde_plane *psde,
 					hor_req_pixels, vert_req_pixels,
 					hor_fetch_pixels, vert_fetch_pixels,
 					img_w, img_h);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		/*
@@ -2389,7 +2387,7 @@ static int _sde_plane_validate_scaler_v2(struct sde_plane *psde,
 				i, pstate->pixel_ext.roi_w[i],
 				pstate->pixel_ext.roi_h[i], scaler_w, scaler_h,
 				src_w, src_h, rot, pre_down_ratio_x, pre_down_ratio_y);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		/*
@@ -2408,7 +2406,7 @@ static int _sde_plane_validate_scaler_v2(struct sde_plane *psde,
 				pstate->scaler3_cfg.src_width[i],
 				pstate->scaler3_cfg.src_height[i],
 				src_w, src_h);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 
@@ -2432,7 +2430,7 @@ static int _sde_atomic_check_pre_downscale(struct sde_plane *psde,
 	bool pd_y;
 
 	if (!_sde_plane_is_pre_downscale_enabled(pd_cfg))
-		return J17_RESULT(ret);
+		return ret;
 
 	pd_x = pd_cfg->pre_downscale_x_0 > 1;
 	pd_y = pd_cfg->pre_downscale_y_0 > 1;
@@ -2444,33 +2442,33 @@ static int _sde_atomic_check_pre_downscale(struct sde_plane *psde,
 		SDE_ERROR_PLANE(psde,
 			"hw does not support pre-downscale X: 0x%x\n",
 			psde->features);
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 	} else if (pd_y && !(psde->features & BIT(SDE_SSPP_PREDOWNSCALE_Y))) {
 		SDE_ERROR_PLANE(psde,
 			"hw does not support pre-downscale Y: 0x%x\n",
 			psde->features);
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 	} else if (!min_ratio_numer || !min_ratio_denom) {
 		SDE_ERROR_PLANE(psde,
 			"min downscale ratio not set! %u / %u\n",
 			min_ratio_numer, min_ratio_denom);
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 	/* compare pre-rotated src w/h with post-rotated dst h/w resp. */
 	} else if (pd_x && (src_w < mult_frac(dst->h, min_ratio_numer,
 			min_ratio_denom))) {
 		SDE_ERROR_PLANE(psde,
 			"failed min downscale-x check %u->%u, %u/%u\n",
 			src_w, dst->h, min_ratio_numer, min_ratio_denom);
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 	} else if (pd_y && (src_h < mult_frac(dst->w, min_ratio_numer,
 			min_ratio_denom))) {
 		SDE_ERROR_PLANE(psde,
 			"failed min downscale-y check %u->%u, %u/%u\n",
 			src_h, dst->w, min_ratio_numer, min_ratio_denom);
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 	}
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static void _sde_plane_get_max_downscale_limits(struct sde_plane *psde,
@@ -2539,7 +2537,7 @@ static int _sde_atomic_check_decimation_scaler(struct drm_plane_state *state,
 
 	if (!state || !state->state || !state->crtc) {
 		SDE_ERROR_PLANE(psde, "invalid arguments\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	deci_w = sde_plane_get_property(pstate, PLANE_PROP_H_DECIMATE);
@@ -2580,19 +2578,19 @@ static int _sde_atomic_check_decimation_scaler(struct drm_plane_state *state,
 			&& ((deci_w > sblk->maxhdeciexp)
 				|| (deci_h > sblk->maxvdeciexp))) {
 		SDE_ERROR_PLANE(psde, "too much decimation requested\n");
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 
 	} else if ((deci_w || deci_h)
 			&& (fmt->fetch_mode != SDE_FETCH_LINEAR)) {
 		SDE_ERROR_PLANE(psde, "decimation requires linear fetch\n");
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 
 	} else if (!(psde->features & SDE_SSPP_SCALER) &&
 		((src->w != dst->w) || (src->h != dst->h))) {
 		SDE_ERROR_PLANE(psde,
 			"pipe doesn't support scaling %ux%u->%ux%u\n",
 			src->w, src->h, dst->w, dst->h);
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 
 	/* check scaler source width */
 	} else if (scaler_src_w > max_linewidth) {
@@ -2619,16 +2617,16 @@ static int _sde_atomic_check_decimation_scaler(struct drm_plane_state *state,
 	/* check inline pre-downscale support */
 	} else if (inline_rotation && _sde_atomic_check_pre_downscale(psde,
 			pstate, dst, src_deci_w, src_deci_h)) {
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 
 	/* QSEED validation */
 	} else if (_sde_plane_validate_scaler_v2(psde, pstate, fmt,
 				width, height, src->w, src->h,
 				deci_w, deci_h)) {
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 	}
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_atomic_check_excl_rect(struct sde_plane *psde,
@@ -2654,14 +2652,14 @@ static int _sde_atomic_check_excl_rect(struct sde_plane *psde,
 				pstate->excl_rect.w, pstate->excl_rect.h,
 				src->x, src->y, src->w, src->h,
 				(char *)&fmt->base.pixel_format);
-			ret = J17_RESULT(-EINVAL);
+			ret = -EINVAL;
 		}
 		SDE_DEBUG_PLANE(psde, "excl_rect: {%d,%d,%d,%d}\n",
 				pstate->excl_rect.x, pstate->excl_rect.y,
 				pstate->excl_rect.w, pstate->excl_rect.h);
 	}
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 
@@ -2690,7 +2688,7 @@ static int _sde_plane_validate_shared_crtc(struct sde_plane *psde,
 				SDE_ERROR_PLANE(psde, "pipe:%d used in cont-splash on crtc:%d\n",
 						psde->pipe,
 						splash_display->encoder->crtc->base.id);
-				return J17_RESULT(-EINVAL);
+				return -EINVAL;
 			}
 		}
 	}
@@ -2710,7 +2708,7 @@ static int _sde_plane_sspp_atomic_check_helper(struct sde_plane *psde,
 
 	if (!sde_kms) {
 		SDE_ERROR("invalid sde_kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	ret = sde_format_validate_fmt(&sde_kms->base, fmt,
@@ -2720,7 +2718,7 @@ static int _sde_plane_sspp_atomic_check_helper(struct sde_plane *psde,
 			(fmt) ? fmt->base.pixel_format : 0,
 			(fmt) ? fmt->fetch_mode : 0,
 			(fmt) ? fmt->unpack_tight : 0);
-		return J17_RESULT(ret);
+		return ret;
 	}
 	if (SDE_FORMAT_IS_YUV(fmt) &&
 			(!(psde->features & SDE_SSPP_SCALER) ||
@@ -2728,7 +2726,7 @@ static int _sde_plane_sspp_atomic_check_helper(struct sde_plane *psde,
 					     | BIT(SDE_SSPP_CSC_10BIT))))) {
 		SDE_ERROR_PLANE(psde,
 				"plane doesn't have scaler/csc for yuv\n");
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 
 	/* check src bounds */
 	} else if (width > MAX_IMG_WIDTH || height > MAX_IMG_HEIGHT ||
@@ -2744,20 +2742,20 @@ static int _sde_plane_sspp_atomic_check_helper(struct sde_plane *psde,
 			 (src.w & 0x1) || (src.h & 0x1))) {
 		SDE_ERROR_PLANE(psde, "invalid yuv source %u, %u, %ux%u\n",
 				src.x, src.y, src.w, src.h);
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 
 	/* min dst support */
 	} else if (dst.w < 0x1 || dst.h < 0x1) {
 		SDE_ERROR_PLANE(psde, "invalid dest rect %u, %u, %ux%u\n",
 				dst.x, dst.y, dst.w, dst.h);
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 	} else if (SDE_FORMAT_IS_UBWC(fmt) &&
 		!psde->catalog->ubwc_rev) {
 		SDE_ERROR_PLANE(psde, "ubwc not supported\n");
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 	}
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int sde_plane_sspp_atomic_check(struct drm_plane *plane,
@@ -2779,7 +2777,7 @@ static int sde_plane_sspp_atomic_check(struct drm_plane *plane,
 
 	if (!psde->pipe_sblk) {
 		SDE_ERROR_PLANE(psde, "invalid catalog\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	/* src values are in Q16 fixed point, convert to integer */
@@ -2816,21 +2814,21 @@ static int sde_plane_sspp_atomic_check(struct drm_plane *plane,
 	ret = _sde_plane_sspp_atomic_check_helper(psde, fmt, src, dst, width,
 			height);
 	if (ret)
-		return J17_RESULT(ret);
+		return ret;
 
 	ret = _sde_atomic_check_decimation_scaler(state, psde, fmt, pstate,
 		&src, &dst, width, height);
 	if (ret)
-		return J17_RESULT(ret);
+		return ret;
 
 	ret = _sde_atomic_check_excl_rect(psde, pstate,
 		&src, fmt, ret);
 	if (ret)
-		return J17_RESULT(ret);
+		return ret;
 
 	ret = _sde_plane_validate_shared_crtc(psde, state);
 	if (ret)
-		return J17_RESULT(ret);
+		return ret;
 
 	pstate->const_alpha_en = fmt->alpha_enable &&
 		(SDE_DRM_BLEND_OP_OPAQUE !=
@@ -2841,7 +2839,7 @@ modeset_update:
 	if (!ret)
 		_sde_plane_sspp_atomic_check_mode_changed(psde,
 				state, plane->state);
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_plane_atomic_check(struct drm_plane *plane,
@@ -2863,7 +2861,7 @@ static int _sde_plane_atomic_check(struct drm_plane *plane,
 	ret = sde_plane_sspp_atomic_check(plane, state);
 
 exit:
-	return J17_RESULT(ret);
+	return ret;
 }
 
 
@@ -2876,7 +2874,7 @@ static int sde_plane_atomic_check(struct drm_plane *plane,
 	if (!plane || !atomic_state) {
 		SDE_ERROR("invalid arg(s), plane %d atomic_state %d\n",
 				!plane, !atomic_state);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 	state = drm_atomic_get_new_plane_state(atomic_state, plane);
 	return _sde_plane_atomic_check(plane, state);
@@ -2888,7 +2886,7 @@ static int sde_plane_atomic_check(struct drm_plane *plane,
 	if (!plane || !state) {
 		SDE_ERROR("invalid arg(s), plane %d state %d\n",
 				!plane, !state);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	return _sde_plane_atomic_check(plane, state);
@@ -3481,13 +3479,13 @@ static int sde_plane_sspp_atomic_update(struct drm_plane *plane,
 
 	if (!plane) {
 		SDE_ERROR("invalid plane\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	} else if (!plane->state) {
 		SDE_ERROR("invalid plane state\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	} else if (!old_state) {
 		SDE_ERROR("invalid old state\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	psde = to_sde_plane(plane);
@@ -3502,7 +3500,7 @@ static int sde_plane_sspp_atomic_update(struct drm_plane *plane,
 	if (!crtc || !fb) {
 		SDE_ERROR_PLANE(psde, "invalid crtc %d or fb %d\n",
 				!crtc, !fb);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	SDE_DEBUG(
@@ -4501,7 +4499,7 @@ static int sde_plane_atomic_set_property(struct drm_plane *plane,
 	SDE_DEBUG_PLANE(psde, "%s[%d] <= 0x%llx ret=%d\n",
 			property->name, property->base.id, val, ret);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int sde_plane_atomic_get_property(struct drm_plane *plane,
@@ -4523,7 +4521,7 @@ static int sde_plane_atomic_get_property(struct drm_plane *plane,
 				&pstate->property_state, property, val);
 	}
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 int sde_plane_helper_reset_custom_properties(struct drm_plane *plane,
@@ -4536,7 +4534,7 @@ int sde_plane_helper_reset_custom_properties(struct drm_plane *plane,
 
 	if (!plane || !plane_state) {
 		SDE_ERROR("invalid params\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	psde = to_sde_plane(plane);
@@ -4910,13 +4908,13 @@ static int _sde_plane_init_debugfs(struct drm_plane *plane)
 
 	if (!plane || !plane->dev) {
 		SDE_ERROR("invalid arguments\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	priv = plane->dev->dev_private;
 	if (!priv || !priv->kms) {
 		SDE_ERROR("invalid KMS reference\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	kms = to_sde_kms(priv->kms);

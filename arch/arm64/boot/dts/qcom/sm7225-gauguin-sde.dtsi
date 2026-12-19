@@ -99,8 +99,7 @@
 		qcom,sde-sspp-src-size = <0x1f8>;
 		qcom,sde-sspp-xin-id = <0 1 5 9>;
 		qcom,sde-sspp-excl-rect = <1 1 1 1>;
-		qcom,sde-sspp-smart-dma-priority = <4 1 2 3>;
-		qcom,sde-smart-dma-rev = "smart_dma_v2p5";
+		/* Advertise physical SSPPs only to the legacy composer. */
 
 		qcom,sde-mixer-pair-mask = <2 1>;
 

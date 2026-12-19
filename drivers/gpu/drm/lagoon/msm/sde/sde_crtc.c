@@ -18,8 +18,6 @@
  */
 
 #define pr_fmt(fmt)	"[drm:%s:%d] " fmt, __func__, __LINE__
-extern int j17_atomic[12];
-#define J17_RESULT(x) ({ int __jrc = (x); if (__jrc == -EINVAL) WRITE_ONCE(j17_atomic[4], __LINE__); __jrc; })
 #include <linux/sort.h>
 #include <linux/debugfs.h>
 #include <linux/ktime.h>
@@ -389,7 +387,7 @@ static ssize_t fps_periodicity_ms_store(struct device *device,
 
 	crtc = dev_get_drvdata(device);
 	if (!crtc)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc = to_sde_crtc(crtc);
 
@@ -423,7 +421,7 @@ static ssize_t fps_periodicity_ms_show(struct device *device,
 
 	crtc = dev_get_drvdata(device);
 	if (!crtc)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc = to_sde_crtc(crtc);
 
@@ -450,7 +448,7 @@ static ssize_t measured_fps_show(struct device *device,
 	crtc = dev_get_drvdata(device);
 	if (!crtc) {
 		scnprintf(buf, PAGE_SIZE, "fps information not available");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
@@ -458,7 +456,7 @@ static ssize_t measured_fps_show(struct device *device,
 	if (!sde_crtc->fps_info.time_buf) {
 		scnprintf(buf, PAGE_SIZE,
 				"timebuf null - fps information not available");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	/**
@@ -947,7 +945,7 @@ static int _sde_crtc_set_roi_v1(struct drm_crtc_state *state,
 
 	if (!state) {
 		SDE_ERROR("invalid args\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	cstate = to_sde_crtc_state(state);
@@ -963,7 +961,7 @@ static int _sde_crtc_set_roi_v1(struct drm_crtc_state *state,
 
 	if (copy_from_user(&roi_v1, usr_ptr, sizeof(roi_v1))) {
 		SDE_ERROR("crtc%d: failed to copy roi_v1 data\n", DRMID(crtc));
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	SDE_DEBUG("crtc%d: num_rects %d\n", DRMID(crtc), roi_v1.num_rects);
@@ -976,7 +974,7 @@ static int _sde_crtc_set_roi_v1(struct drm_crtc_state *state,
 	if (roi_v1.num_rects > SDE_MAX_ROI_V1) {
 		SDE_ERROR("crtc%d: too many rects specified: %d\n", DRMID(crtc),
 				roi_v1.num_rects);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	cstate->user_roi_list.num_rects = roi_v1.num_rects;
@@ -1013,7 +1011,7 @@ static int _sde_crtc_set_crtc_roi(struct drm_crtc *crtc,
 	struct drm_display_mode *adj_mode;
 
 	if (!crtc || !state)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc = to_sde_crtc(crtc);
 	crtc_state = to_sde_crtc_state(state);
@@ -1032,7 +1030,7 @@ static int _sde_crtc_set_crtc_roi(struct drm_crtc *crtc,
 		rc = sde_connector_state_get_mode_info(conn_state, &mode_info);
 		if (rc) {
 			SDE_ERROR("failed to get mode info\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		sde_conn = to_sde_connector(conn_state->connector);
@@ -1050,7 +1048,7 @@ static int _sde_crtc_set_crtc_roi(struct drm_crtc *crtc,
 		if (!sde_crtc_state_in_clone_mode(sde_conn->encoder, state) &&
 				is_conn_roi_dirty != is_crtc_roi_dirty) {
 			SDE_ERROR("connector/crtc rois not updated together\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		if (!mode_info.roi_caps.enabled)
@@ -1066,7 +1064,7 @@ static int _sde_crtc_set_crtc_roi(struct drm_crtc *crtc,
 				sizeof(crtc_state->user_roi_list))) {
 			SDE_ERROR("%s: crtc -> conn roi scaling unsupported\n",
 					sde_crtc->name);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		sde_kms_rect_merge_rectangles(&sde_conn_state->rois, &conn_roi);
@@ -1104,7 +1102,7 @@ static int _sde_crtc_check_autorefresh(struct drm_crtc *crtc,
 	int i;
 
 	if (!crtc || !state)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc = to_sde_crtc(crtc);
 	crtc_state = to_sde_crtc_state(state);
@@ -1125,7 +1123,7 @@ static int _sde_crtc_check_autorefresh(struct drm_crtc *crtc,
 			SDE_ERROR(
 				"%s: autorefresh & partial crtc roi incompatible %llu\n",
 					sde_crtc->name, autorefresh);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 
@@ -1143,12 +1141,12 @@ static int _sde_crtc_set_lm_roi(struct drm_crtc *crtc,
 	struct sde_rect *lm_roi;
 
 	if (!crtc || !state || lm_idx >= ARRAY_SIZE(crtc_state->lm_bounds))
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_kms = _sde_crtc_get_kms(crtc);
 	if (!sde_kms || !sde_kms->catalog) {
 		SDE_ERROR("invalid parameters\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
@@ -1174,7 +1172,7 @@ static int _sde_crtc_set_lm_roi(struct drm_crtc *crtc,
 				SDE_RM_TOPOLOGY_GROUP_3DMERGE_DSC)) {
 		if (memcmp(lm_roi, lm_bounds, sizeof(struct sde_rect))) {
 			SDE_ERROR("Unsupported: Dest scaler/3d mux DSC + PU\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 
@@ -1237,7 +1235,7 @@ static int _sde_crtc_check_rois_centered_and_symmetric(struct drm_crtc *crtc,
 	const struct sde_rect *roi[MAX_MIXERS_PER_CRTC];
 
 	if (!crtc || !state)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc = to_sde_crtc(crtc);
 	crtc_state = to_sde_crtc_state(state);
@@ -1245,7 +1243,7 @@ static int _sde_crtc_check_rois_centered_and_symmetric(struct drm_crtc *crtc,
 	if (sde_crtc->num_mixers > MAX_MIXERS_PER_CRTC) {
 		SDE_ERROR("%s: unsupported number of mixers: %d\n",
 				sde_crtc->name, sde_crtc->num_mixers);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	/*
@@ -1271,7 +1269,7 @@ static int _sde_crtc_check_rois_centered_and_symmetric(struct drm_crtc *crtc,
 			SDE_ERROR("%s: roi x %d w %d split %d\n",
 					sde_crtc->name, roi[0]->x, roi[0]->w,
 					panel_split_width);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		return 0;
@@ -1297,7 +1295,7 @@ static int _sde_crtc_check_rois_centered_and_symmetric(struct drm_crtc *crtc,
 			"%s: rois not centered and symmetric: roi0 x %d w %d roi1 x %d w %d\n",
 				sde_crtc->name, roi[0]->x, roi[0]->w,
 				roi[1]->x, roi[1]->w);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	return 0;
@@ -1313,7 +1311,7 @@ static int _sde_crtc_check_planes_within_crtc_roi(struct drm_crtc *crtc,
 	struct drm_plane *plane;
 
 	if (!crtc || !state)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	/*
 	 * Reject commit if a Plane CRTC destination coordinates fall outside
@@ -1336,7 +1334,7 @@ static int _sde_crtc_check_planes_within_crtc_roi(struct drm_crtc *crtc,
 
 			SDE_ERROR("%s: failed to get plane%d state, %d\n",
 					sde_crtc->name, plane->base.id, rc);
-			return J17_RESULT(rc);
+			return rc;
 		}
 
 		plane_roi.x = pstate->crtc_x;
@@ -1372,7 +1370,7 @@ static int _sde_crtc_check_rois(struct drm_crtc *crtc,
 	struct drm_connector_state *conn_state;
 
 	if (!crtc || !state)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	mode_info = kzalloc(sizeof(struct msm_mode_info), GFP_KERNEL);
 	if (!mode_info)
@@ -1390,7 +1388,7 @@ static int _sde_crtc_check_rois(struct drm_crtc *crtc,
 		SDE_ERROR("%s: invalid w/h crtc:%d,%d, mixer:%d,%d, num_mixers:%d\n",
 				sde_crtc->name, crtc_width, crtc_height, mixer_width, mixer_height,
 				sde_crtc->num_mixers);
-		rc = J17_RESULT(-EINVAL);
+		rc = -EINVAL;
 		goto end;
 	} else if (state->state) {
 		for_each_new_connector_in_state(state->state, conn, conn_state, i) {
@@ -1403,7 +1401,7 @@ static int _sde_crtc_check_rois(struct drm_crtc *crtc,
 				  "%s: invalid 3d-merge_w - mixer_w:%d, crtc_w:%d, num_mixers:%d\n",
 					sde_crtc->name, mixer_width,
 					crtc_width, sde_crtc->num_mixers);
-				return J17_RESULT(-EINVAL);
+				return -EINVAL;
 			}
 		}
 	}
@@ -1429,7 +1427,7 @@ static int _sde_crtc_check_rois(struct drm_crtc *crtc,
 			SDE_ERROR(
 			  "%s: invalid width w/ 3d-merge - mixer_w:%d, crtc_w:%d, num_mixers:%d\n",
 				sde_crtc->name, crtc_width, mixer_width, sde_crtc->num_mixers);
-			rc = J17_RESULT(-EINVAL);
+			rc = -EINVAL;
 			goto end;
 		}
 
@@ -1469,7 +1467,7 @@ static int _sde_crtc_check_rois(struct drm_crtc *crtc,
 	}
 end:
 	kfree(mode_info);
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static u32 _sde_crtc_calc_gcd(u32 a, u32 b)
@@ -1498,7 +1496,7 @@ static int _sde_crtc_check_panel_stacking(struct drm_crtc *crtc, struct drm_crtc
 	kms = _sde_crtc_get_kms(crtc);
 	if (!kms || !kms->catalog) {
 		SDE_ERROR("invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
@@ -1519,7 +1517,7 @@ static int _sde_crtc_check_panel_stacking(struct drm_crtc *crtc, struct drm_crtc
 	rc = sde_connector_get_mode_info(conn, adj_mode, &sub_mode, &mode_info);
 	if (rc) {
 		SDE_ERROR("failed to get mode info %d\n", rc);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (!mode_info.vpadding) {
@@ -1530,7 +1528,7 @@ static int _sde_crtc_check_panel_stacking(struct drm_crtc *crtc, struct drm_crtc
 	if (mode_info.vpadding < state->mode.vdisplay) {
 		SDE_ERROR("padding height %d is less than vdisplay %d\n",
 			  mode_info.vpadding, state->mode.vdisplay);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	} else if (mode_info.vpadding == state->mode.vdisplay) {
 		SDE_DEBUG("padding height %d is equal to the vdisplay %d\n",
 			  mode_info.vpadding, state->mode.vdisplay);
@@ -1544,7 +1542,7 @@ static int _sde_crtc_check_panel_stacking(struct drm_crtc *crtc, struct drm_crtc
 	if (!gcd) {
 		SDE_ERROR("zero gcd found for padding height %d %d\n",
 			  mode_info.vpadding, state->mode.vdisplay);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 	num_of_active_lines = state->mode.vdisplay;
 	do_div(num_of_active_lines, gcd);
@@ -1556,7 +1554,7 @@ static int _sde_crtc_check_panel_stacking(struct drm_crtc *crtc, struct drm_crtc
 	    num_of_dummy_lines > MAX_VPADDING_RATIO_N) {
 		SDE_ERROR("unsupported panel stacking pattern %d:%d", num_of_active_lines,
 			  num_of_dummy_lines);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_crtc_state->line_insertion.padding_active = num_of_active_lines;
@@ -1631,7 +1629,7 @@ static int pstate_cmp(const void *a, const void *b)
 	enum sde_layout pa_layout, pb_layout;
 
 	if ((!pa || !pa->sde_pstate) || (!pb || !pb->sde_pstate))
-		return J17_RESULT(rc);
+		return rc;
 
 	pa_zpos = sde_plane_get_property(pa->sde_pstate, PLANE_PROP_ZPOS);
 	pb_zpos = sde_plane_get_property(pb->sde_pstate, PLANE_PROP_ZPOS);
@@ -1646,7 +1644,7 @@ static int pstate_cmp(const void *a, const void *b)
 	else
 		rc = pa->drm_pstate->crtc_x - pb->drm_pstate->crtc_x;
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 /*
@@ -1669,7 +1667,7 @@ static int _sde_crtc_validate_src_split_order(struct drm_crtc *crtc,
 	sde_kms = _sde_crtc_get_kms(crtc);
 	if (!sde_kms || !sde_kms->catalog) {
 		SDE_ERROR("invalid parameters\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	for (i = 1; i < cnt; i++) {
@@ -1714,24 +1712,24 @@ static int _sde_crtc_validate_src_split_order(struct drm_crtc *crtc,
 			SDE_ERROR(
 			  "invalid src split cfg, stage:%d left:%d right:%d\n",
 				stage, left_pid, right_pid);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		} else if (right_rect.x != (left_rect.x + left_rect.w)) {
 			SDE_ERROR(
 			  "invalid coordinates, stage:%d l:%d-%d r:%d-%d\n",
 				stage, left_rect.x, left_rect.w,
 				right_rect.x, right_rect.w);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		} else if ((left_rect.y != right_rect.y) ||
 				(left_rect.h != right_rect.h)) {
 			SDE_ERROR(
 			  "stage:%d invalid yoff/ht: l_yxh:%dx%d r_yxh:%dx%d\n",
 				stage, left_rect.y, left_rect.h,
 				right_rect.y, right_rect.h);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static void _sde_crtc_set_src_split_order(struct drm_crtc *crtc,
@@ -2192,7 +2190,7 @@ int sde_crtc_find_plane_fb_modes(struct drm_crtc *crtc,
 
 	if (!crtc) {
 		SDE_ERROR("invalid state\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	*fb_ns = 0;
@@ -2203,7 +2201,7 @@ int sde_crtc_find_plane_fb_modes(struct drm_crtc *crtc,
 			rc = PTR_ERR(plane);
 			SDE_ERROR("crtc%d failed to get plane%d state%d\n",
 					DRMID(crtc), DRMID(plane), rc);
-			return J17_RESULT(rc);
+			return rc;
 		}
 		sde_pstate = to_sde_plane_state(plane->state);
 		mode = sde_plane_get_property(sde_pstate,
@@ -2224,7 +2222,7 @@ int sde_crtc_find_plane_fb_modes(struct drm_crtc *crtc,
 		default:
 			SDE_ERROR("Error: Plane[%d], fb_trans_mode:%d",
 					DRMID(plane), mode);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 	return 0;
@@ -2241,7 +2239,7 @@ int sde_crtc_state_find_plane_fb_modes(struct drm_crtc_state *state,
 
 	if (!state) {
 		SDE_ERROR("invalid state\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	*fb_ns = 0;
@@ -2252,7 +2250,7 @@ int sde_crtc_state_find_plane_fb_modes(struct drm_crtc_state *state,
 			rc = PTR_ERR(pstate);
 			SDE_ERROR("crtc%d failed to get plane%d state%d\n",
 					DRMID(state->crtc), DRMID(plane), rc);
-			return J17_RESULT(rc);
+			return rc;
 		}
 		sde_pstate = to_sde_plane_state(pstate);
 		mode = sde_plane_get_property(sde_pstate,
@@ -2273,7 +2271,7 @@ int sde_crtc_state_find_plane_fb_modes(struct drm_crtc_state *state,
 		default:
 			SDE_ERROR("Error: Plane[%d], fb_trans_mode:%d",
 					DRMID(plane), mode);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 	return 0;
@@ -2357,12 +2355,12 @@ int sde_crtc_get_secure_transition_ops(struct drm_crtc *crtc,
 
 	if (!crtc || !crtc->state) {
 		SDE_ERROR("invalid crtc\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_kms = _sde_crtc_get_kms(crtc);
 	if (!sde_kms)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	smmu_state = &sde_kms->smmu_state;
 	smmu_state->prev_state = smmu_state->state;
@@ -2398,7 +2396,7 @@ int sde_crtc_get_secure_transition_ops(struct drm_crtc *crtc,
 		if (translation_mode > SDE_DRM_FB_SEC_DIR_TRANS) {
 			SDE_ERROR("crtc%d: invalid translation_mode %d\n",
 					DRMID(crtc), translation_mode);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		/* we can break if we find sec_dir plane */
@@ -2464,12 +2462,12 @@ static int _sde_crtc_set_dest_scaler_lut(struct sde_crtc *sde_crtc,
 
 	if (!sde_crtc || !cstate) {
 		SDE_ERROR("invalid args\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_kms = _sde_crtc_get_kms(&sde_crtc->base);
 	if (!sde_kms)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	if (is_qseed3_rev_qseed3lite(sde_kms->catalog))
 		return 0;
@@ -2499,7 +2497,7 @@ static int _sde_crtc_set_dest_scaler_lut(struct sde_crtc *sde_crtc,
 		cfg->sep_len = len;
 		break;
 	default:
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 		SDE_ERROR("%s:invalid LUT idx(%d)\n", sde_crtc->name, lut_idx);
 		SDE_EVT32(DRMID(&sde_crtc->base), lut_idx, SDE_EVTLOG_ERROR);
 		break;
@@ -2509,7 +2507,7 @@ static int _sde_crtc_set_dest_scaler_lut(struct sde_crtc *sde_crtc,
 
 	SDE_EVT32_VERBOSE(DRMID(&sde_crtc->base), ret, lut_idx, len,
 			cfg->is_configured);
-	return J17_RESULT(ret);
+	return ret;
 }
 
 void sde_crtc_timeline_status(struct drm_crtc *crtc)
@@ -2535,7 +2533,7 @@ static int _sde_validate_hw_resources(struct sde_crtc *sde_crtc)
 	 */
 	if (!sde_crtc) {
 		SDE_ERROR("invalid argument\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (!sde_crtc->num_mixers ||
@@ -2544,7 +2542,7 @@ static int _sde_validate_hw_resources(struct sde_crtc *sde_crtc)
 			sde_crtc->name, sde_crtc->num_mixers);
 		SDE_EVT32(DRMID(&sde_crtc->base), sde_crtc->num_mixers,
 			SDE_EVTLOG_ERROR);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	for (i = 0; i < sde_crtc->num_mixers; i++) {
@@ -2556,7 +2554,7 @@ static int _sde_validate_hw_resources(struct sde_crtc *sde_crtc)
 				i, sde_crtc->mixers[i].hw_lm,
 				sde_crtc->mixers[i].hw_ctl,
 				sde_crtc->mixers[i].hw_ds, SDE_EVTLOG_ERROR);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 
@@ -2677,13 +2675,13 @@ static int _sde_crtc_get_frame_data_buffer(struct drm_crtc *crtc, uint32_t fd)
 	buf->fb = drm_framebuffer_lookup(crtc->dev, NULL, fd);
 	if (!buf->fb) {
 		SDE_ERROR("unable to get fb");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	buf->gem = msm_framebuffer_bo(buf->fb, 0);
 	if (!buf->gem) {
 		SDE_ERROR("unable to get drm gem");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	return msm_gem_get_buffer(buf->gem, crtc->dev, buf->fb,
@@ -3425,7 +3423,7 @@ static int _sde_crtc_set_dest_scaler(struct sde_crtc *sde_crtc,
 
 	if (!sde_crtc || !cstate) {
 		SDE_ERROR("invalid sde_crtc/state\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	SDE_DEBUG("crtc %s\n", sde_crtc->name);
@@ -3438,7 +3436,7 @@ static int _sde_crtc_set_dest_scaler(struct sde_crtc *sde_crtc,
 	if (copy_from_user(&ds_data, usr_ptr, sizeof(ds_data))) {
 		SDE_ERROR("%s:failed to copy dest scaler data from user\n",
 			sde_crtc->name);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	count = ds_data.num_dest_scaler;
@@ -3451,7 +3449,7 @@ static int _sde_crtc_set_dest_scaler(struct sde_crtc *sde_crtc,
 		SDE_ERROR("%s: invalid config: num_ds(%d) max(%d)\n",
 			sde_crtc->name, count, SDE_MAX_DS_COUNT);
 		SDE_EVT32(DRMID(&sde_crtc->base), count, SDE_EVTLOG_ERROR);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	/* Populate from user space */
@@ -3472,7 +3470,7 @@ static int _sde_crtc_set_dest_scaler(struct sde_crtc *sde_crtc,
 					sizeof(scaler_v2))) {
 				SDE_ERROR("%s:scaler: copy from user failed\n",
 					sde_crtc->name);
-				return J17_RESULT(-EINVAL);
+				return -EINVAL;
 			}
 		}
 
@@ -3525,7 +3523,7 @@ static int _sde_crtc_check_dest_scaler_lm(struct drm_crtc *crtc,
 		SDE_EVT32(DRMID(crtc), cfg->lm_width, cfg->lm_height,
 				prev_cfg->lm_width, prev_cfg->lm_height,
 				SDE_EVTLOG_ERROR);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	return 0;
@@ -3578,7 +3576,7 @@ static int _sde_crtc_check_dest_scaler_cfg(struct drm_crtc *crtc,
 			cfg->flags &=
 				~SDE_DRM_DESTSCALER_ENHANCER_UPDATE;
 
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 	return 0;
@@ -3609,7 +3607,7 @@ static int _sde_crtc_check_dest_scaler_validate_ds(struct drm_crtc *crtc,
 				crtc->base.id, i, lm_idx, cfg->flags);
 			SDE_EVT32(DRMID(crtc), i, lm_idx, cfg->flags,
 				SDE_EVTLOG_ERROR);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		hw_ds = sde_crtc->mixers[lm_idx].hw_ds;
@@ -3629,14 +3627,14 @@ static int _sde_crtc_check_dest_scaler_validate_ds(struct drm_crtc *crtc,
 		ret = _sde_crtc_check_dest_scaler_lm(crtc, mode, cfg, hdisplay,
 				prev_cfg);
 		if (ret)
-			return J17_RESULT(ret);
+			return ret;
 
 		/* Check scaler data */
 		ret = _sde_crtc_check_dest_scaler_cfg(crtc, sde_crtc, mode,
 				hw_ds, cfg, hdisplay,
 				max_in_width, max_out_width);
 		if (ret)
-			return J17_RESULT(ret);
+			return ret;
 
 		if (cfg->flags & SDE_DRM_DESTSCALER_ENABLE)
 			(*num_ds_enable)++;
@@ -3698,7 +3696,7 @@ static int _sde_crtc_check_dest_scaler_data(struct drm_crtc *crtc,
 	u32 max_in_width = 0, max_out_width = 0;
 
 	if (!crtc || !state)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc = to_sde_crtc(crtc);
 	cstate = to_sde_crtc_state(state);
@@ -3714,7 +3712,7 @@ static int _sde_crtc_check_dest_scaler_data(struct drm_crtc *crtc,
 
 	if (!kms || !kms->catalog) {
 		SDE_ERROR("crtc%d: invalid parameters\n", crtc->base.id);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (!kms->catalog->mdp[0].has_dest_scaler) {
@@ -3742,7 +3740,7 @@ static int _sde_crtc_check_dest_scaler_data(struct drm_crtc *crtc,
 		SDE_ERROR("crtc%d: num_ds(%d), hw_ds_cnt(%d) flags(%d)\n",
 			crtc->base.id, cstate->num_ds, kms->catalog->ds_count,
 			cstate->ds_cfg[0].flags);
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 		goto err;
 	}
 
@@ -3772,7 +3770,7 @@ disable:
 
 err:
 	clear_bit(SDE_CRTC_DIRTY_DEST_SCALER, cstate->dirty);
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static struct sde_hw_ctl *_sde_crtc_get_hw_ctl(struct drm_crtc *drm_crtc)
@@ -4523,7 +4521,7 @@ static int _sde_crtc_flush_frame_events(struct drm_crtc *crtc)
 
 	if (!crtc) {
 		SDE_ERROR("invalid argument\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 	sde_crtc = to_sde_crtc(crtc);
 
@@ -4638,7 +4636,7 @@ int sde_crtc_reset_hw(struct drm_crtc *crtc, struct drm_crtc_state *old_state,
 	int rc;
 
 	if (!crtc || !crtc->dev || !old_state || !crtc->state)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	sde_crtc = to_sde_crtc(crtc);
 	cstate = to_sde_crtc_state(crtc->state);
 
@@ -4872,7 +4870,7 @@ static int _sde_crtc_vblank_enable(
 
 	if (!sde_crtc) {
 		SDE_ERROR("invalid crtc\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	crtc = &sde_crtc->base;
@@ -4887,7 +4885,7 @@ static int _sde_crtc_vblank_enable(
 		if (ret < 0) {
 			SDE_ERROR("failed to enable power resource %d\n", ret);
 			SDE_EVT32(ret, SDE_EVTLOG_ERROR);
-			return J17_RESULT(ret);
+			return ret;
 		}
 
 		mutex_lock(&sde_crtc->crtc_lock);
@@ -5530,7 +5528,7 @@ static int _sde_crtc_excl_dim_layer_check(struct drm_crtc *crtc, struct drm_crtc
 	}
 
 end:
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int _sde_crtc_check_secure_blend_config(struct drm_crtc *crtc,
@@ -5552,7 +5550,7 @@ static int _sde_crtc_check_secure_blend_config(struct drm_crtc *crtc,
 			SDE_ERROR(
 			 "crtc%d: invalid fb_modes Sec:%d, NS:%d, Sec_Dir:%d\n",
 				DRMID(crtc), fb_sec, fb_ns, fb_sec_dir);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		/*
@@ -5564,21 +5562,21 @@ static int _sde_crtc_check_secure_blend_config(struct drm_crtc *crtc,
 					|| !pstates[i].drm_pstate->plane) {
 				SDE_ERROR("crtc%d: invalid pstate at i:%d\n",
 						DRMID(crtc), i);
-				return J17_RESULT(-EINVAL);
+				return -EINVAL;
 			}
 			plane = pstates[i].drm_pstate->plane;
 
 			if (!sde_plane_is_sec_ui_allowed(plane)) {
 				SDE_ERROR("crtc%d: sec-ui not allowed in p%d\n",
 						DRMID(crtc), plane->base.id);
-				return J17_RESULT(-EINVAL);
+				return -EINVAL;
 
 			} else if (pstates[i].stage != pstates[i-1].stage) {
 				SDE_ERROR(
 				  "crtc%d: invalid blend stages %d:%d, %d:%d\n",
 				  DRMID(crtc), i, pstates[i].stage,
 				  i-1, pstates[i-1].stage);
-				return J17_RESULT(-EINVAL);
+				return -EINVAL;
 			}
 		}
 
@@ -5591,7 +5589,7 @@ static int _sde_crtc_check_secure_blend_config(struct drm_crtc *crtc,
 					DRMID(crtc),
 					i, cstate->dim_layer[i].stage,
 					i-1, cstate->dim_layer[i-1].stage);
-				return J17_RESULT(-EINVAL);
+				return -EINVAL;
 			}
 		}
 
@@ -5615,7 +5613,7 @@ static int _sde_crtc_check_secure_blend_config(struct drm_crtc *crtc,
 				  "crtc%d: empty cnt%d/dim%d or bad stage%d\n",
 					DRMID(crtc), cnt,
 					cstate->num_dim_layers, sec_stage);
-				return J17_RESULT(-EINVAL);
+				return -EINVAL;
 			}
 		}
 	}
@@ -5637,7 +5635,7 @@ static int _sde_crtc_check_secure_single_encoder(struct drm_crtc *crtc,
 		if (encoder_cnt > MAX_ALLOWED_ENCODER_CNT_PER_SECURE_CRTC) {
 			SDE_ERROR("crtc:%d invalid number of encoders:%d\n",
 				DRMID(crtc), encoder_cnt);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 	return 0;
@@ -5698,7 +5696,7 @@ sec_err:
 	 "crtc%d Invalid transition;sec%d state%d slvl%d ns%d sdir%d\n",
 		DRMID(crtc), secure, smmu_state->state,
 		smmu_state->secure_level, fb_ns, fb_sec_dir);
-	return J17_RESULT(-EINVAL);
+	return -EINVAL;
 }
 
 static int _sde_crtc_check_secure_conn(struct drm_crtc *crtc,
@@ -5729,7 +5727,7 @@ static int _sde_crtc_check_secure_conn(struct drm_crtc *crtc,
 	if (is_wb && fb_sec && !conn_secure) {
 		SDE_ERROR("crtc%d: input fb sec %d, output fb secure %d\n",
 			DRMID(crtc), fb_sec, conn_secure);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	return 0;
@@ -5747,13 +5745,13 @@ static int _sde_crtc_check_secure_state(struct drm_crtc *crtc,
 
 	if (!crtc || !state) {
 		SDE_ERROR("invalid arguments\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_kms = _sde_crtc_get_kms(crtc);
 	if (!sde_kms || !sde_kms->catalog) {
 		SDE_ERROR("invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	cstate = to_sde_crtc_state(state);
@@ -5763,16 +5761,16 @@ static int _sde_crtc_check_secure_state(struct drm_crtc *crtc,
 	rc = sde_crtc_state_find_plane_fb_modes(state, &fb_ns,
 					&fb_sec, &fb_sec_dir);
 	if (rc)
-		return J17_RESULT(rc);
+		return rc;
 
 	rc = _sde_crtc_check_secure_blend_config(crtc, state, pstates, cstate,
 			sde_kms, cnt, secure, fb_ns, fb_sec, fb_sec_dir);
 	if (rc)
-		return J17_RESULT(rc);
+		return rc;
 
 	rc = _sde_crtc_check_secure_conn(crtc, state, fb_sec);
 	if (rc)
-		return J17_RESULT(rc);
+		return rc;
 
 	/*
 	 * secure_crtc is not allowed in a shared toppolgy
@@ -5780,12 +5778,12 @@ static int _sde_crtc_check_secure_state(struct drm_crtc *crtc,
 	 */
 	rc = _sde_crtc_check_secure_single_encoder(crtc, state, fb_sec_dir);
 	if (rc)
-		return J17_RESULT(rc);
+		return rc;
 
 	rc = _sde_crtc_check_secure_state_smmu_translation(crtc, state, sde_kms,
 			secure, fb_ns, fb_sec, fb_sec_dir);
 	if (rc)
-		return J17_RESULT(rc);
+		return rc;
 
 	SDE_DEBUG("crtc:%d Secure validation successful\n", DRMID(crtc));
 
@@ -5815,7 +5813,7 @@ static int _sde_crtc_check_get_pstates(struct drm_crtc *crtc,
 	kms = _sde_crtc_get_kms(crtc);
 	if (!kms || !kms->catalog) {
 		SDE_ERROR("invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	memset(pipe_staged, 0, sizeof(pipe_staged));
@@ -5827,7 +5825,7 @@ static int _sde_crtc_check_get_pstates(struct drm_crtc *crtc,
 			rc = PTR_ERR(pstate);
 			SDE_ERROR("%s: failed to get plane%d state, %d\n",
 					sde_crtc->name, plane->base.id, rc);
-			return J17_RESULT(rc);
+			return rc;
 		}
 
 		if (*cnt >= SDE_PSTATES_MAX)
@@ -5852,7 +5850,7 @@ static int _sde_crtc_check_get_pstates(struct drm_crtc *crtc,
 					"plane:%d/dim_layer:%i-same stage:%d\n",
 					plane->base.id, i,
 					cstate->dim_layer[i].stage);
-				return J17_RESULT(-EINVAL);
+				return -EINVAL;
 			}
 		}
 
@@ -5910,10 +5908,10 @@ static int _sde_crtc_check_get_pstates(struct drm_crtc *crtc,
 			"multirect validation failed for planes (%d - %d)\n",
 					multirect_plane[i].r0->plane->base.id,
 					multirect_plane[i].r1->plane->base.id);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int _sde_crtc_noise_layer_check_zpos(struct sde_crtc_state *cstate,
@@ -5928,7 +5926,7 @@ static int _sde_crtc_noise_layer_check_zpos(struct sde_crtc_state *cstate,
 		cstate->layer_cfg.zposattn == zpos) {
 		SDE_ERROR("invalid zpos %d zposn %d zposattn %d\n", zpos,
 		     cstate->layer_cfg.zposn, cstate->layer_cfg.zposattn);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 	return 0;
 }
@@ -5951,14 +5949,14 @@ static int _sde_crtc_check_zpos(struct drm_crtc_state *state,
 
 	if (!kms || !kms->catalog) {
 		SDE_ERROR("Invalid kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sort(pstates, cnt, sizeof(pstates[0]), pstate_cmp, NULL);
 
 	rc = _sde_crtc_excl_dim_layer_check(crtc, state, pstates, cnt);
 	if (rc)
-		return J17_RESULT(rc);
+		return rc;
 
 	if (!sde_is_custom_client()) {
 		int stage_old = pstates[0].stage;
@@ -5987,10 +5985,10 @@ static int _sde_crtc_check_zpos(struct drm_crtc_state *state,
 		if (z_pos >= SDE_STAGE_MAX - SDE_STAGE_0) {
 			SDE_ERROR("> %d plane stages assigned\n",
 					SDE_STAGE_MAX - SDE_STAGE_0);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		} else if (zpos_cnt == 2) {
 			SDE_ERROR("> 2 planes @ stage %d\n", z_pos);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		} else {
 			zpos_cnt++;
 		}
@@ -6005,7 +6003,7 @@ static int _sde_crtc_check_zpos(struct drm_crtc_state *state,
 		SDE_DEBUG("%s: layout %d, zpos %d", sde_crtc->name, layout,
 				z_pos);
 	}
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int _sde_crtc_atomic_check_pstates(struct drm_crtc *crtc,
@@ -6024,7 +6022,7 @@ static int _sde_crtc_atomic_check_pstates(struct drm_crtc *crtc,
 
 	if (!kms || !kms->catalog) {
 		SDE_ERROR("invalid parameters\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
@@ -6035,16 +6033,16 @@ static int _sde_crtc_atomic_check_pstates(struct drm_crtc *crtc,
 	rc = _sde_crtc_check_get_pstates(crtc, state, mode, pstates,
 			plane, multirect_plane, &cnt);
 	if (rc)
-		return J17_RESULT(rc);
+		return rc;
 
 	/* assign mixer stages based on sorted zpos property */
 	rc = _sde_crtc_check_zpos(state, sde_crtc, pstates, cstate, mode, cnt);
 	if (rc)
-		return J17_RESULT(rc);
+		return rc;
 
 	rc = _sde_crtc_check_secure_state(crtc, state, pstates, cnt);
 	if (rc)
-		return J17_RESULT(rc);
+		return rc;
 
 	/*
 	 * validate and set source split:
@@ -6054,7 +6052,7 @@ static int _sde_crtc_atomic_check_pstates(struct drm_crtc *crtc,
 	 */
 	rc = _sde_crtc_validate_src_split_order(crtc, pstates, cnt);
 	if (rc)
-		return J17_RESULT(rc);
+		return rc;
 
 	return 0;
 }
@@ -6074,7 +6072,7 @@ static int _sde_crtc_check_plane_layout(struct drm_crtc *crtc,
 
 	if (!kms || !kms->catalog) {
 		SDE_ERROR("invalid parameters\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (!sde_rm_topology_is_group(&kms->rm, crtc_state,
@@ -6135,7 +6133,7 @@ static int _sde_crtc_atomic_check(struct drm_crtc *crtc,
 
 	if (!crtc) {
 		SDE_ERROR("invalid crtc\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	dev = crtc->dev;
@@ -6231,7 +6229,7 @@ static int _sde_crtc_atomic_check(struct drm_crtc *crtc,
 end:
 	kfree(pstates);
 	kfree(multirect_plane);
-	return J17_RESULT(rc);
+	return rc;
 }
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
@@ -6242,7 +6240,7 @@ static int sde_crtc_atomic_check(struct drm_crtc *crtc,
 
 	if (!crtc) {
 		SDE_ERROR("invalid crtc\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	state = drm_atomic_get_new_crtc_state(atomic_state, crtc);
@@ -6254,7 +6252,7 @@ static int sde_crtc_atomic_check(struct drm_crtc *crtc,
 {
 	if (!crtc) {
 		SDE_ERROR("invalid crtc\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 	return _sde_crtc_atomic_check(crtc, state);
 }
@@ -6321,7 +6319,7 @@ int sde_crtc_vblank(struct drm_crtc *crtc, bool en)
 
 	if (!crtc) {
 		SDE_ERROR("invalid crtc\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 	sde_crtc = to_sde_crtc(crtc);
 
@@ -6831,7 +6829,7 @@ static int sde_crtc_atomic_set_property(struct drm_crtc *crtc,
 
 	if (!crtc || !state || !property) {
 		SDE_ERROR("invalid argument(s)\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
@@ -6945,7 +6943,7 @@ exit:
 	}
 
 	SDE_ATRACE_END("sde_crtc_atomic_set_property");
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static void sde_crtc_update_line_time(struct drm_crtc *crtc)
@@ -7036,7 +7034,7 @@ static int sde_crtc_atomic_get_property(struct drm_crtc *crtc,
 		DRM_ERROR("get property failed\n");
 
 end:
-	return J17_RESULT(ret);
+	return ret;
 }
 
 int sde_crtc_helper_reset_custom_properties(struct drm_crtc *crtc,
@@ -7049,7 +7047,7 @@ int sde_crtc_helper_reset_custom_properties(struct drm_crtc *crtc,
 
 	if (!crtc || !crtc_state) {
 		SDE_ERROR("invalid params\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
@@ -7167,7 +7165,7 @@ static int _sde_debugfs_status_show(struct seq_file *s, void *data)
 	int i, mixer_width, mixer_height;
 
 	if (!s || !s->private)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc = s->private;
 	crtc = &sde_crtc->base;
@@ -7301,14 +7299,14 @@ static ssize_t _sde_debugfs_hw_fence_features_mask_wr(struct file *file,
 	char buf[10];
 
 	if (!file || !file->private_data)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	if (count >= sizeof(buf))
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	if (copy_from_user(buf, user_buf, count)) {
 		SDE_ERROR("buffer copy failed\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	buf[count] = 0; /* end of string */
@@ -7316,7 +7314,7 @@ static ssize_t _sde_debugfs_hw_fence_features_mask_wr(struct file *file,
 
 	if (sscanf(buf, "%u %u", &bit, &enable) != 2) {
 		SDE_ERROR("incorrect usage: expected 2 parameters, bit and enable\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (enable)
@@ -7339,7 +7337,7 @@ static ssize_t _sde_debugfs_hw_fence_features_mask_rd(struct file *file,
 		return 0;
 
 	if (!file || !file->private_data)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc = file->private_data;
 
@@ -7370,7 +7368,7 @@ static ssize_t _sde_crtc_misr_setup(struct file *file,
 	struct sde_kms *sde_kms;
 
 	if (!file || !file->private_data)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc = file->private_data;
 	crtc = &sde_crtc->base;
@@ -7378,24 +7376,24 @@ static ssize_t _sde_crtc_misr_setup(struct file *file,
 	sde_kms = _sde_crtc_get_kms(crtc);
 	if (!sde_kms) {
 		SDE_ERROR("invalid sde_kms\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	buff_copy = min_t(size_t, count, MISR_BUFF_SIZE);
 	if (copy_from_user(buf, user_buf, buff_copy)) {
 		SDE_ERROR("buffer copy failed\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	buf[buff_copy] = 0; /* end of string */
 
 	if (sscanf(buf, "%u %u", &enable, &frame_count) != 2)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	if (sde_kms_is_secure_session_inprogress(sde_kms)) {
 		SDE_DEBUG("crtc:%d misr enable/disable not allowed\n",
 				DRMID(crtc));
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	sde_crtc->misr_enable_debugfs = enable;
@@ -7420,18 +7418,18 @@ static ssize_t _sde_crtc_misr_read(struct file *file,
 		return 0;
 
 	if (!file || !file->private_data)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc = file->private_data;
 	crtc = &sde_crtc->base;
 	sde_kms = _sde_crtc_get_kms(crtc);
 	if (!sde_kms)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	rc = pm_runtime_resume_and_get(crtc->dev->dev);
 	if (rc < 0) {
 		SDE_ERROR("failed to enable power resource %d\n", rc);
-		return J17_RESULT(rc);
+		return rc;
 	}
 
 	sde_vm_lock(sde_kms);
@@ -7549,7 +7547,7 @@ static int _sde_debugfs_fence_status_show(struct seq_file *s, void *data)
 	struct drm_device *dev;
 
 	if (!s || !s->private)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc = s->private;
 	crtc = &sde_crtc->base;
@@ -7652,12 +7650,12 @@ static int _sde_crtc_init_debugfs(struct drm_crtc *crtc)
 	};
 
 	if (!crtc)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	sde_crtc = to_sde_crtc(crtc);
 
 	sde_kms = _sde_crtc_get_kms(crtc);
 	if (!sde_kms)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc->debugfs_root = debugfs_create_dir(sde_crtc->name,
 			crtc->dev->primary->debugfs_root);
@@ -7728,7 +7726,7 @@ static int vblank_ctrl_queue_work(struct msm_drm_private *priv,
 	struct kthread_worker *worker;
 
 	if (!priv || crtc_id >= priv->num_crtcs)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	cur_work = kzalloc(sizeof(*cur_work), GFP_ATOMIC);
 	if (!cur_work)
@@ -7863,7 +7861,7 @@ int sde_crtc_event_queue(struct drm_crtc *crtc,
 
 	if (!crtc || !crtc->dev || !crtc->dev->dev_private || !func) {
 		SDE_ERROR("invalid parameters\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 	sde_crtc = to_sde_crtc(crtc);
 	priv = crtc->dev->dev_private;
@@ -7908,7 +7906,7 @@ static int _sde_crtc_init_events(struct sde_crtc *sde_crtc)
 
 	if (!sde_crtc) {
 		SDE_ERROR("invalid crtc\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	spin_lock_init(&sde_crtc->event_lock);
@@ -7918,7 +7916,7 @@ static int _sde_crtc_init_events(struct sde_crtc *sde_crtc)
 		list_add_tail(&sde_crtc->event_cache[i].list,
 				&sde_crtc->event_free_list);
 
-	return J17_RESULT(rc);
+	return rc;
 }
 
 void sde_crtc_static_img_control(struct drm_crtc *crtc,
@@ -8209,7 +8207,7 @@ int sde_crtc_post_init(struct drm_device *dev, struct drm_crtc *crtc)
 
 	if (!dev || !dev->primary || !dev->primary->kdev || !crtc) {
 		SDE_ERROR("invalid input param(s)\n");
-		rc = J17_RESULT(-EINVAL);
+		rc = -EINVAL;
 		goto end;
 	}
 
@@ -8221,7 +8219,7 @@ int sde_crtc_post_init(struct drm_device *dev, struct drm_crtc *crtc)
 		SDE_ERROR("crtc:%d sysfs create failed rc:%ld\n", crtc->index,
 			PTR_ERR(sde_crtc->sysfs_dev));
 		if (!sde_crtc->sysfs_dev)
-			rc = J17_RESULT(-EINVAL);
+			rc = -EINVAL;
 		else
 			rc = PTR_ERR(sde_crtc->sysfs_dev);
 		goto end;
@@ -8239,7 +8237,7 @@ int sde_crtc_post_init(struct drm_device *dev, struct drm_crtc *crtc)
 		SDE_ERROR("crtc:%d retire frame event sysfs create failed\n",
 						crtc->base.id);
 end:
-	return J17_RESULT(rc);
+	return rc;
 }
 
 static int _sde_crtc_event_enable(struct sde_kms *kms,
@@ -8285,7 +8283,7 @@ static int _sde_crtc_event_enable(struct sde_kms *kms,
 
 	if (!node) {
 		SDE_ERROR("unsupported event %x\n", event);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	ret = 0;
@@ -8295,7 +8293,7 @@ static int _sde_crtc_event_enable(struct sde_kms *kms,
 			SDE_ERROR("failed to enable power resource %d\n", ret);
 			SDE_EVT32(ret, SDE_EVTLOG_ERROR);
 			kfree(node);
-			return J17_RESULT(ret);
+			return ret;
 		}
 
 		INIT_LIST_HEAD(&node->irq.list);
@@ -8324,7 +8322,7 @@ static int _sde_crtc_event_enable(struct sde_kms *kms,
 		kfree(node);
 	}
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int _sde_crtc_event_disable(struct sde_kms *kms,
@@ -8364,7 +8362,7 @@ static int _sde_crtc_event_disable(struct sde_kms *kms,
 		SDE_ERROR("failed to enable power resource %d\n", ret);
 		SDE_EVT32(ret, SDE_EVTLOG_ERROR);
 		kfree(node);
-		return J17_RESULT(ret);
+		return ret;
 	}
 
 	ret = node->func(crtc_drm, false, &node->irq);
@@ -8377,7 +8375,7 @@ static int _sde_crtc_event_disable(struct sde_kms *kms,
 	}
 
 	pm_runtime_put_sync(crtc_drm->dev->dev);
-	return J17_RESULT(ret);
+	return ret;
 }
 
 int sde_crtc_register_custom_event(struct sde_kms *kms,
@@ -8390,7 +8388,7 @@ int sde_crtc_register_custom_event(struct sde_kms *kms,
 	if (!crtc || !kms || !kms->dev) {
 		DRM_ERROR("invalid sde_crtc %pK kms %pK dev %pK\n", crtc,
 			kms, ((kms) ? (kms->dev) : NULL));
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (en)
@@ -8398,7 +8396,7 @@ int sde_crtc_register_custom_event(struct sde_kms *kms,
 	else
 		ret = _sde_crtc_event_disable(kms, crtc_drm, event);
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 static int sde_crtc_power_interrupt_handler(struct drm_crtc *crtc_drm,
@@ -8436,7 +8434,7 @@ static int sde_crtc_opr_event_handler(struct drm_crtc *crtc_drm,
 
 	sde_crtc = to_sde_crtc(crtc_drm);
 	if (!sde_crtc)
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	sde_crtc->opr_event_notify_enabled = en;
 	return 0;
@@ -8527,7 +8525,7 @@ static int _sde_crtc_set_noise_layer(struct sde_crtc *sde_crtc,
 
 	if (!sde_crtc || !cstate) {
 		SDE_ERROR("invalid sde_crtc/state\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	SDE_DEBUG("crtc %s\n", sde_crtc->name);
@@ -8555,7 +8553,7 @@ static int _sde_crtc_set_noise_layer(struct sde_crtc *sde_crtc,
 			   strength %d alpha noise %d\n", cstate->layer_cfg.zposn,
 			   cstate->layer_cfg.zposattn, cstate->layer_cfg.attn_factor,
 			   cstate->layer_cfg.strength, cstate->layer_cfg.alpha_noise);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 	cstate->noise_layer_en = true;
 	set_bit(SDE_CRTC_NOISE_LAYER, cstate->dirty);

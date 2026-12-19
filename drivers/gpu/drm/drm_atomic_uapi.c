@@ -27,8 +27,6 @@
  * Daniel Vetter <daniel.vetter@ffwll.ch>
  */
 
-extern int j17_atomic[12];
-#define J17_RESULT(x) ({ int __jrc = (x); if (__jrc == -EINVAL) WRITE_ONCE(j17_atomic[0], __LINE__); __jrc; })
 #include <drm/drm_atomic_uapi.h>
 #include <drm/drm_atomic.h>
 #include <drm/drm_framebuffer.h>
@@ -140,7 +138,7 @@ int drm_atomic_set_mode_prop_for_crtc(struct drm_crtc_state *state,
 				       "[CRTC:%d:%s] bad mode blob length: %zu\n",
 				       crtc->base.id, crtc->name,
 				       blob->length);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		ret = drm_mode_convert_umode(crtc->dev,
@@ -151,7 +149,7 @@ int drm_atomic_set_mode_prop_for_crtc(struct drm_crtc_state *state,
 				       crtc->base.id, crtc->name,
 				       ret, drm_get_mode_status_name(state->mode.status));
 			drm_mode_debug_printmodeline(&state->mode);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 
 		state->mode_blob = drm_property_blob_get(blob);
@@ -377,17 +375,17 @@ drm_atomic_replace_property_blob_from_id(struct drm_device *dev,
 	if (blob_id != 0) {
 		new_blob = drm_property_lookup_blob(dev, blob_id);
 		if (new_blob == NULL)
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 
 		if (expected_size > 0 &&
 		    new_blob->length != expected_size) {
 			drm_property_blob_put(new_blob);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 		if (expected_elem_size > 0 &&
 		    new_blob->length % expected_elem_size != 0) {
 			drm_property_blob_put(new_blob);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 	}
 
@@ -413,7 +411,7 @@ static int drm_atomic_crtc_set_property(struct drm_crtc *crtc,
 			drm_property_lookup_blob(dev, val);
 		ret = drm_atomic_set_mode_prop_for_crtc(state, mode);
 		drm_property_blob_put(mode);
-		return J17_RESULT(ret);
+		return ret;
 	} else if (property == config->prop_vrr_enabled) {
 		state->vrr_enabled = val;
 	} else if (property == config->degamma_lut_property) {
@@ -423,7 +421,7 @@ static int drm_atomic_crtc_set_property(struct drm_crtc *crtc,
 					-1, sizeof(struct drm_color_lut),
 					&replaced);
 		state->color_mgmt_changed |= replaced;
-		return J17_RESULT(ret);
+		return ret;
 	} else if (property == config->ctm_property) {
 		ret = drm_atomic_replace_property_blob_from_id(dev,
 					&state->ctm,
@@ -431,7 +429,7 @@ static int drm_atomic_crtc_set_property(struct drm_crtc *crtc,
 					sizeof(struct drm_color_ctm), -1,
 					&replaced);
 		state->color_mgmt_changed |= replaced;
-		return J17_RESULT(ret);
+		return ret;
 	} else if (property == config->gamma_lut_property) {
 		ret = drm_atomic_replace_property_blob_from_id(dev,
 					&state->gamma_lut,
@@ -439,7 +437,7 @@ static int drm_atomic_crtc_set_property(struct drm_crtc *crtc,
 					-1, sizeof(struct drm_color_lut),
 					&replaced);
 		state->color_mgmt_changed |= replaced;
-		return J17_RESULT(ret);
+		return ret;
 	} else if (property == config->prop_out_fence_ptr) {
 		s32 __user *fence_ptr = u64_to_user_ptr(val);
 
@@ -459,7 +457,7 @@ static int drm_atomic_crtc_set_property(struct drm_crtc *crtc,
 			       "[CRTC:%d:%s] unknown property [PROP:%d:%s]]\n",
 			       crtc->base.id, crtc->name,
 			       property->base.id, property->name);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	return 0;
@@ -492,7 +490,7 @@ drm_atomic_crtc_get_property(struct drm_crtc *crtc,
 	else if (crtc->funcs->atomic_get_property)
 		return crtc->funcs->atomic_get_property(crtc, state, property, val);
 	else
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	return 0;
 }
@@ -515,14 +513,14 @@ static int drm_atomic_plane_set_property(struct drm_plane *plane,
 			drm_framebuffer_put(fb);
 	} else if (property == config->prop_in_fence_fd) {
 		if (state->fence)
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 
 		if (U642I64(val) == -1)
 			return 0;
 
 		state->fence = sync_file_get_fence(val);
 		if (!state->fence)
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 
 	} else if (property == config->prop_crtc_id) {
 		struct drm_crtc *crtc = drm_crtc_find(dev, file_priv, val);
@@ -555,7 +553,7 @@ static int drm_atomic_plane_set_property(struct drm_plane *plane,
 			drm_dbg_atomic(plane->dev,
 				       "[PLANE:%d:%s] bad rotation bitmask: 0x%llx\n",
 				       plane->base.id, plane->name, val);
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 		state->rotation = val;
 	} else if (property == plane->zpos_property) {
@@ -571,7 +569,7 @@ static int drm_atomic_plane_set_property(struct drm_plane *plane,
 					-1,
 					sizeof(struct drm_mode_rect),
 					&replaced);
-		return J17_RESULT(ret);
+		return ret;
 	} else if (property == plane->scaling_filter_property) {
 		state->scaling_filter = val;
 	} else if (plane->funcs->atomic_set_property) {
@@ -582,7 +580,7 @@ static int drm_atomic_plane_set_property(struct drm_plane *plane,
 			       "[PLANE:%d:%s] unknown property [PROP:%d:%s]]\n",
 			       plane->base.id, plane->name,
 			       property->base.id, property->name);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	return 0;
@@ -638,7 +636,7 @@ drm_atomic_plane_get_property(struct drm_plane *plane,
 	} else if (plane->funcs->atomic_get_property) {
 		return plane->funcs->atomic_get_property(plane, state, property, val);
 	} else {
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	return 0;
@@ -653,7 +651,7 @@ static int drm_atomic_set_writeback_fb_for_connector(
 
 	ret = drm_writeback_set_fb(conn_state, fb);
 	if (ret < 0)
-		return J17_RESULT(ret);
+		return ret;
 
 	if (fb)
 		drm_dbg_atomic(conn->dev,
@@ -687,7 +685,7 @@ static int drm_atomic_connector_set_property(struct drm_connector *connector,
 		 * is done in legacy setprop path for us.  Disallow (for
 		 * now?) atomic writes to DPMS property:
 		 */
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	} else if (property == config->tv_select_subconnector_property) {
 		state->tv.subconnector = val;
 	} else if (property == config->tv_left_margin_property) {
@@ -732,7 +730,7 @@ static int drm_atomic_connector_set_property(struct drm_connector *connector,
 				val,
 				sizeof(struct hdr_output_metadata), -1,
 				&replaced);
-		return J17_RESULT(ret);
+		return ret;
 	} else if (property == config->aspect_ratio_property) {
 		state->picture_aspect_ratio = val;
 	} else if (property == config->content_type_property) {
@@ -742,7 +740,7 @@ static int drm_atomic_connector_set_property(struct drm_connector *connector,
 	} else if (property == config->content_protection_property) {
 		if (val == DRM_MODE_CONTENT_PROTECTION_ENABLED) {
 			drm_dbg_kms(dev, "only drivers can set CP Enabled\n");
-			return J17_RESULT(-EINVAL);
+			return -EINVAL;
 		}
 		state->content_protection = val;
 	} else if (property == config->hdcp_content_type_property) {
@@ -757,7 +755,7 @@ static int drm_atomic_connector_set_property(struct drm_connector *connector,
 		ret = drm_atomic_set_writeback_fb_for_connector(state, fb);
 		if (fb)
 			drm_framebuffer_put(fb);
-		return J17_RESULT(ret);
+		return ret;
 	} else if (property == config->writeback_out_fence_ptr_property) {
 		s32 __user *fence_ptr = u64_to_user_ptr(val);
 
@@ -775,7 +773,7 @@ static int drm_atomic_connector_set_property(struct drm_connector *connector,
 			       "[CONNECTOR:%d:%s] unknown property [PROP:%d:%s]]\n",
 			       connector->base.id, connector->name,
 			       property->base.id, property->name);
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	return 0;
@@ -850,7 +848,7 @@ drm_atomic_connector_get_property(struct drm_connector *connector,
 		return connector->funcs->atomic_get_property(connector,
 				state, property, val);
 	} else {
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	return 0;
@@ -888,11 +886,11 @@ int drm_atomic_get_property(struct drm_mode_object *obj,
 		break;
 	}
 	default:
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 		break;
 	}
 
-	return J17_RESULT(ret);
+	return ret;
 }
 
 /*
@@ -930,7 +928,7 @@ int drm_atomic_connector_commit_dpms(struct drm_atomic_state *state,
 	ret = drm_modeset_lock(&state->dev->mode_config.connection_mutex,
 			       state->acquire_ctx);
 	if (ret)
-		return J17_RESULT(ret);
+		return ret;
 
 	if (mode != DRM_MODE_DPMS_ON)
 		mode = DRM_MODE_DPMS_OFF;
@@ -963,7 +961,7 @@ int drm_atomic_connector_commit_dpms(struct drm_atomic_state *state,
 out:
 	if (ret != 0)
 		connector->dpms = old_mode;
-	return J17_RESULT(ret);
+	return ret;
 }
 
 int drm_atomic_set_property(struct drm_atomic_state *state,
@@ -976,7 +974,7 @@ int drm_atomic_set_property(struct drm_atomic_state *state,
 	int ret;
 
 	if (!drm_property_change_valid_get(prop, prop_value, &ref))
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	switch (obj->type) {
 	case DRM_MODE_OBJECT_CONNECTOR: {
@@ -1024,12 +1022,12 @@ int drm_atomic_set_property(struct drm_atomic_state *state,
 		break;
 	}
 	default:
-		ret = J17_RESULT(-EINVAL);
+		ret = -EINVAL;
 		break;
 	}
 
 	drm_property_change_valid_put(prop, ref);
-	return J17_RESULT(ret);
+	return ret;
 }
 
 /**
@@ -1149,7 +1147,7 @@ static int prepare_signaling(struct drm_device *dev,
 			if (ret) {
 				kfree(e);
 				crtc_state->event = NULL;
-				return J17_RESULT(ret);
+				return ret;
 			}
 		}
 
@@ -1174,7 +1172,7 @@ static int prepare_signaling(struct drm_device *dev,
 			ret = setup_out_fence(&f[(*num_fences)++], fence);
 			if (ret) {
 				dma_fence_put(fence);
-				return J17_RESULT(ret);
+				return ret;
 			}
 
 			crtc_state->event->base.fence = fence;
@@ -1214,7 +1212,7 @@ static int prepare_signaling(struct drm_device *dev,
 		ret = setup_out_fence(&f[(*num_fences)++], fence);
 		if (ret) {
 			dma_fence_put(fence);
-			return J17_RESULT(ret);
+			return ret;
 		}
 
 		conn_state->writeback_job->out_fence = fence;
@@ -1225,7 +1223,7 @@ static int prepare_signaling(struct drm_device *dev,
 	 * reach due to lack of at least one CRTC for signaling
 	 */
 	if (c == 0 && (arg->flags & DRM_MODE_PAGE_FLIP_EVENT))
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 
 	return 0;
 }
@@ -1306,23 +1304,23 @@ int drm_mode_atomic_ioctl(struct drm_device *dev,
 	if (!file_priv->atomic) {
 		drm_dbg_atomic(dev,
 			       "commit failed: atomic cap not enabled\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (arg->flags & ~DRM_MODE_ATOMIC_FLAGS) {
 		drm_dbg_atomic(dev, "commit failed: invalid flag\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (arg->reserved) {
 		drm_dbg_atomic(dev, "commit failed: reserved field set\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	if (arg->flags & DRM_MODE_PAGE_FLIP_ASYNC) {
 		drm_dbg_atomic(dev,
 			       "commit failed: invalid flag DRM_MODE_PAGE_FLIP_ASYNC\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	/* can't test and expect an event at the same time. */
@@ -1330,7 +1328,7 @@ int drm_mode_atomic_ioctl(struct drm_device *dev,
 			(arg->flags & DRM_MODE_PAGE_FLIP_EVENT)) {
 		drm_dbg_atomic(dev,
 			       "commit failed: page-flip event requested with test-only commit\n");
-		return J17_RESULT(-EINVAL);
+		return -EINVAL;
 	}
 
 	state = drm_atomic_state_alloc(dev);
@@ -1405,8 +1403,6 @@ retry:
 			ret = drm_atomic_set_property(state, file_priv,
 						      obj, prop, prop_value);
 			if (ret) {
-				WRITE_ONCE(j17_atomic[10], prop->base.id);
-				WRITE_ONCE(j17_atomic[11], obj->id);
 				drm_mode_object_put(obj);
 				goto out;
 			}
@@ -1445,5 +1441,5 @@ out:
 	drm_modeset_drop_locks(&ctx);
 	drm_modeset_acquire_fini(&ctx);
 
-	return J17_RESULT(ret);
+	return ret;
 }
