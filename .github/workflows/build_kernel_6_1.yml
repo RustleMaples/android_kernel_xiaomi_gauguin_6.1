@@ -58,6 +58,17 @@ jobs:
         run: |
           "$GITHUB_WORKSPACE/clang/bin/clang" --version
 
+      - name: Restore successful Kbuild intermediates
+        uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: gauguin-kbuild-v1-${{ github.sha }}
+          restore-keys: gauguin-kbuild-v1-
+
+      - name: Check incremental build inputs
+        run: |
+          python3 .github/scripts/kbuild_inputs.py
+
       - name: 4. Configure and verify monolithic Phase 1 options
         run: |
           export PATH="$GITHUB_WORKSPACE/clang/bin:$PATH"
@@ -139,7 +150,7 @@ jobs:
             LLVM=1
             LLVM_IAS=1
           )
-          make "${MAKE_ARGS[@]}" qcom/sm7225-xiaomi-gauguin.dtb
+          make -j"$(nproc)" "${MAKE_ARGS[@]}" qcom/sm7225-xiaomi-gauguin.dtb
           dtb=out/arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin.dtb
           smmu=/soc/iommu@3d40000
           kgsl=/soc/qcom,kgsl-iommu@3d40000
@@ -173,6 +184,12 @@ jobs:
           grep -aFq 'qcom,kgsl-3d0' out/arch/arm64/boot/Image
           grep -aFq 'gpu_model' out/arch/arm64/boot/Image
           ccache -s
+
+      - name: Save successful Kbuild intermediates
+        uses: actions/cache/save@v4
+        with:
+          path: out
+          key: gauguin-kbuild-v1-${{ github.sha }}
 
       - name: 5.5. Save ccache (even on compile failure)
         if: always()
@@ -258,7 +275,7 @@ jobs:
           chmod 0755 AnyKernel3/anykernel.sh
           cd AnyKernel3
           rm -rf .git README.md
-          zip -r9 "$GITHUB_WORKSPACE/gauguin-6.1-p1-noroot.zip" ./*
+          zip -r1 "$GITHUB_WORKSPACE/gauguin-6.1-p1-noroot.zip" ./*
 
       - name: 8. Upload artifacts
         uses: actions/upload-artifact@v4
