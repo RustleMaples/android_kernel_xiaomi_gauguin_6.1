@@ -130,3 +130,7 @@ console-ramoops-0 部分字符损坏。约 0.471 秒 T10 输出 3da0000.iommu SM
 ### #53 3319f14b2 实测
 带 firmware_class.path=/vendor/firmware 启动，未连上 ADB，已手动返回 Fastboot，恢复原厂 DTBO 并校验。4.19 已开机。ramoops53.txt 显示第一条 HFI 命令 id=0 seq=1 hdr=0x00100500，fw_init=0xbabeface。该值在 adreno_a6xx_gmu.c 中是 core <= 0x20010004 的启动成功标记，却命中 HFI 的 0xe00 复位掩码。下一版只在轮询时排除该旧固件成功值，保留超时、快照及其他复位检测。需实测确认。
 实机 4.19 面板参数 mdss_dsi_j17_36_02_0a_dsc_video，显示移植先对照 Lagoon 的 mdss_mdp、DSI0、dispcc@af00000。尚未移植 DRM。
+
+### #54 0aec53019 实测
+2026-12-19 带 firmware_class.path=/vendor/firmware 临时启动，未检测到 ADB，手动返回 Fastboot。原厂 DTBO 已写回且读回 SHA-256 一致，4.19 开机完成、LTE 正常。指纹服务保留一枚记录，未实际解锁验证。
+pstore 为空，无 /proc/last_kmsg，DropBox 和 vendor/diag 的记录均早于测试。不能判定第一条 HFI 应答或当前故障位置。下一版为前 16 个序号的同步请求增加 queued 和 processed 日志。processed 表示队列处理返回，仍需检查 rc 和后续初始化。

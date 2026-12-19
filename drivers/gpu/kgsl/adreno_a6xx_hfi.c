@@ -336,6 +336,11 @@ static int a6xx_hfi_send_cmd_wait_inline(struct adreno_device *adreno_dev,
 	if (rc)
 		return rc;
 
+	/* Bound bring-up logging to the first inline exchanges. */
+	if (seqnum <= 16)
+		dev_info(&gmu->pdev->dev, "HFI queued seq=%u hdr=%#x core=%#x\n",
+			 seqnum, ret_cmd->sent_hdr, (u32)gmu->ver.core);
+
 	rc = poll_gmu_reg(adreno_dev, A6XX_GMU_GMU2HOST_INTR_INFO,
 		HFI_IRQ_MSGQ_MASK, HFI_IRQ_MSGQ_MASK, HFI_RSP_TIMEOUT, ret_cmd->sent_hdr);
 
@@ -353,6 +358,9 @@ static int a6xx_hfi_send_cmd_wait_inline(struct adreno_device *adreno_dev,
 		HFI_IRQ_MSGQ_MASK);
 
 	rc = a6xx_hfi_process_queue(gmu, HFI_MSG_ID, ret_cmd);
+	if (seqnum <= 16)
+		dev_info(&gmu->pdev->dev, "HFI processed seq=%u hdr=%#x rc=%d\n",
+			 seqnum, ret_cmd->sent_hdr, rc);
 
 	return rc;
 }
