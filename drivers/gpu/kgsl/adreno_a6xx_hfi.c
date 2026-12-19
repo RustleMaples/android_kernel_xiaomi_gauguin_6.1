@@ -242,7 +242,12 @@ int a6xx_receive_ack_cmd(struct a6xx_gmu_device *gmu, void *rcvd,
 	if (ret_cmd == NULL)
 		return -EINVAL;
 
-	if (CMP_HFI_ACK_HDR(ret_cmd->sent_hdr, req_hdr)) {
+	/* Legacy ACKs need not echo the request size and type. */
+	if ((MSG_HDR_GET_TYPE(hdr) == HFI_V1_MSG_ACK &&
+	     GMU_VER_MAJOR(gmu->ver.hfi) < 2 &&
+	     MSG_HDR_GET_ID(ret_cmd->sent_hdr) == MSG_HDR_GET_ID(req_hdr) &&
+	     MSG_HDR_GET_SEQNUM(ret_cmd->sent_hdr) == MSG_HDR_GET_SEQNUM(req_hdr)) ||
+	    CMP_HFI_ACK_HDR(ret_cmd->sent_hdr, req_hdr)) {
 		memcpy(&ret_cmd->results, ack, MSG_HDR_GET_SIZE(hdr) << 2);
 		return 0;
 	}

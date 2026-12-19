@@ -134,3 +134,6 @@ console-ramoops-0 部分字符损坏。约 0.471 秒 T10 输出 3da0000.iommu SM
 ### #54 0aec53019 实测
 2026-12-19 带 firmware_class.path=/vendor/firmware 临时启动，未检测到 ADB，手动返回 Fastboot。原厂 DTBO 已写回且读回 SHA-256 一致，4.19 开机完成、LTE 正常。指纹服务保留一枚记录，未实际解锁验证。
 pstore 为空，无 /proc/last_kmsg，DropBox 和 vendor/diag 的记录均早于测试。不能判定第一条 HFI 应答或当前故障位置。下一版为前 16 个序号的同步请求增加 queued 和 processed 日志。processed 表示队列处理返回，仍需检查 rc 和后续初始化。
+
+### #55 实测
+ADB 未上线。ramoops55.txt 部分字符损坏，可辨首条 HFI queued seq=1、ACK Cannot find sender、Waiter 0x00100500。4.19 kgsl_hfi.c 按序号匹配，6.1 比较报文头。下一版只对旧版 ACK 比较 ID 和序号。原厂 DTBO 哈希、4.19、LTE 已恢复。
