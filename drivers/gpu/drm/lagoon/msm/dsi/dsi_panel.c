@@ -390,7 +390,6 @@ skip_reset_gpio:
 exit:
 	return rc;
 }
-/*
 static int dsi_panel_set_pinctrl_state(struct dsi_panel *panel, bool enable)
 {
 	int rc = 0;
@@ -414,7 +413,6 @@ static int dsi_panel_set_pinctrl_state(struct dsi_panel *panel, bool enable)
 
 	return rc;
 }
-*/
 static int dsi_panel_lcd_bias_on(struct dsi_panel *panel)
 {
 	int rc = 0;
