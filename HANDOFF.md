@@ -137,3 +137,6 @@ pstore 为空，无 /proc/last_kmsg，DropBox 和 vendor/diag 的记录均早于
 
 ### #55 实测
 ADB 未上线。ramoops55.txt 部分字符损坏，可辨首条 HFI queued seq=1、ACK Cannot find sender、Waiter 0x00100500。4.19 kgsl_hfi.c 按序号匹配，6.1 比较报文头。下一版只对旧版 ACK 比较 ID 和序号。原厂 DTBO 哈希、4.19、LTE 已恢复。
+
+### #56 实测
+第一条 HFI ACK 和 seq=4 处理成功，seq=5 id=30 在默认 GPU 档位设置超时。故障快照在 kgsl_iommu_enable_clk 路径出现停滞。原厂 DTBO 校验通过，4.19 和 LTE 恢复。实机原厂 GPU 节点存在 qcom,gpu-quirk-hfi-use-reg，下一版恢复此属性。

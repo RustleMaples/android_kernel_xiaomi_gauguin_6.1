@@ -654,6 +654,7 @@
 		interrupt-names = "kgsl_3d0_irq";
 		qcom,id = <0>;
 		qcom,chipid = <0x06010900>;
+		qcom,gpu-quirk-hfi-use-reg;
 		qcom,initial-pwrlevel = <5>;
 		qcom,idle-timeout = <80>;
 		qcom,highest-bank-bit = <14>;
