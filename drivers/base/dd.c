@@ -786,6 +786,29 @@ void flush_deferred_probe_now(void)
 	driver_deferred_probe_enable = false;
 }
 
+#ifdef CONFIG_DRM_LAGOON
+#include <linux/moduleparam.h>
+/* Bring-up only. 9999 means the device has not been probed. */
+static int j17_probe[7] = { [0 ... 6] = 9999 };
+module_param_array(j17_probe, int, NULL, 0444);
+static void j17_record_probe(struct device *dev, int rc)
+{
+	static const char * const names[] = {
+		"af00000.", "ae94400.", "ae94000.", "dsi-display-primary",
+		"ae00000.", "88e7000.", "regulator@ec00",
+	};
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(names); i++) {
+		if (strstr(dev_name(dev), names[i])) {
+			WRITE_ONCE(j17_probe[i], rc);
+			dev_info(dev, "J17 probe rc=%d\n", rc);
+			break;
+		}
+	}
+}
+#endif
+
 static int __driver_probe_device(struct device_driver *drv, struct device *dev)
 {
 	int ret = 0;
@@ -838,6 +861,9 @@ static int driver_probe_device(struct device_driver *drv, struct device *dev)
 
 	atomic_inc(&probe_count);
 	ret = __driver_probe_device(drv, dev);
+#ifdef CONFIG_DRM_LAGOON
+	j17_record_probe(dev, ret);
+#endif
 	if (ret == -EPROBE_DEFER || ret == EPROBE_DEFER) {
 		driver_deferred_probe_add(dev);
 
@@ -1135,6 +1161,9 @@ int device_driver_attach(struct device_driver *drv, struct device *dev)
 
 	__device_driver_lock(dev, dev->parent);
 	ret = __driver_probe_device(drv, dev);
+#ifdef CONFIG_DRM_LAGOON
+	j17_record_probe(dev, ret);
+#endif
 	__device_driver_unlock(dev, dev->parent);
 
 	/* also return probe errors as normal negative errnos */

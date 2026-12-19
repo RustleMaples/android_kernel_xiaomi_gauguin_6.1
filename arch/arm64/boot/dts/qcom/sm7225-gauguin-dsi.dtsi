@@ -180,6 +180,7 @@
 			<0 0xae94a00 0 0x1e0>,
 			<0 0xaf03000 0 0x8>;
 		reg-names = "dsi_phy", "dyn_refresh_base", "pll_base", "gdsc_base";
+		qcom,phy-mx-domain;
 		pll-label = "dsi_pll_10nm";
 		#clock-cells = <1>;
 		power-domains = <&rpmhpd SM6350_MX>;

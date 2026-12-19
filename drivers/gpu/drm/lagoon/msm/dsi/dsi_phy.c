@@ -179,9 +179,16 @@ static int dsi_phy_supplies_init(struct platform_device *pdev,
 		 ARRAY_SIZE(regs->vregs[i].vreg_name),
 		 "%s", "gdsc");
 
-	rc = dsi_pwr_get_dt_vreg_data(&pdev->dev,
-					  &phy->pwr_info.phy_pwr,
-					  "qcom,phy-supply-entries");
+	/* Lagoon votes for the MX rail through its attached RPMh domain. */
+	if (pdev->dev.pm_domain &&
+	    of_device_is_compatible(pdev->dev.of_node, "qcom,dsi-phy-v3.0") &&
+	    of_find_property(pdev->dev.of_node, "required-opps", NULL) &&
+	    !of_find_property(pdev->dev.of_node, "qcom,phy-supply-entries", NULL) &&
+	    of_property_read_bool(pdev->dev.of_node, "qcom,phy-mx-domain"))
+		rc = 0;
+	else
+		rc = dsi_pwr_get_dt_vreg_data(&pdev->dev,
+				&phy->pwr_info.phy_pwr, "qcom,phy-supply-entries");
 	if (rc) {
 		DSI_PHY_ERR(phy, "failed to get host power supplies, rc = %d\n",
 				rc);
