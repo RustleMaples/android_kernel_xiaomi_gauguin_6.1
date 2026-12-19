@@ -18,7 +18,8 @@
 		qcom,iommu-vmid = <0xa>;
 	};
 
-	mdss_mdp: display-controller@ae00000 {
+	/* Preserve the stock sysfs path for the vendor lights HAL. */
+	mdss_mdp: qcom,mdss_mdp@ae00000 {
 		compatible = "qcom,sde-kms";
 		power-domains = <&dispcc MDSS_GDSC>;
 		reg = <0 0xae00000 0 0x84208>,
