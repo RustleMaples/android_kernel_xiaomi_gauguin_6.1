@@ -1,0 +1,7 @@
+config TOUCHSCREEN_NT36XXX_GAUGUIN
+	tristate "Novatek NT36672C SPI TDDI touchscreen (Xiaomi gauguin)"
+	depends on SPI_MASTER
+	select QCOM_PANEL_EVENT_NOTIFIER
+	help
+	  Say Y here to enable the Novatek NT36672C host-download SPI
+	  touchscreen driver for Xiaomi Redmi Note 9 Pro 5G (gauguin).

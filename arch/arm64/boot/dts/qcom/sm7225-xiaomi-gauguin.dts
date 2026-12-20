@@ -856,6 +856,120 @@
 #include "sm7225-gauguin-sde.dtsi"
 #include "sm7225-gauguin-dsi.dtsi"
 
+&tlmm {
+	qup_spi0_active: qup-spi0-active-state {
+		pins = "gpio0", "gpio1", "gpio2";
+		function = "qup00";
+		drive-strength = <6>;
+		bias-pull-down;
+	};
+
+	qup_spi0_sleep: qup-spi0-sleep-state {
+		pins = "gpio0", "gpio1", "gpio2";
+		function = "gpio";
+		drive-strength = <6>;
+		bias-pull-down;
+	};
+
+	ts_int_active: ts-int-active-state {
+		pins = "gpio22";
+		function = "gpio";
+		drive-strength = <16>;
+		bias-pull-down;
+	};
+
+	ts_int_suspend: ts-int-suspend-state {
+		pins = "gpio22";
+		function = "gpio";
+		drive-strength = <16>;
+		bias-disable;
+		input-enable;
+	};
+
+	ts_reset_active: ts-reset-active-state {
+		pins = "gpio21";
+		function = "gpio";
+		drive-strength = <16>;
+		bias-pull-up;
+	};
+
+	ts_reset_suspend: ts-reset-suspend-state {
+		pins = "gpio21";
+		function = "gpio";
+		drive-strength = <16>;
+		bias-disable;
+	};
+
+	ts_cs_active: ts-cs-active-state {
+		pins = "gpio3";
+		function = "qup00";
+		drive-strength = <6>;
+		bias-disable;
+	};
+
+	ts_cs_suspend: ts-cs-suspend-state {
+		pins = "gpio3";
+		function = "gpio";
+		drive-strength = <6>;
+		bias-pull-down;
+		output-low;
+	};
+};
+
+&qupv3_id_0 {
+	status = "okay";
+	/delete-node/ i2c@880000;
+
+	spi0: spi@880000 {
+		compatible = "qcom,geni-spi";
+		reg = <0 0x00880000 0 0x4000>;
+		clock-names = "se";
+		clocks = <&gcc GCC_QUPV3_WRAP0_S0_CLK>;
+		pinctrl-names = "default", "sleep";
+		pinctrl-0 = <&qup_spi0_active>;
+		pinctrl-1 = <&qup_spi0_sleep>;
+		interrupts = <GIC_SPI 601 IRQ_TYPE_LEVEL_HIGH>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		interconnects = <&clk_virt MASTER_QUP_CORE_0 0 &clk_virt SLAVE_QUP_CORE_0 0>,
+				<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_QUP_0 0>,
+				<&aggre1_noc MASTER_QUP_0 0 &clk_virt SLAVE_EBI_CH0 0>;
+		interconnect-names = "qup-core", "qup-config", "qup-memory";
+		status = "okay";
+
+		novatek@0 {
+			compatible = "novatek,NVT-ts-spi";
+			reg = <0>;
+			spi-max-frequency = <10000000>;
+			novatek,reset-gpio = <&tlmm 21 0>;
+			novatek,irq-gpio = <&tlmm 22 0x2001>;
+			panel = <&dsi_j17_36_02_0a_video>;
+			pinctrl-names = "pmx_ts_active", "pmx_ts_suspend";
+			pinctrl-0 = <&ts_int_active &ts_reset_active &ts_cs_active>;
+			pinctrl-1 = <&ts_int_suspend &ts_reset_suspend &ts_cs_suspend>;
+			novatek,swrst-n8-addr = <0x03F0FE>;
+			novatek,spi-rd-fast-addr = <0x03F310>;
+			novatek,config-array-size = <2>;
+
+			novatek,cfg_0 {
+				novatek,tp-vendor = <0x46>;
+				novatek,display-maker = <0x36>;
+				novatek,fw-name = "novatek_nt36672c_j17_fw01.bin";
+				novatek,mp-name = "novatek_nt36672c_j17_mp01.bin";
+				novatek,clicknum-file-name = "nvt+tianma";
+			};
+
+			novatek,cfg_1 {
+				novatek,tp-vendor = <0x53>;
+				novatek,display-maker = <0x42>;
+				novatek,fw-name = "novatek_nt36672c_j17_fw02.bin";
+				novatek,mp-name = "novatek_nt36672c_j17_mp02.bin";
+				novatek,clicknum-file-name = "nvt+csot";
+			};
+		};
+	};
+};
+
 / {
 	dma-heaps {
 		compatible = "qcom,dma-heaps";

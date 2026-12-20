@@ -117,6 +117,8 @@ jobs:
             CONFIG_QCOM_LAZY_MAPPING
             CONFIG_CHR_DEV_SG
             CONFIG_QCOM_KGSL
+            CONFIG_QCOM_PANEL_EVENT_NOTIFIER
+            CONFIG_TOUCHSCREEN_NT36XXX_GAUGUIN
           )
           FAILED=0
           for sym in "${REQUIRED_Y[@]}"; do
