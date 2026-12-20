@@ -9748,9 +9748,9 @@ static void smblib_check_reverse_charge(struct smb_charger *chg, int *status)
 			chg->otg_status, batt_temp, chg->thermal_board_temp, chg->rc_curr_min_cnt, *status);
 }
 
-extern void smblib_set_cp_manufacturer(struct usbpd *pd, int val);
-extern void smblib_gear_shift_set(struct usbpd *pd, int val);
-extern struct usbpd *smblib_get_usbpd(void);
+void __weak smblib_set_cp_manufacturer(struct usbpd *pd, int val) {}
+void __weak smblib_gear_shift_set(struct usbpd *pd, int val) {}
+struct usbpd * __weak smblib_get_usbpd(void) { return NULL; }
 
 static void smblib_reverse_charge_monitor_workfunc(struct work_struct *work)
 {
