@@ -949,7 +949,7 @@
 		novatek@0 {
 			compatible = "novatek,NVT-ts-spi";
 			reg = <0>;
-			spi-max-frequency = <10000000>;
+			spi-max-frequency = <9600000>;
 			novatek,reset-gpio = <&tlmm 21 0>;
 			novatek,irq-gpio = <&tlmm 22 0x2001>;
 			panel = <&dsi_j17_36_02_0a_video>;

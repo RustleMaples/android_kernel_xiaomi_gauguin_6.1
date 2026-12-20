@@ -1076,6 +1076,7 @@ static int spi_geni_probe(struct platform_device *pdev)
 	mas->se.wrapper = dev_get_drvdata(dev->parent);
 	mas->se.base = base;
 	mas->se.clk = clk;
+	mas->last_mode = ~0U;
 
 	ret = devm_pm_opp_set_clkname(&pdev->dev, "se");
 	if (ret)

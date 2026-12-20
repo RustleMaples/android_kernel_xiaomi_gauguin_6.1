@@ -1376,6 +1376,9 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 	int32_t i = 0;
 	int32_t finger_cnt = 0;
 
+	if (!ts || !ts->chip_inited || !ts->mmap)
+		return IRQ_HANDLED;
+
 #if WAKEUP_GESTURE
 	if (bTouchIsAwake == 0) {
 		pm_wakeup_event(&ts->input_dev->dev, 5000);
@@ -2379,14 +2382,20 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	NVT_LOG("start check chip\n");
 	ret = nvt_ts_check_chip_ver_trim();
 	if (ret) {
-		NVT_ERR("chip is not identified\n");
-		ret = -EINVAL;
-		WRITE_ONCE(j17_tp[1], (u64)(s64)ret);
-		goto err_chipvertrim_failed;
+		if (!ts->active_panel) {
+			NVT_ERR("chip is not identified\n");
+			ret = -EINVAL;
+			WRITE_ONCE(j17_tp[1], (u64)(s64)ret);
+			goto err_chipvertrim_failed;
+		}
+		NVT_LOG("chip not ready at early boot; deferring init until panel unblank\n");
+		ts->chip_inited = false;
+		WRITE_ONCE(j17_tp[1], (u64)(s64)-EAGAIN);
+	} else {
+		ts->chip_inited = true;
+		NVT_LOG("finish check chip\n");
+		WRITE_ONCE(j17_tp[0], 5);
 	}
-	NVT_LOG("finish check chip\n");
-
-	WRITE_ONCE(j17_tp[0], 5);
 	ts->abs_x_max = TOUCH_DEFAULT_MAX_WIDTH;
 	ts->abs_y_max = TOUCH_DEFAULT_MAX_HEIGHT;
 	ts->input_dev = input_allocate_device();
@@ -2456,7 +2465,8 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	INIT_WORK(&ts->switch_mode_work, nvt_switch_mode_work);
 
 	device_init_wakeup(&client->dev, true);
-	pm_stay_awake(&client->dev);
+	if (ts->chip_inited)
+		pm_stay_awake(&client->dev);
 
 #if WAKEUP_GESTURE
 	device_init_wakeup(&ts->input_dev->dev, 1);
@@ -2475,7 +2485,8 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	}
 	INIT_DELAYED_WORK(&ts->nvt_fwu_work, Boot_Update_Firmware);
 	/* please make sure boot update start after display reset(RESX) sequence */
-	queue_delayed_work(nvt_fwu_wq, &ts->nvt_fwu_work, msecs_to_jiffies(4000));
+	if (ts->chip_inited)
+		queue_delayed_work(nvt_fwu_wq, &ts->nvt_fwu_work, msecs_to_jiffies(4000));
 #endif
 
 	NVT_LOG("NVT_TOUCH_ESD_PROTECT is %d\n", NVT_TOUCH_ESD_PROTECT);
@@ -2590,12 +2601,15 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 			xiaomitouch_register_modedata(&xiaomi_touch_interfaces);
 #endif
 
-	bTouchIsAwake = 1;
-	WRITE_ONCE(j17_tp[0], 6);
-	WRITE_ONCE(j17_tp[1], 0);
-	NVT_LOG("end\n");
-
-	nvt_irq_enable(true);
+	if (ts->chip_inited) {
+		bTouchIsAwake = 1;
+		WRITE_ONCE(j17_tp[0], 6);
+		WRITE_ONCE(j17_tp[1], 0);
+		nvt_irq_enable(true);
+	} else {
+		bTouchIsAwake = 0;
+	}
+	NVT_LOG("end (chip_inited=%d)\n", ts->chip_inited);
 
 	return 0;
 
@@ -2794,6 +2808,8 @@ static int32_t nvt_ts_suspend(struct device *dev)
 	uint32_t i = 0;
 #endif
 	int ret = 0;
+	if (!ts->chip_inited)
+		return 0;
 	if (!bTouchIsAwake) {
 		NVT_LOG("Touch is already suspend\n");
 		return 0;
@@ -2901,6 +2917,28 @@ static int32_t nvt_ts_resume(struct device *dev)
 			NVT_ERR("Failed to init pinctrl\n");
 		}
 	}
+	if (!ts->chip_inited) {
+		mutex_lock(&ts->lock);
+		msleep(10);
+		nvt_eng_reset();
+#if NVT_TOUCH_SUPPORT_HW_RST
+		gpio_set_value(ts->reset_gpio, 1);
+#endif
+		msleep(10);
+		ret = nvt_ts_check_chip_ver_trim();
+		mutex_unlock(&ts->lock);
+		if (ret) {
+			u64 prev = READ_ONCE(j17_tp[0]);
+			WRITE_ONCE(j17_tp[0], prev < 40 ? 41 : prev + 1);
+			WRITE_ONCE(j17_tp[1], (u64)(s64)-EINVAL);
+			NVT_ERR("deferred chip check failed on panel unblank\n");
+			goto Exit;
+		}
+		ts->chip_inited = true;
+		WRITE_ONCE(j17_tp[0], 6);
+		WRITE_ONCE(j17_tp[1], 0);
+		NVT_LOG("deferred chip check succeeded on panel unblank\n");
+	}
 	if (bTouchIsAwake) {
 		NVT_LOG("Touch is already resume\n");
 #if NVT_TOUCH_WDT_RECOVERY
@@ -2924,6 +2962,8 @@ static int32_t nvt_ts_resume(struct device *dev)
 #if NVT_TOUCH_SUPPORT_HW_RST
 	gpio_set_value(ts->reset_gpio, 1);
 #endif
+	if (!ts->fw_name)
+		nvt_match_fw();
 	if (nvt_get_dbgfw_status()) {
 		ret = nvt_update_firmware(DEFAULT_DEBUG_FW_NAME);
 		if (ret < 0) {
@@ -2933,9 +2973,22 @@ static int32_t nvt_ts_resume(struct device *dev)
 	} else {
 		ret = nvt_update_firmware(ts->fw_name);
 	}
-	if (ret)
-		NVT_ERR("download firmware failed\n");
-	nvt_check_fw_reset_state(RESET_STATE_REK);
+	WRITE_ONCE(j17_tp[3], (u64)(s64)ret);
+	if (ret == 0) {
+		nvt_get_fw_info();
+		WRITE_ONCE(j17_tp[2], ts->nvt_pid);
+		WRITE_ONCE(j17_tp[4], ts->fw_ver);
+		nvt_check_fw_reset_state(RESET_STATE_REK);
+		pm_relax(&ts->client->dev);
+	} else {
+		NVT_ERR("download firmware failed (%d)\n", ret);
+		if (nvt_fwu_wq) {
+			ts->fwu_retry = 0;
+			pm_stay_awake(&ts->client->dev);
+			queue_delayed_work(nvt_fwu_wq, &ts->nvt_fwu_work,
+					   msecs_to_jiffies(2000));
+		}
+	}
 
 
 	nvt_irq_enable(true);

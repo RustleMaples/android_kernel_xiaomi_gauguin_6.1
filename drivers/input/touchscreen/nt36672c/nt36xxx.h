@@ -142,6 +142,7 @@ struct nvt_ts_data {
 	struct drm_panel *active_panel;
 	void *notifier_cookie;
 	int fwu_retry;
+	bool chip_inited;
 
 	uint8_t fw_ver;
 	uint8_t x_num;
