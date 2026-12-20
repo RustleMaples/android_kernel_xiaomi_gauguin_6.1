@@ -78,8 +78,23 @@ typedef struct
   u32   reserved;
 }charger_partition_info_2;
 
+#if IS_ENABLED(CONFIG_CHARGE_PARTITION)
 extern int charger_partition_get_prop(int type, int *val);
 extern int charger_partition_set_prop(int type, int val);
 extern int get_eu_mode(void);
+#else
+static inline int charger_partition_get_prop(int type, int *val)
+{
+	return -EOPNOTSUPP;
+}
+static inline int charger_partition_set_prop(int type, int val)
+{
+	return -EOPNOTSUPP;
+}
+static inline int get_eu_mode(void)
+{
+	return 0;
+}
+#endif
 
 #endif

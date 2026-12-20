@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
+obj-$(CONFIG_QCOM_POWER_SUPPLY) += pmic-voter.o battery-profile-loader.o
 obj-$(CONFIG_QPNP_SMB5) += qpnp-smb5-main.o
-qpnp-smb5-main-y += step-chg-jeita.o battery.o qpnp-smb5.o smb5-lib.o pmic-voter.o storm-watch.o schgm-flash.o battery-profile-loader.o smb5-iio.o smbx-get-chan.o
+qpnp-smb5-main-y += step-chg-jeita.o battery.o qpnp-smb5.o smb5-lib.o storm-watch.o schgm-flash.o smb5-iio.o smbx-get-chan.o
+obj-$(CONFIG_QPNP_QG) += qpnp-qg-main.o
+qpnp-qg-main-y += qpnp-qg.o qg-sdam.o qg-soc.o qg-battery-profile.o qg-profile-lib.o qg-util.o fg-alg.o
 obj-$(CONFIG_THIRD_GAUGE) += fg_bq28z610.o
 fg_bq28z610-objs := bq28z610.o lc_notify.o lc_adaptive_poweroff_voltage.o
 obj-$(CONFIG_THIRD_GAUGE)	+= gauge-iio.o

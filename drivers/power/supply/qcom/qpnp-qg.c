@@ -3337,7 +3337,9 @@ static int qg_load_battery_profile(struct qpnp_qg *chip)
 		pr_err("qg_get_batt_id is not available\n");
 	}
 
-	chip->batt_node = of_find_node_by_name(node, "qcom,battery-data");
+	chip->batt_node = of_parse_phandle(node, "qcom,battery-data", 0);
+	if (!chip->batt_node)
+		chip->batt_node = of_find_node_by_name(NULL, "qcom,battery-data");
 	if (!chip->batt_node) {
 		pr_err("Batterydata not available\n");
 		return -ENXIO;
@@ -3363,13 +3365,8 @@ static int qg_load_battery_profile(struct qpnp_qg *chip)
 			chip->batt_age_level = avail_age_level;
 		}
 	} else {
-		if (chip->batt_id >= 1 && chip->batt_id <= 3) {
-            profile_node = of_batterydata_get_best_profile(chip->batt_node,
-                chip->batt_id_ohm / 1000, battery_profiles[chip->batt_id - 1]);
-        } else {
-			profile_node = of_batterydata_get_best_profile(chip->batt_node,
-			    chip->batt_id_ohm / 1000, battery_profiles[0]);
-  		}
+		profile_node = of_batterydata_get_best_profile(chip->batt_node,
+				chip->batt_id_ohm / 1000, NULL);
 	}
 
 	if (IS_ERR_OR_NULL(profile_node)) {

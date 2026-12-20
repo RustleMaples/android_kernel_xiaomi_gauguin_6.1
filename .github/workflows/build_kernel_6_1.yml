@@ -124,6 +124,11 @@ jobs:
             CONFIG_INPUT_PM8941_PWRKEY
             CONFIG_RTC_DRV_PM8XXX
             CONFIG_FW_LOADER_USER_HELPER_FALLBACK
+            CONFIG_EXTCON
+            CONFIG_TYPEC
+            CONFIG_QCOM_POWER_SUPPLY
+            CONFIG_QPNP_SMB5
+            CONFIG_QPNP_QG
           )
           FAILED=0
           for sym in "${REQUIRED_Y[@]}"; do
@@ -198,6 +203,8 @@ jobs:
           grep -aFq 'gpu_model' out/arch/arm64/boot/Image
           grep -aFq 'novatek_nt36672c_j17_fw01.bin' out/arch/arm64/boot/Image
           grep -aFq 'novatek_nt36672c_j17_fw02.bin' out/arch/arm64/boot/Image
+          grep -aFq 'pm7250b_charger' out/arch/arm64/boot/Image
+          grep -aFq 'qcom,pm7250b-qg' out/arch/arm64/boot/Image
           ccache -s
 
       - name: Save successful Kbuild intermediates

@@ -38,6 +38,13 @@ config QPNP_SMB5
 	  To compile this driver as a module, choose M here: the
 	  module will be called qpnp-smb5-main.
 
+config QPNP_QG
+	tristate "QPNP QG Fuel Gauge"
+	depends on MFD_SPMI_PMIC && IIO
+	help
+	  Say Y to enable support for the QPNP QG fuel gauge peripheral
+	  present in PM7250B/PM6150/PMI632/PM2250 PMICs.
+
 config SMB1398_CHARGER
 	tristate "SMB1398 power supply framework based driver"
 	depends on MFD_I2C_PMIC && IIO

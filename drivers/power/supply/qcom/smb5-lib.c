@@ -1020,6 +1020,9 @@ static int smblib_read_iio_prop(struct smb_charger *chg,
 		return -EINVAL;
 	}
 
+	if (!iio_chan_list)
+		return -ENODEV;
+
 	rc = iio_read_channel_processed(iio_chan_list, val);
 	return rc < 0 ? rc : 0;
 }
@@ -1057,6 +1060,9 @@ static int smblib_write_iio_prop(struct smb_charger *chg,
 		pr_err_ratelimited("iio_type %d is not supported\n", type);
 		return -EINVAL;
 	}
+
+	if (!iio_chan_list)
+		return -ENODEV;
 
 	return iio_write_channel_raw(iio_chan_list, val);
 }
@@ -1151,9 +1157,22 @@ int smblib_get_qc3_main_icl_offset(struct smb_charger *chg, int *offset_ua)
 int smblib_get_prop_from_bms(struct smb_charger *chg,
 				int channel, int *val)
 {
+	struct iio_channel **iio_list;
 	int rc;
 
-	if (IS_ERR_OR_NULL(chg->iio_chan_list_qg))
+	if (!chg->iio_chan_list_qg) {
+		iio_list = get_ext_channels(chg->dev, smblib_qg_ext_iio_chan,
+			ARRAY_SIZE(smblib_qg_ext_iio_chan));
+		if (IS_ERR(iio_list)) {
+			rc = PTR_ERR(iio_list);
+			if (rc != -EPROBE_DEFER)
+				chg->iio_chan_list_qg = ERR_PTR(-EINVAL);
+			return rc;
+		}
+		chg->iio_chan_list_qg = iio_list;
+	}
+
+	if (IS_ERR(chg->iio_chan_list_qg) || !chg->iio_chan_list_qg[channel])
 		return -ENODEV;
 
 	rc = iio_read_channel_processed(chg->iio_chan_list_qg[channel],
@@ -2391,14 +2410,25 @@ int smblib_get_prop_batt_capacity_level(struct smb_charger *chg,
 	val->intval = POWER_SUPPLY_CAPACITY_LEVEL_NORMAL;
 #else
 	fg_psy = power_supply_get_by_name("bq28z610");
-	if (!fg_psy)
-		pr_err("get bq28z610 psy failed\n");
-	else {
+	if (!fg_psy) {
+		if (rc1 < 0)
+			val->intval = POWER_SUPPLY_CAPACITY_LEVEL_UNKNOWN;
+		else if (ui_soc <= 0)
+			val->intval = POWER_SUPPLY_CAPACITY_LEVEL_CRITICAL;
+		else if (ui_soc <= 15)
+			val->intval = POWER_SUPPLY_CAPACITY_LEVEL_LOW;
+		else if (ui_soc >= 100)
+			val->intval = POWER_SUPPLY_CAPACITY_LEVEL_FULL;
+		else
+			val->intval = POWER_SUPPLY_CAPACITY_LEVEL_NORMAL;
+	} else {
 		if (power_supply_get_property(fg_psy, POWER_SUPPLY_PROP_CAPACITY_LEVEL, &pval)) {
 			pr_err("get capacity level from fg failed\n");
 			val->intval = POWER_SUPPLY_CAPACITY_LEVEL_NORMAL;
+		} else {
+			val->intval = pval.intval;
 		}
-		val->intval = pval.intval;
+		power_supply_put(fg_psy);
 		if (val->intval == POWER_SUPPLY_CAPACITY_LEVEL_CRITICAL)
 			pr_info("soc capacity level critical true\n");
 	}
@@ -9423,7 +9453,9 @@ static void jeita_update_work(struct work_struct *work)
 	u8 buff[2];
 	union power_supply_propval prop = {0, };
 
-	batt_node = of_find_node_by_name(node, "qcom,battery-data");
+	batt_node = of_parse_phandle(node, "qcom,battery-data", 0);
+	if (!batt_node)
+		batt_node = of_find_node_by_name(NULL, "qcom,battery-data");
 	if (!batt_node) {
 		smblib_err(chg, "Batterydata not available\n");
 		goto out;
