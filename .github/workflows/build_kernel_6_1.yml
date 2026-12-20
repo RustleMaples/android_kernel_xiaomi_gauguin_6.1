@@ -137,6 +137,8 @@ jobs:
             FAILED=1
           fi
           [ "$FAILED" -eq 0 ]
+          grep -qx 'CONFIG_EXTRA_FIRMWARE="novatek_nt36672c_j17_fw01.bin novatek_nt36672c_j17_fw02.bin"' out/.config
+          grep -qx 'CONFIG_EXTRA_FIRMWARE_DIR="firmware"' out/.config
 
       - name: 5. Compile Image and sm7225-xiaomi-gauguin.dtb
         run: |
@@ -194,6 +196,8 @@ jobs:
           grep -w msm_drm_register out/System.map
           grep -aFq 'qcom,kgsl-3d0' out/arch/arm64/boot/Image
           grep -aFq 'gpu_model' out/arch/arm64/boot/Image
+          grep -aFq 'novatek_nt36672c_j17_fw01.bin' out/arch/arm64/boot/Image
+          grep -aFq 'novatek_nt36672c_j17_fw02.bin' out/arch/arm64/boot/Image
           ccache -s
 
       - name: Save successful Kbuild intermediates
