@@ -40,19 +40,12 @@
 #include "qg-battery-profile.h"
 #include "qg-defs.h"
 #include "battery-profile-loader.h"
-#include "bq28z610.h"
 
 static const struct qg_config config[] = {
-	[PM2250]	= {QG_LITE, PM2250},
-	[PM6150]	= {QG_PMIC5, PM6150},
-	[PMI632]	= {QG_PMIC5, PMI632},
-	[PM7250B]	= {QG_PMIC5, PM7250B},
-};
-
-static const char * const battery_profiles[] = {
-      "qbg-battery-profile-XM30-COS-6310mAh",
-      "qbg-battery-profile-XM30-NVT-6310mAh",
-      "qbg-battery-profile-XM81-SWD-6000mAh",
+	[QG_PM2250]	= {QG_LITE, QG_PM2250},
+	[QG_PM6150]	= {QG_PMIC5, QG_PM6150},
+	[QG_PMI632]	= {QG_PMIC5, QG_PMI632},
+	[QG_PM7250B]	= {QG_PMIC5, QG_PM7250B},
 };
 
 static const char *qg_get_battery_type(struct qpnp_qg *chip);
@@ -130,21 +123,7 @@ ATTRIBUTE_GROUPS(qg);
 
 static int qg_get_batt_id(void)
 {
-	int batt_id = 0;
-	struct bq_fg_chip *gm;
-	struct power_supply *psy_fg = NULL;
-
-	psy_fg = power_supply_get_by_name("bq28z610");
-	if (!IS_ERR_OR_NULL(psy_fg)) {
-		gm = power_supply_get_drvdata(psy_fg);
-		if (!IS_ERR_OR_NULL(gm))
-			batt_id = gm->cell_supplier;
-		else
-			pr_err("%s: get fg psy drv data failed\n", __func__);
-	} else
-		pr_err("%s: get fg psy failed\n", __func__);
-
-	return batt_id;
+	return 0;
 }
 
 static bool is_battery_present(struct qpnp_qg *chip)
@@ -3725,20 +3704,20 @@ done:
 static int qg_set_wa_flags(struct qpnp_qg *chip)
 {
 	switch (chip->pmic_version) {
-	case PMI632:
+	case QG_PMI632:
 		chip->wa_flags |= QG_RECHARGE_SOC_WA;
 		if (!chip->dt.use_s7_ocv)
 			chip->wa_flags |= QG_PON_OCV_WA;
 		break;
-	case PM6150:
+	case QG_PM6150:
 		chip->wa_flags |= QG_CLK_ADJUST_WA |
 				QG_RECHARGE_SOC_WA;
 		qg_esr_mod_count = 10;
 		break;
-	case PM7250B:
+	case QG_PM7250B:
 		qg_esr_mod_count = 10;
 		break;
-	case PM2250:
+	case QG_PM2250:
 		chip->wa_flags |= QG_CLK_ADJUST_WA |
 				QG_RECHARGE_SOC_WA |
 				QG_VBAT_LOW_WA;
@@ -5472,19 +5451,19 @@ static void qpnp_qg_shutdown(struct platform_device *pdev)
 static const struct of_device_id match_table[] = {
 	{
 		.compatible = "qcom,qpnp-qg-lite",
-		.data = (void *)&config[PM2250],
+		.data = (void *)&config[QG_PM2250],
 	},
 	{
 		.compatible = "qcom,pm6150-qg",
-		.data = (void *)&config[PM6150],
+		.data = (void *)&config[QG_PM6150],
 	},
 	{
 		.compatible = "qcom,pmi632-qg",
-		.data = (void *)&config[PMI632],
+		.data = (void *)&config[QG_PMI632],
 	},
 	{
 		.compatible = "qcom,pm7250b-qg",
-		.data = (void *)&config[PM7250B],
+		.data = (void *)&config[QG_PM7250B],
 	},
 	{
 	},

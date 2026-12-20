@@ -311,10 +311,10 @@ enum qg_version {
 };
 
 enum pmic_version {
-	PM2250,
-	PM6150,
-	PMI632,
-	PM7250B,
+	QG_PM2250,
+	QG_PM6150,
+	QG_PMI632,
+	QG_PM7250B,
 };
 
 enum qg_mode {
