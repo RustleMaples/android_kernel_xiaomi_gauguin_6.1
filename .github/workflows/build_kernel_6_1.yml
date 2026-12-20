@@ -120,6 +120,8 @@ jobs:
             CONFIG_QCOM_GPI_DMA
             CONFIG_QCOM_PANEL_EVENT_NOTIFIER
             CONFIG_TOUCHSCREEN_NT36XXX_GAUGUIN
+            CONFIG_POWER_RESET_QCOM_PON
+            CONFIG_INPUT_PM8941_PWRKEY
           )
           FAILED=0
           for sym in "${REQUIRED_Y[@]}"; do

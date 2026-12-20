@@ -471,10 +471,8 @@ static int dsi_panel_power_on(struct dsi_panel *panel)
 	}
 	udelay(3000);
 reset:
-#ifdef MI_DISPLAY_MODIFY
 	if (panel->lp11_init)
 		goto exit;
-#endif
 	rc = dsi_panel_reset(panel);
 	if (rc) {
 		DSI_ERR("[%s] failed to reset panel, rc=%d\n", panel->name, rc);
@@ -535,8 +533,8 @@ static int dsi_panel_power_off(struct dsi_panel *panel)
 
 	if (gpio_is_valid(panel->reset_config.reset_gpio) &&
 					!panel->reset_gpio_always_on) {
-		gpio_set_value(panel->reset_config.reset_gpio, 1);
-		DSI_INFO("[LCM] reset keep on \n");
+		gpio_set_value(panel->reset_config.reset_gpio, 0);
+		DSI_INFO("[LCM] reset pull low\n");
 	}
 
 	if (gpio_is_valid(panel->reset_config.lcd_mode_sel_gpio))
@@ -4864,11 +4862,6 @@ int dsi_panel_pre_prepare(struct dsi_panel *panel)
 	}
 
 	mutex_lock(&panel->panel_lock);
-#ifndef MI_DISPLAY_MODIFY
-	/* If LP11_INIT is set, panel will be powered up during prepare() */
-	if (panel->lp11_init)
-		goto error;
-#endif
 
 	rc = dsi_panel_power_on(panel);
 	if (rc) {
@@ -5061,21 +5054,12 @@ int dsi_panel_prepare(struct dsi_panel *panel)
 	mutex_lock(&panel->panel_lock);
 
 	if (panel->lp11_init) {
-#ifdef MI_DISPLAY_MODIFY
 		rc = dsi_panel_reset(panel);
 		if (rc) {
 			DSI_ERR("[%s] panel reset failed, rc=%d\n",
 			       panel->name, rc);
 			goto error;
 		}
-#else
-		rc = dsi_panel_power_on(panel);
-		if (rc) {
-			DSI_ERR("[%s] panel power on failed, rc=%d\n",
-			       panel->name, rc);
-			goto error;
-		}
-#endif
 	}
 
 	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_PRE_ON);
