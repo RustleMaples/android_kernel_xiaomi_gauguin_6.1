@@ -1883,16 +1883,16 @@ static int qg_get_soc_decimal_rate(struct qpnp_qg *chip, int *val)
 		return 0;
 	}
 
-	if (chip->dt.dec_rate_len <= 0) {
+	if (!chip->dt.dec_rate_seq || chip->dt.dec_rate_len < 2) {
 		*val = 10;
 		pr_err("Failed to get soc decimal rate, default val:%d\n", *val);
 		return soc;
 	}
 
-
 	for (i = 0; i < chip->dt.dec_rate_len; i += 2) {
 		if (soc < chip->dt.dec_rate_seq[i]) {
-			*val = chip->dt.dec_rate_seq[i - 1];
+			*val = (i > 0) ? chip->dt.dec_rate_seq[i - 1]
+				       : chip->dt.dec_rate_seq[1];
 			return soc;
 		}
 	}
@@ -4723,9 +4723,8 @@ static int qg_parse_dt(struct qpnp_qg *chip)
 		if (chip->dt.dec_rate_seq) {
 			chip->dt.dec_rate_len =
 				(size / sizeof(*chip->dt.dec_rate_seq));
-			pr_info("size = %d, size of dec_rate_seq = %d, dt.dec_rate_seq = %d, dt.dec_rate_len = %d \n",
+			pr_info("size = %d, elem_size = %zu, dt.dec_rate_len = %d\n",
 						size, sizeof(*chip->dt.dec_rate_seq),
-						chip->dt.dec_rate_seq,
 						chip->dt.dec_rate_len);
 			if (chip->dt.dec_rate_len % 2) {
 				pr_err("invalid soc decimal rate seq\n");
@@ -4739,9 +4738,13 @@ static int qg_parse_dt(struct qpnp_qg *chip)
 			pr_err("error allocating memory for dec_rate_seq\n");
 		}
 	}
-	pr_info("size=%d dt.dec_rate_len=%d [0]=%d [end]=%d\n", size,
-			chip->dt.dec_rate_len, chip->dt.dec_rate_seq[0],
-			chip->dt.dec_rate_seq[chip->dt.dec_rate_len - 1]);
+	if (chip->dt.dec_rate_seq && chip->dt.dec_rate_len > 0)
+		pr_info("size=%d dt.dec_rate_len=%d [0]=%d [end]=%d\n", size,
+				chip->dt.dec_rate_len, chip->dt.dec_rate_seq[0],
+				chip->dt.dec_rate_seq[chip->dt.dec_rate_len - 1]);
+	else
+		pr_info("size=%d dt.dec_rate_len=%d (soc_decimal_rate absent)\n",
+				size, chip->dt.dec_rate_len);
 
 	qg_dbg(chip, QG_DEBUG_PON, "DT: vbatt_empty_mv=%dmV vbatt_low_mv=%dmV delta_soc=%d ext-sns=%d\n",
 			chip->dt.vbatt_empty_mv, chip->dt.vbatt_low_mv,

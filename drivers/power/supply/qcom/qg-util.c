@@ -486,6 +486,9 @@ bool is_chan_valid(struct qpnp_qg *chip,
 {
 	int rc;
 
+	if (!chip->ext_iio_chans)
+		return false;
+
 	if (IS_ERR(chip->ext_iio_chans[chan]))
 		return false;
 
