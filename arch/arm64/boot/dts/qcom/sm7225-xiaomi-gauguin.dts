@@ -394,6 +394,22 @@
 	linux,code = <KEY_VOLUMEDOWN>;
 };
 
+&spmi_bus {
+	pmk8350: pmic@6 {
+		compatible = "qcom,pmk8350", "qcom,spmi-pmic";
+		reg = <0x6 SPMI_USID>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		pmk8350_rtc: rtc@6100 {
+			compatible = "qcom,pmk8350-rtc";
+			reg = <0x6100>, <0x6200>;
+			reg-names = "rtc", "alarm";
+			interrupts = <0x6 0x62 0x1 IRQ_TYPE_EDGE_RISING>;
+		};
+	};
+};
+
 &pm7250b_adc {
 	adc-chan@4d {
 		reg = <ADC5_AMUX_THM1_100K_PU>;

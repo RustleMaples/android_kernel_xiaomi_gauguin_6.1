@@ -122,6 +122,8 @@ jobs:
             CONFIG_TOUCHSCREEN_NT36XXX_GAUGUIN
             CONFIG_POWER_RESET_QCOM_PON
             CONFIG_INPUT_PM8941_PWRKEY
+            CONFIG_RTC_DRV_PM8XXX
+            CONFIG_FW_LOADER_USER_HELPER_FALLBACK
           )
           FAILED=0
           for sym in "${REQUIRED_Y[@]}"; do
