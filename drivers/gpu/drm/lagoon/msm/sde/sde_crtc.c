@@ -33,6 +33,8 @@
 
 #include "sde_kms.h"
 #include "sde_hw_lm.h"
+
+extern u64 j17_disp[12];
 #include "sde_hw_ctl.h"
 #include "sde_hw_dspp.h"
 #include "sde_crtc.h"
@@ -1926,6 +1928,9 @@ static void _sde_crtc_blend_setup_mixer(struct drm_crtc *crtc,
 					format->alpha_enable)
 				bg_alpha_enable = true;
 
+			if (pstate->stage == SDE_STAGE_BASE && fb)
+				WRITE_ONCE(j17_disp[10], format->base.pixel_format);
+
 			SDE_EVT32(DRMID(crtc), DRMID(plane),
 					state->fb ? state->fb->base.id : -1,
 					state->src_x >> 16, state->src_y >> 16,
@@ -2103,6 +2108,7 @@ static void _sde_crtc_blend_setup(struct drm_crtc *crtc,
 	sde_crtc = to_sde_crtc(crtc);
 	sde_crtc_state = to_sde_crtc_state(crtc->state);
 	mixer = sde_crtc->mixers;
+	WRITE_ONCE(j17_disp[11], sde_crtc_state->num_dim_layers);
 
 	SDE_DEBUG("%s\n", sde_crtc->name);
 
@@ -4819,6 +4825,7 @@ void sde_crtc_commit_kickoff(struct drm_crtc *crtc,
 		SDE_EVT32(DRMID(crtc), SDE_EVTLOG_FUNC_CASE2);
 	}
 	sde_crtc->play_count++;
+	WRITE_ONCE(j17_disp[0], sde_crtc->play_count);
 
 	sde_vbif_clear_errors(sde_kms);
 

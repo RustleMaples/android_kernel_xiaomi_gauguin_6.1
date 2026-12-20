@@ -46,6 +46,13 @@
 		clock-rate = <0 0 0 373333333 19200000 373333333>;
 		clock-max-rate = <0 0 0 560000000 19200000 560000000>;
 
+		interconnects =
+			<&mmss_noc MASTER_MDP_PORT0 0 &clk_virt SLAVE_EBI_CH0 0>,
+			<&gem_noc MASTER_AMPSS_M0 0 &config_noc SLAVE_DISPLAY_CFG 0>;
+		interconnect-names = "qcom,sde-data-bus0", "qcom,sde-reg-bus";
+		qcom,sde-reg-bus,vectors-KBps = <0 0>, <0 76800>,
+						<0 150000>, <0 300000>;
+
 		/* interrupt config */
 		interrupts = <GIC_SPI 83 IRQ_TYPE_LEVEL_HIGH>;
 		interrupt-controller;
@@ -236,28 +243,6 @@
 			qcom,sde-dspp-pcc = <0x1700 0x00040000>;
 			qcom,sde-dspp-gc = <0x17c0 0x00010008>;
 			qcom,sde-dspp-dither = <0x82c 0x00010007>;
-		};
-
-		/* data and reg bus scale settings */
-		qcom,sde-data-bus {
-			qcom,msm-bus,name = "mdss_sde";
-			qcom,msm-bus,num-cases = <3>;
-			qcom,msm-bus,num-paths = <1>;
-			qcom,msm-bus,vectors-KBps =
-				<22 512 0 0>,
-				<22 512 0 6400000>,
-				<22 512 0 6400000>;
-		};
-
-		qcom,sde-reg-bus {
-			qcom,msm-bus,name = "mdss_reg";
-			qcom,msm-bus,num-cases = <4>;
-			qcom,msm-bus,num-paths = <1>;
-			qcom,msm-bus,vectors-KBps =
-				<1 590 0 0>,
-				<1 590 0 76800>,
-				<1 590 0 150000>,
-				<1 590 0 300000>;
 		};
 
 		qcom,sde-limits {

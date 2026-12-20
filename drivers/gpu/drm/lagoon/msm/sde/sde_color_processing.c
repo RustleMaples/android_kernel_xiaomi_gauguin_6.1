@@ -21,6 +21,8 @@
 #include "sde_hw_color_proc_common_v4.h"
 #include "sde_vm.h"
 
+extern u64 j17_disp[12];
+
 struct sde_cp_node {
 	u32 property_id;
 	u32 prop_flags;
@@ -1794,6 +1796,16 @@ static void _sde_cp_crtc_commit_feature(struct sde_cp_node *prop_node,
 
 	memset(&hw_cfg, 0, sizeof(hw_cfg));
 	_sde_cp_get_cached_payload(prop_node, &hw_cfg, &feature_enabled);
+	catalog = get_kms(&sde_crtc->base)->catalog;
+	if (catalog && IS_LAGOON_TARGET(catalog->hw_rev)) {
+		if (prop_node->feature < 64) {
+			j17_disp[7] |= BIT_ULL(prop_node->feature);
+			if (feature_enabled)
+				j17_disp[8] |= BIT_ULL(prop_node->feature);
+		}
+		list_del_init(&prop_node->cp_dirty_list);
+		return;
+	}
 	hw_cfg.num_of_mixers = sde_crtc->num_mixers;
 	hw_cfg.last_feature = 0;
 	hw_cfg.panel_width = sde_crtc->base.state->adjusted_mode.hdisplay;
@@ -2294,6 +2306,8 @@ void sde_cp_crtc_apply_properties(struct drm_crtc *crtc)
 	bool need_flush = false;
 	struct sde_crtc_state *cstate;
 	bool disable_pending_cp = false;
+	struct sde_kms *sde_kms;
+	bool lagoon_bypass;
 
 	if (!crtc || !crtc->dev) {
 		DRM_ERROR("invalid crtc %pK dev %pK\n", crtc,
@@ -2323,6 +2337,10 @@ void sde_cp_crtc_apply_properties(struct drm_crtc *crtc)
 	mutex_lock(&sde_crtc->crtc_cp_lock);
 	_sde_clear_ltm_merge_mode(sde_crtc);
 
+	sde_kms = get_kms(crtc);
+	lagoon_bypass = sde_kms && sde_kms->catalog &&
+		IS_LAGOON_TARGET(sde_kms->catalog->hw_rev);
+
 	disable_pending_cp = sde_crtc->disable_pending_cp;
 	sde_crtc->disable_pending_cp = false;
 	if (list_empty(&sde_crtc->cp_dirty_list) &&
@@ -2330,6 +2348,17 @@ void sde_cp_crtc_apply_properties(struct drm_crtc *crtc)
 			list_empty(&sde_crtc->ad_active) &&
 			list_empty(&sde_crtc->cp_active_list)) {
 		DRM_DEBUG_DRIVER("all lists are empty\n");
+		goto exit;
+	}
+
+	if (lagoon_bypass) {
+		list_for_each_entry_safe(prop_node, n, &sde_crtc->cp_dirty_list,
+				cp_dirty_list)
+			_sde_cp_crtc_commit_feature(prop_node, sde_crtc);
+		list_for_each_entry_safe(prop_node, n, &sde_crtc->ad_dirty,
+				cp_dirty_list)
+			list_del_init(&prop_node->cp_dirty_list);
+		disable_pending_cp = false;
 		goto exit;
 	}
 

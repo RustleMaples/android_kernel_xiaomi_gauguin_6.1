@@ -18,6 +18,8 @@
 #include "sde_dsc_helper.h"
 #include "sde_vdc_helper.h"
 
+extern u64 j17_disp[12];
+
 #ifdef MI_DISPLAY_MODIFY
 #include <drm/mi_disp.h>
 #include "mi_disp_feature.h"
@@ -582,6 +584,8 @@ static int dsi_panel_tx_cmd_set(struct dsi_panel *panel,
 	cmds = mode->priv_info->cmd_sets[type].cmds;
 	count = mode->priv_info->cmd_sets[type].count;
 	state = mode->priv_info->cmd_sets[type].state;
+	j17_disp[4]++;
+	WRITE_ONCE(j17_disp[5], type);
 	SDE_EVT32(type, state, count);
 
 	if (count == 0) {
@@ -836,6 +840,7 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 
 	if (panel->host_config.ext_bridge_mode)
 		return 0;
+	WRITE_ONCE(j17_disp[3], bl_lvl);
 #ifdef MI_DISPLAY_MODIFY
 	if (panel->mi_cfg.last_bl_level == 0 && bl_lvl){
 		mi_dsi_panel_state_count(panel, PANEL_POWERON_COST, 0);
@@ -5482,6 +5487,8 @@ int dsi_panel_disable(struct dsi_panel *panel)
 		DSI_ERR("invalid params\n");
 		return -EINVAL;
 	}
+
+	j17_disp[6]++;
 
 	mutex_lock(&panel->panel_lock);
 

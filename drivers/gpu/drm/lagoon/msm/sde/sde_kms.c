@@ -2321,16 +2321,10 @@ static int _sde_kms_drm_obj_init(struct sde_kms *sde_kms)
 			dummy_mixer_count++;
 
 	max_crtc_count = catalog->mixer_count - dummy_mixer_count;
-	if (IS_LAGOON_TARGET(catalog->hw_rev))
-		max_crtc_count = min_t(int, max_crtc_count, 1);
 
 	/* Create the planes */
 	for (i = 0; i < catalog->sspp_count; i++) {
 		bool primary = true;
-
-		/* Diagnostic: isolate client composition on the primary VIG pipe. */
-		if (IS_LAGOON_TARGET(catalog->hw_rev) && primary_planes_idx)
-			break;
 
 		if (primary_planes_idx >= max_crtc_count)
 			primary = false;

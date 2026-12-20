@@ -16,6 +16,8 @@
 #include "mi_sde_encoder.h"
 #endif
 
+extern u64 j17_disp[12];
+
 #define SDE_DEBUG_VIDENC(e, fmt, ...) SDE_DEBUG("enc%d intf%d " fmt, \
 		(e) && (e)->base.parent ? \
 		(e)->base.parent->base.id : -1, \
@@ -515,6 +517,8 @@ static void sde_encoder_phys_vid_vblank_irq(void *arg, int irq_idx)
 	if (!phys_enc)
 		return;
 
+	j17_disp[1]++;
+
 	hw_ctl = phys_enc->hw_ctl;
 	if (!hw_ctl)
 		return;
@@ -590,6 +594,8 @@ static void sde_encoder_phys_vid_underrun_irq(void *arg, int irq_idx)
 
 	if (!phys_enc)
 		return;
+
+	j17_disp[2]++;
 
 	if (phys_enc->parent_ops.handle_underrun_virt)
 		phys_enc->parent_ops.handle_underrun_virt(phys_enc->parent,

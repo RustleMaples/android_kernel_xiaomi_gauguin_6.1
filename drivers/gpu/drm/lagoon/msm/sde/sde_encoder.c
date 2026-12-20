@@ -24,6 +24,8 @@
 #include <linux/seq_file.h>
 #include <linux/sde_rsc.h>
 
+extern u64 j17_disp[12];
+
 #include "msm_drv.h"
 #include "sde_kms.h"
 #include <drm/drm_crtc.h>
@@ -2921,6 +2923,7 @@ void sde_encoder_idle_pc_enter(struct drm_encoder *drm_enc)
 		return;
 	}
 	sde_enc = to_sde_encoder_virt(drm_enc);
+	j17_disp[9]++;
 	/*
 	 * disable the vsync source after updating the
 	 * rsc state. rsc state update might have vsync wait
