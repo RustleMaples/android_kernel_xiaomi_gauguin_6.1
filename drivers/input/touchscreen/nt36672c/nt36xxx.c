@@ -205,6 +205,7 @@ static inline int32_t spi_read_write(struct spi_device *client, uint8_t *buf, si
 
 	switch (rw) {
 		case NVTREAD:
+			ts->xbuf[len] = 0;
 			t.tx_buf = ts->xbuf;
 			t.rx_buf = ts->rbuf;
 			t.len    = (len + DUMMY_BYTES);
@@ -1584,7 +1585,15 @@ static int8_t nvt_ts_check_chip_ver_trim(void)
 		buf[4] = 0x00;
 		buf[5] = 0x00;
 		buf[6] = 0x00;
-		CTP_SPI_READ(ts->client, buf, 7);
+		{
+			int32_t spi_rc = CTP_SPI_READ(ts->client, buf, 7);
+
+			WRITE_ONCE(j17_tp[3], (u64)(s64)spi_rc);
+			WRITE_ONCE(j17_tp[2],
+				   ((u64)buf[1] << 40) | ((u64)buf[2] << 32) |
+				   ((u64)buf[3] << 24) | ((u64)buf[4] << 16) |
+				   ((u64)buf[5] << 8)  | (u64)buf[6]);
+		}
 		NVT_LOG("buf[1]=0x%02X, buf[2]=0x%02X, buf[3]=0x%02X, buf[4]=0x%02X, buf[5]=0x%02X, buf[6]=0x%02X\n",
 			buf[1], buf[2], buf[3], buf[4], buf[5], buf[6]);
 
@@ -2332,10 +2341,13 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 		ret = pinctrl_select_state(ts->ts_pinctrl, ts->pinctrl_state_active);
 
 		if (ret < 0) {
+			WRITE_ONCE(j17_tp[4], (u64)(s64)ret);
 			NVT_ERR("Failed to select %s pinstate %d\n",
 				PINCTRL_STATE_ACTIVE, ret);
 		}
 	} else {
+		if (ret < 0)
+			WRITE_ONCE(j17_tp[4], (u64)(s64)ret);
 		NVT_ERR("Failed to init pinctrl\n");
 	}
 
@@ -2372,7 +2384,6 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 		WRITE_ONCE(j17_tp[1], (u64)(s64)ret);
 		goto err_chipvertrim_failed;
 	}
-	WRITE_ONCE(j17_tp[2], ts->nvt_pid);
 	NVT_LOG("finish check chip\n");
 
 	WRITE_ONCE(j17_tp[0], 5);

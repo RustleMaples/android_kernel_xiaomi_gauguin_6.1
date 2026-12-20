@@ -916,6 +916,10 @@
 	};
 };
 
+&gpi_dma0 {
+	status = "okay";
+};
+
 &qupv3_id_0 {
 	status = "okay";
 	/delete-node/ i2c@880000;
@@ -929,6 +933,9 @@
 		pinctrl-0 = <&qup_spi0_active>;
 		pinctrl-1 = <&qup_spi0_sleep>;
 		interrupts = <GIC_SPI 601 IRQ_TYPE_LEVEL_HIGH>;
+		dmas = <&gpi_dma0 0 0 QCOM_GPI_SPI>,
+		       <&gpi_dma0 1 0 QCOM_GPI_SPI>;
+		dma-names = "tx", "rx";
 		#address-cells = <1>;
 		#size-cells = <0>;
 		interconnects = <&clk_virt MASTER_QUP_CORE_0 0 &clk_virt SLAVE_QUP_CORE_0 0>,
