@@ -99,17 +99,6 @@
 		};
 	};
 
-	reserved-memory {
-		memory@efe01000 {
-			compatible = "qcom,rmtfs-mem";
-			reg = <0 0xefe01000 0 0x600000>;
-			no-map;
-
-			qcom,client-id = <1>;
-			qcom,vmid = <15>;
-		};
-	};
-
 	thermal-zones {
 		chg-skin-thermal {
 			polling-delay-passive = <0>;
@@ -142,7 +131,8 @@
 };
 
 &adsp {
-	status = "disabled";
+	status = "okay";
+	qcom,signal-aop;
 };
 
 &apps_rsc_drv2 {
@@ -373,11 +363,13 @@
 };
 
 &cdsp {
-	status = "disabled";
+	status = "okay";
+	qcom,signal-aop;
 };
 
 &mpss {
-	status = "disabled";
+	status = "okay";
+	qcom,signal-aop;
 };
 
 &pm6350_gpios {
@@ -783,6 +775,30 @@
 
 &tlmm {
 	gpio-reserved-ranges = <13 4>, <45 2>, <56 2>;
+
+	aw8624_gpio_reset: aw8624-reset-state {
+		pins = "gpio49";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	aw8624_gpio_reset_output_high: aw8624-reset-high-state {
+		pins = "gpio49";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+
+	aw8624_gpio_interrupt: aw8624-interrupt-state {
+		pins = "gpio53";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
 };
 
 &reserved_memory {
@@ -871,6 +887,81 @@
 			reg = <19>;
 			qcom,ion-heap-type = "DMA";
 			memory-region = <&qseecom_ta_region>;
+		};
+	};
+
+	qcom,rmtfs_sharedmem@0 {
+		compatible = "qcom,sharedmem-uio";
+		reg = <0 0x0 0 0x280000>;
+		reg-names = "rmtfs";
+		qcom,client-id = <1>;
+		qcom,guard-memory;
+	};
+
+	qcom,memshare {
+		compatible = "qcom,memshare";
+
+		qcom,client_1 {
+			compatible = "qcom,memshare-peripheral";
+			qcom,peripheral-size = <0x0>;
+			qcom,client-id = <0>;
+			qcom,allocate-boot-time;
+			label = "modem";
+		};
+
+		qcom,client_2 {
+			compatible = "qcom,memshare-peripheral";
+			qcom,peripheral-size = <0x0>;
+			qcom,client-id = <2>;
+			label = "modem";
+		};
+
+		qcom,client_3 {
+			compatible = "qcom,memshare-peripheral";
+			qcom,peripheral-size = <0x500000>;
+			qcom,client-id = <1>;
+			qcom,allocate-on-request;
+			label = "modem";
+		};
+	};
+
+	qcom,glinkpkt {
+		compatible = "qcom,glinkpkt";
+
+		qcom,glinkpkt-at-mdm0 {
+			qcom,glinkpkt-edge = "modem";
+			qcom,glinkpkt-ch-name = "DS";
+			qcom,glinkpkt-dev-name = "at_mdm0";
+		};
+
+		qcom,glinkpkt-apr-apps2 {
+			qcom,glinkpkt-edge = "lpass";
+			qcom,glinkpkt-ch-name = "apr_apps2";
+			qcom,glinkpkt-dev-name = "apr_apps2";
+		};
+
+		qcom,glinkpkt-data40-cntl {
+			qcom,glinkpkt-edge = "modem";
+			qcom,glinkpkt-ch-name = "DATA40_CNTL";
+			qcom,glinkpkt-dev-name = "smdcntl8";
+		};
+
+		qcom,glinkpkt-data1 {
+			qcom,glinkpkt-edge = "modem";
+			qcom,glinkpkt-ch-name = "DATA1";
+			qcom,glinkpkt-dev-name = "smd7";
+		};
+
+		qcom,glinkpkt-data4 {
+			qcom,glinkpkt-edge = "modem";
+			qcom,glinkpkt-ch-name = "DATA4";
+			qcom,glinkpkt-dev-name = "smd8";
+		};
+
+		qcom,glinkpkt-data11 {
+			qcom,glinkpkt-edge = "modem";
+			qcom,glinkpkt-ch-name = "DATA11";
+			qcom,glinkpkt-dev-name = "smd11";
 		};
 	};
 };
@@ -1267,6 +1358,148 @@
 
 &gpi_dma0 {
 	status = "okay";
+};
+
+&gpi_dma1 {
+	status = "okay";
+};
+
+&i2c10 {
+	status = "okay";
+	clock-frequency = <400000>;
+
+	aw8624_haptic@5a {
+		compatible = "awinic,aw8624_haptic";
+		reg = <0x5a>;
+		reset-gpio = <&tlmm 49 0>;
+		irq-gpio = <&tlmm 53 0>;
+		vib_f0_pre = < 2050 >;
+		vib_f0_cali_percen = < 7 >;
+		vib_cont_drv_lev = < 106 >;
+		vib_cont_drv_lvl_ov = < 155 >;
+		vib_cont_td = < 0xF06C >;
+		vib_cont_zc_thr = < 0x08F8 >;
+		vib_cont_num_brk = < 3 >;
+		vib_f0_coeff = < 260 >; /*Don't modify it*/
+		vib_duration_time = < 15 60 0 0 0 >;
+		vib_brake_ram_config = < 1 1 90 60 20 3 1 3 1 1 90 60 30 5 1 3 0 0 50 40 25 0 5 3 >;
+		vib_brake_cont_config = < 1 1 90 42 20 5 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 >;
+		vib_f0_trace_parameter = < 9 5 1 15 >;
+		vib_bemf_config = < 0 8 3 0xf8 >;
+		vib_sw_brake = < 0x2c >;
+		vib_wavseq = < 0 1 1 2 0 0 0 0 0 0 0 0 0 0 0 0 >; /*wavseq1-seq8 0x07-0x0E*/
+		vib_wavloop = < 0 6 1 15 0 0 0 0 0 0>;/*loop1-mainloog 0x0f-0x13*/
+		vib_td_brake = < 42720 42720 42720 >; /*level0 level1 level2*/
+		vib_tset = < 0x11 >;
+		vib_func_parameter1 = < 1 >;
+		vib_gain_flag = < 1 >;
+		vib_r_spare = < 0x68 >;
+		vib_bstdbg = < 0x30 0xeb 0xd4 0 0 0 >;
+		vib_effect_id_boundary = < 10 >;
+		vib_effect_max = < 170 >;
+		vib_rtp_time = < 20 20 20 20 20 20 20 20 20 30
+				 40 50 60 70 80 90 100 110 120 130
+				 140 150 160 170 180 190 200 210 220 230
+				 240 250 260 270 280 290 300 310 320 330
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 20 20 20 20 20
+				 20 20 20 20 20 >;
+		pinctrl-names = "aw8624_reset_reset","aw8624_reset_active","aw8624_interrupt_active";
+		pinctrl-0 = <&aw8624_gpio_reset>;
+		pinctrl-1 = <&aw8624_gpio_reset_output_high>;
+		pinctrl-2 = <&aw8624_gpio_interrupt>;
+		wf_0 {
+			/*CLICK*/
+			qcom,effect-id = <0>;
+			qcom,wf-vmax-mv = <3600>;
+			qcom,wf-pattern = [3e 3e];
+			qcom,wf-brake-pattern = [02 01 00 00];
+			qcom,wf-play-rate-us = <20000>;
+		};
+		wf_1 {
+			/*DOUBLE CLICK*/
+			qcom,effect-id = <1>;
+			qcom,wf-vmax-mv = <3600>;
+			qcom,wf-pattern = [7e 3e];
+			qcom,wf-brake-pattern = [03 01 00 00];
+			qcom,wf-play-rate-us = <20000>;
+		};
+		wf_2 {
+			/*TICK*/
+			qcom,effect-id = <2>;
+			qcom,wf-vmax-mv = <3600>;
+			qcom,wf-pattern = [7e 3e];
+			qcom,wf-brake-pattern = [02 01 00 00];
+			qcom,wf-play-rate-us = <20000>;
+		};
+		wf_3 {
+			/*THUD*/
+			qcom,effect-id = <3>;
+			qcom,wf-vmax-mv = <3600>;
+			qcom,wf-pattern = [3e 3e];
+			qcom,wf-brake-pattern = [02 01 00 00];
+			qcom,wf-play-rate-us = <20000>;
+		};
+		wf_4 {
+			/*POP*/
+			qcom,effect-id = <4>;
+			qcom,wf-vmax-mv = <3600>;
+			qcom,wf-pattern = [3e 3e];
+			qcom,wf-brake-pattern = [02 01 00 00];
+			qcom,wf-play-rate-us = <28000>;
+		};
+		wf_5 {
+			/*HEAVY CLICK*/
+			qcom,effect-id = <5>;
+			qcom,wf-vmax-mv = <3600>;
+			qcom,wf-pattern = [7e 7e 7e];
+			qcom,wf-brake-pattern = [03 03 01 00];
+			qcom,wf-play-rate-us = <20000>;
+		};
+		wf_6 {
+			/*id 6*/
+			qcom,effect-id = <6>;
+			qcom,wf-vmax-mv = <3600>;
+			qcom,wf-pattern = [3e 3e];
+			qcom,wf-brake-pattern = [02 01 00 00];
+			qcom,wf-play-rate-us = <20000>;
+		};
+		wf_7 {
+			/*id 7*/
+			qcom,effect-id = <7>;
+			qcom,wf-vmax-mv = <3600>;
+			qcom,wf-pattern = [3e 3e];
+			qcom,wf-brake-pattern = [02 01 00 00];
+			qcom,wf-play-rate-us = <20000>;
+		};
+		wf_8 {
+			/*id 8*/
+			qcom,effect-id = <8>;
+			qcom,wf-vmax-mv = <3600>;
+			qcom,wf-pattern = [3e 3e];
+			qcom,wf-brake-pattern = [02 01 00 00];
+			qcom,wf-play-rate-us = <20000>;
+		};
+		wf_9 {
+			/*id 9*/
+			qcom,effect-id = <9>;
+			qcom,wf-vmax-mv = <3600>;
+			qcom,wf-pattern = [3e 3e];
+			qcom,wf-brake-pattern = [02 01 00 00];
+			qcom,wf-play-rate-us = <20000>;
+		};
+	};
 };
 
 &qupv3_id_0 {

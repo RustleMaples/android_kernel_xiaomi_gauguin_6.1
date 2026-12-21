@@ -129,6 +129,15 @@ jobs:
             CONFIG_QCOM_POWER_SUPPLY
             CONFIG_QPNP_SMB5
             CONFIG_QPNP_QG
+            CONFIG_INPUT_AW8624_HAPTIC
+            CONFIG_QCOM_Q6V5_PAS
+            CONFIG_QRTR
+            CONFIG_QRTR_SMD
+            CONFIG_RPMSG_QCOM_GLINK_SMEM
+            CONFIG_QCOM_GLINK_PKT
+            CONFIG_UIO_MSM_SHAREDMEM
+            CONFIG_MEM_SHARE_QMI_SERVICE
+            CONFIG_QCOM_FASTRPC
           )
           FAILED=0
           for sym in "${REQUIRED_Y[@]}"; do

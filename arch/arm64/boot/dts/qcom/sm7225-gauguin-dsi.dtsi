@@ -41,6 +41,8 @@
 		qcom,ovp = <26500>;
 		qcom,fs-current-limit = <25000>;
 		qcom,cabc-sel = <1>;
+		mi,cabcoff-dbv = <200>;
+		mi,cabc-pwm = <3111 4095>;
 		qcom,wled-flash {
 			label = "flash";
 			qcom,default-led-trigger = "wled_flash";
@@ -226,6 +228,8 @@
 
 /* Validate the native timing before enabling variable clock modes. */
 &dsi_j17_36_02_0a_video {
+	/* Stock HyperOS/MIUI light HAL operates on 0..4095 directly (proven by diag89). */
+	qcom,mdss-brightness-max-level = <4095>;
 	/delete-property/ qcom,mdss-dsi-qsync-min-refresh-rate;
 	/delete-property/ qcom,mdss-dsi-pan-enable-dynamic-fps;
 	/delete-property/ qcom,mdss-dsi-pan-fps-update;

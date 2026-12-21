@@ -747,9 +747,11 @@ static int adsp_start(struct rproc *rproc)
 	trace_rproc_qcom_event(dev_name(adsp->dev), "dtb_auth_reset", "enter");
 	if (adsp->dtb_pas_id || adsp->dtb_fw_name) {
 		ret = qcom_scm_pas_auth_and_reset(adsp->dtb_pas_id);
-		if (ret)
-			panic("Panicking, auth and reset failed for remoteproc %s dtb ret=%d\n",
+		if (ret) {
+			dev_err(adsp->dev, "auth and reset failed for remoteproc %s dtb ret=%d\n",
 				rproc->name, ret);
+			goto free_metadata_dtb;
+		}
 	}
 
 	trace_rproc_qcom_event(dev_name(adsp->dev), "Q6_firmware_loading", "enter");
@@ -769,9 +771,11 @@ static int adsp_start(struct rproc *rproc)
 	trace_rproc_qcom_event(dev_name(adsp->dev), "Q6_auth_reset", "enter");
 
 	ret = qcom_scm_pas_auth_and_reset(adsp->pas_id);
-	if (ret)
-		panic("Panicking, auth and reset failed for remoteproc %s ret=%d\n",
-				rproc->name, ret);
+	if (ret) {
+		dev_err(adsp->dev, "auth and reset failed for remoteproc %s ret=%d\n",
+			rproc->name, ret);
+		goto free_metadata;
+	}
 	trace_rproc_qcom_event(dev_name(adsp->dev), "Q6_auth_reset", "exit");
 
 	/* if needed, signal Q6 to continute booting */
@@ -792,10 +796,11 @@ static int adsp_start(struct rproc *rproc)
 
 	if (!timeout_disabled) {
 		ret = qcom_q6v5_wait_for_start(&adsp->q6v5, msecs_to_jiffies(5000));
-		if (rproc->recovery_disabled && ret)
-			panic("Panicking, remoteproc %s failed to bootup.\n", adsp->rproc->name);
-		else if (ret == -ETIMEDOUT)
+		if (ret == -ETIMEDOUT)
 			dev_err(adsp->dev, "start timed out\n");
+		else if (ret)
+			dev_err(adsp->dev, "remoteproc %s failed to bootup ret=%d\n",
+				adsp->rproc->name, ret);
 	}
 
 	adsp->q6v5.seq++;
@@ -1158,12 +1163,14 @@ static int adsp_stop(struct rproc *rproc)
 		ret = adsp_shutdown_poll_decrypt(adsp);
 
 	if (ret)
-		panic("Panicking, remoteproc %s failed to shutdown.\n", rproc->name);
+		dev_err(adsp->dev, "remoteproc %s failed to shutdown ret=%d\n",
+			rproc->name, ret);
 
 	if (adsp->dtb_pas_id) {
 		ret = qcom_scm_pas_shutdown(adsp->dtb_pas_id);
 		if (ret)
-			panic("Panicking, remoteproc %s dtb failed to shutdown.\n", rproc->name);
+			dev_err(adsp->dev, "remoteproc %s dtb failed to shutdown ret=%d\n",
+				rproc->name, ret);
 	}
 
 	scm_pas_disable_bw();
@@ -1314,10 +1321,12 @@ begin_attach:
 
 	if (!timeout_disabled) {
 		ret = qcom_q6v5_wait_for_start(&adsp->q6v5, msecs_to_jiffies(5000));
-		if (rproc->recovery_disabled && ret) {
-			panic("Panicking, remoteproc %s failed to bootup.\n", adsp->rproc->name);
-		} else if (ret == -ETIMEDOUT) {
+		if (ret == -ETIMEDOUT) {
 			dev_err(adsp->dev, "start timed out\n");
+			goto disable_regs;
+		} else if (ret) {
+			dev_err(adsp->dev, "remoteproc %s failed to bootup ret=%d\n",
+				adsp->rproc->name, ret);
 			goto disable_regs;
 		}
 	}
@@ -2035,6 +2044,7 @@ static const struct adsp_data sm6350_adsp_resource = {
 		NULL
 	},
 	.load_state = "adsp",
+	.qmp_name = "adsp",
 	.ssr_name = "lpass",
 	.sysmon_name = "adsp",
 	.ssctl_id = 0x14,
@@ -2305,6 +2315,23 @@ static const struct adsp_data sdm845_cdsp_resource_init = {
 	.ssctl_id = 0x17,
 };
 
+static const struct adsp_data sm6350_mpss_resource = {
+	.crash_reason_smem = 421,
+	.firmware_name = "modem.mdt",
+	.pas_id = 4,
+	.auto_boot = true,
+	.proxy_pd_names = (char*[]){
+		"cx",
+		"mss",
+		NULL
+	},
+	.load_state = "modem",
+	.qmp_name = "modem",
+	.ssr_name = "mpss",
+	.sysmon_name = "modem",
+	.ssctl_id = 0x12,
+};
+
 static const struct adsp_data sm6350_cdsp_resource = {
 	.crash_reason_smem = 601,
 	.firmware_name = "cdsp.mdt",
@@ -2319,6 +2346,23 @@ static const struct adsp_data sm6350_cdsp_resource = {
 	.ssr_name = "cdsp",
 	.sysmon_name = "cdsp",
 	.ssctl_id = 0x17,
+};
+
+static const struct adsp_data sm6350_mpss_resource = {
+	.crash_reason_smem = 421,
+	.firmware_name = "modem.mdt",
+	.pas_id = 4,
+	.auto_boot = true,
+	.proxy_pd_names = (char*[]){
+		"cx",
+		"mss",
+		NULL
+	},
+	.load_state = "modem",
+	.qmp_name = "modem",
+	.ssr_name = "mpss",
+	.sysmon_name = "modem",
+	.ssctl_id = 0x12,
 };
 
 static const struct adsp_data sm8150_cdsp_resource = {
@@ -3087,6 +3131,7 @@ static const struct of_device_id adsp_of_match[] = {
 	{ .compatible = "qcom,sdm845-cdsp-pas", .data = &sdm845_cdsp_resource_init},
 	{ .compatible = "qcom,sdx55-mpss-pas", .data = &sdx55_mpss_resource},
 	{ .compatible = "qcom,sm6350-adsp-pas", .data = &sm6350_adsp_resource},
+	{ .compatible = "qcom,sm6350-mpss-pas", .data = &sm6350_mpss_resource},
 	{ .compatible = "qcom,sm6150-adsp-pas", .data = &sm6150_adsp_resource},
 	{ .compatible = "qcom,sm6150-cdsp-pas", .data = &sm6150_cdsp_resource},
 	{ .compatible = "qcom,sm8150-adsp-pas", .data = &sm8150_adsp_resource},
