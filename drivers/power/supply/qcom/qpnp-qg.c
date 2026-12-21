@@ -5200,6 +5200,11 @@ static int qpnp_qg_probe(struct platform_device *pdev)
 		return rc;
 	}
 
+	if (!alarmtimer_get_rtcdev()) {
+		pr_info("RTC alarmtimer not ready yet, deferring QG probe\n");
+		return -EPROBE_DEFER;
+	}
+
 	chip->dev = &pdev->dev;
 	chip->debug_mask = &qg_debug_mask;
 	platform_set_drvdata(pdev, chip);
@@ -5286,13 +5291,13 @@ static int qpnp_qg_probe(struct platform_device *pdev)
 	rc = qg_sanitize_sdam(chip);
 	if (rc < 0) {
 		pr_err("Failed to sanitize SDAM, rc=%d\n", rc);
-		return rc;
+		goto fail_device;
 	}
 
 	rc = qg_soc_init(chip);
 	if (rc < 0) {
 		pr_err("Failed to initialize SOC scaling init rc=%d\n", rc);
-		return rc;
+		goto fail_device;
 	}
 
 	if (chip->profile_loaded) {
@@ -5308,14 +5313,14 @@ static int qpnp_qg_probe(struct platform_device *pdev)
 				if (rc < 0) {
 					pr_err("Error in cap_learning_post_profile_init rc=%d\n",
 						rc);
-					return rc;
+					goto fail_device;
 				}
 			}
 		}
 		rc = restore_cycle_count(chip->counter);
 		if (rc < 0) {
 			pr_err("Error in restoring cycle_count, rc=%d\n", rc);
-			return rc;
+			goto fail_device;
 		}
 		schedule_delayed_work(&chip->ttf->ttf_work, 10000);
 	}
@@ -5405,6 +5410,7 @@ fail_votable:
 	destroy_votable(chip->awake_votable);
 fail_device:
 	device_destroy(chip->qg_class, chip->dev_no);
+	class_destroy(chip->qg_class);
 	cdev_del(&chip->qg_cdev);
 	unregister_chrdev_region(chip->dev_no, 1);
 	return rc;
