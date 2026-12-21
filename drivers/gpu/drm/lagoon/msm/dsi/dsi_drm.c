@@ -1149,7 +1149,8 @@ static int dsi_drm_update_edid_name(struct edid *edid, const char *name)
 }
 
 static void dsi_drm_update_dtd(struct edid *edid,
-		struct dsi_display_mode *modes, u32 modes_count)
+		struct dsi_display_mode *modes, u32 modes_count,
+		u32 width_mm, u32 height_mm)
 {
 	u32 i;
 	u32 count = min_t(u32, modes_count, 3);
@@ -1163,7 +1164,7 @@ static void dsi_drm_update_dtd(struct edid *edid,
 				timing->h_back_porch;
 		u32 v_blank = timing->v_front_porch + timing->v_sync_width +
 				timing->v_back_porch;
-		u32 h_img = 0, v_img = 0;
+		u32 h_img = width_mm, v_img = height_mm;
 
 		dtd->pixel_clock = mode->pixel_clk_khz / 10;
 
@@ -1231,6 +1232,13 @@ int dsi_connector_get_modes(struct drm_connector *connector, void *data,
 		0x01, 0x01, 0x01, 0x01,
 	};
 
+	if ((!width_mm || !height_mm) && display && display->panel) {
+		width_mm = display->panel->phy_props.panel_width_mm;
+		height_mm = display->panel->phy_props.panel_height_mm;
+		connector->display_info.width_mm = width_mm;
+		connector->display_info.height_mm = height_mm;
+	}
+
 	edid_size = min_t(u32, sizeof(edid), EDID_LENGTH);
 
 	memcpy(&edid, edid_buf, edid_size);
@@ -1284,7 +1292,7 @@ int dsi_connector_get_modes(struct drm_connector *connector, void *data,
 	edid.width_cm = (connector->display_info.width_mm) / 10;
 	edid.height_cm = (connector->display_info.height_mm) / 10;
 
-	dsi_drm_update_dtd(&edid, modes, count);
+	dsi_drm_update_dtd(&edid, modes, count, width_mm, height_mm);
 	dsi_drm_update_checksum(&edid);
 	rc =  drm_connector_update_edid_property(connector, &edid);
 	if (rc)

@@ -72,3 +72,4 @@ obj-$(CONFIG_SIMTRAY_STATUS)	+= simtray/
 obj-$(CONFIG_KINECTICS_XR_NORDIC) += kxrctrl/
 obj-$(CONFIG_PERFHELPER) += perfhelper/
 obj-$(CONFIG_VD628x)      += vd628x/
+obj-$(CONFIG_FPR_FPC)     += fpr_FingerprintCard/

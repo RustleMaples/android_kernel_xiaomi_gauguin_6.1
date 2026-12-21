@@ -138,6 +138,19 @@ jobs:
             CONFIG_UIO_MSM_SHAREDMEM
             CONFIG_MEM_SHARE_QMI_SERVICE
             CONFIG_QCOM_FASTRPC
+            CONFIG_MSM_BT_POWER
+            CONFIG_RC_CORE
+            CONFIG_LIRC
+            CONFIG_RC_DEVICES
+            CONFIG_IR_SPI
+            CONFIG_INPUT_FINGERPRINT
+            CONFIG_FINGERPRINT_GOODIX_GAUGUIN
+            CONFIG_FPR_FPC
+            CONFIG_NFC_NQ
+            CONFIG_BQ2597X_CHARGE_PUMP
+            CONFIG_ONEWIRE_GPIO
+            CONFIG_BATT_VERIFY_BY_DS28E16
+            CONFIG_QCOM_FSA4480_I2C
           )
           FAILED=0
           for sym in "${REQUIRED_Y[@]}"; do

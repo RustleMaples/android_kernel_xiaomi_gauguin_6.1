@@ -22,4 +22,5 @@ obj-$(CONFIG_LC_CHARGER_SYSFS)  += lc_charger_sysfs-main.o
 lc_charger_sysfs-main-y += lc_charger_sysfs.o lc_charger_sysfs_iio.o
 obj-$(CONFIG_CP_QC30) += cp_qc30.o
 obj-$(CONFIG_XIAOMI_SMART_CHG) += xm_smart_chg.o
+obj-$(CONFIG_BQ2597X_CHARGE_PUMP) += bq2597x_charger.o
 

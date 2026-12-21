@@ -563,4 +563,5 @@ source "drivers/misc/mchp_pci1xxxx/Kconfig"
 source "drivers/misc/simtray/Kconfig"
 source "drivers/misc/perfhelper/Kconfig"
 source "drivers/misc/vd628x/Kconfig"
+source "drivers/misc/fpr_FingerprintCard/Kconfig"
 endmenu

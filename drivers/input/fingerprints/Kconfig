@@ -10,5 +10,6 @@ config INPUT_FINGERPRINT
 source "drivers/input/fingerprints/fpc/Kconfig"
 source "drivers/input/fingerprints/goodix/Kconfig"
 source "drivers/input/fingerprints/xiaomi_fp/Kconfig"
+source "drivers/input/fingerprints/goodix_gauguin/Kconfig"
 endmenu
 
