@@ -2343,26 +2343,10 @@ static const struct adsp_data sm6350_cdsp_resource = {
 		NULL
 	},
 	.load_state = "cdsp",
+	.qmp_name = "cdsp",
 	.ssr_name = "cdsp",
 	.sysmon_name = "cdsp",
 	.ssctl_id = 0x17,
-};
-
-static const struct adsp_data sm6350_mpss_resource = {
-	.crash_reason_smem = 421,
-	.firmware_name = "modem.mdt",
-	.pas_id = 4,
-	.auto_boot = true,
-	.proxy_pd_names = (char*[]){
-		"cx",
-		"mss",
-		NULL
-	},
-	.load_state = "modem",
-	.qmp_name = "modem",
-	.ssr_name = "mpss",
-	.sysmon_name = "modem",
-	.ssctl_id = 0x12,
 };
 
 static const struct adsp_data sm8150_cdsp_resource = {
