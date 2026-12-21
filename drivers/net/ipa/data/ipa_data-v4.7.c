@@ -396,7 +396,6 @@ const struct ipa_data ipa_data_v4_7 = {
 	.version		= IPA_VERSION_4_7,
 	.qsb_count		= ARRAY_SIZE(ipa_qsb_data),
 	.qsb_data		= ipa_qsb_data,
-	.modem_route_count	= 8,
 	.endpoint_count		= ARRAY_SIZE(ipa_gsi_endpoint_data),
 	.endpoint_data		= ipa_gsi_endpoint_data,
 	.resource_data		= &ipa_resource_data,
