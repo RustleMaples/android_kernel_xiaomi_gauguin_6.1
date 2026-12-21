@@ -151,6 +151,12 @@ jobs:
             CONFIG_ONEWIRE_GPIO
             CONFIG_BATT_VERIFY_BY_DS28E16
             CONFIG_QCOM_FSA4480_I2C
+            CONFIG_CFG80211
+            CONFIG_MAC80211
+            CONFIG_ATH10K
+            CONFIG_ATH10K_SNOC
+            CONFIG_QCOM_IPA
+            CONFIG_RMNET
           )
           FAILED=0
           for sym in "${REQUIRED_Y[@]}"; do
