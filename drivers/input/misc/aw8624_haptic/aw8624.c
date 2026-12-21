@@ -570,7 +570,7 @@ static int aw8624_haptic_set_gain(struct aw8624 *aw8624, unsigned char gain)
 		comp_gain = gain * AW8624_VBAT_REFER / aw8624->vbat;
 		if (comp_gain > (128 * AW8624_VBAT_REFER / AW8624_VBAT_MIN)) {
 			comp_gain = 128 * AW8624_VBAT_REFER / AW8624_VBAT_MIN;
-			pr_debug("%s: comp gain limit is %d ", comp_gain);
+			pr_debug("%s: comp gain limit is %d ", __func__, comp_gain);
 		}
 		pr_debug("%s: enable vbat comp, level = %x comp level = %x", __func__,
 			   gain, comp_gain);
@@ -1273,9 +1273,7 @@ static int aw8624_rtp_osc_calibration(struct aw8624 *aw8624)
 		}
 
 		aw8624->end = ktime_get();
-		aw8624->microsecond =
-		    (aw8624->end.tv_sec - aw8624->start.tv_sec) * 1000000 +
-		    (aw8624->end.tv_usec - aw8624->start.tv_usec);
+		aw8624->microsecond = ktime_us_delta(aw8624->end, aw8624->start);
 		if (aw8624->microsecond > OSC_CALIBRATION_T_LENGTH) {
 			pr_info
 			    ("%s vincent time out aw8624->rtp_cnt %d osc_int_state %02x\n",
@@ -2827,7 +2825,7 @@ static void aw8624_haptics_set_gain_work_routine(struct work_struct *work)
 		comp_level = aw8624->level * AW8624_VBAT_REFER / aw8624->vbat;
 		if (comp_level > (128 * AW8624_VBAT_REFER / AW8624_VBAT_MIN)) {
 			comp_level = 128 * AW8624_VBAT_REFER / AW8624_VBAT_MIN;
-			pr_debug("%s: comp level limit is %d ", comp_level);
+			pr_debug("%s: comp level limit is %d ", __func__, comp_level);
 		}
 		pr_debug("%s: enable vbat comp, level = %x comp level = %x", __func__,
 			   aw8624->level, comp_level);
@@ -4221,11 +4219,7 @@ destroy_ff:
 	input_ff_destroy(aw8624->input_dev);
 err_irq:
 err_id:
-	if (gpio_is_valid(aw8624->irq_gpio))
-		devm_gpio_free(&i2c->dev, aw8624->irq_gpio);
 err_irq_gpio_request:
-	if (gpio_is_valid(aw8624->reset_gpio))
-		devm_gpio_free(&i2c->dev, aw8624->reset_gpio);
 err_reset_gpio_request:
 err_parse_dt:
 	device_init_wakeup(aw8624->dev, false);
@@ -4244,10 +4238,6 @@ static void aw8624_i2c_remove(struct i2c_client *i2c)
 
 	devm_free_irq(&i2c->dev, gpio_to_irq(aw8624->irq_gpio), aw8624);
 
-	if (gpio_is_valid(aw8624->irq_gpio))
-		devm_gpio_free(&i2c->dev, aw8624->irq_gpio);
-	if (gpio_is_valid(aw8624->reset_gpio))
-		devm_gpio_free(&i2c->dev, aw8624->reset_gpio);
 	if (aw8624 != NULL) {
 		flush_workqueue(aw8624->work_queue);
 		destroy_workqueue(aw8624->work_queue);
