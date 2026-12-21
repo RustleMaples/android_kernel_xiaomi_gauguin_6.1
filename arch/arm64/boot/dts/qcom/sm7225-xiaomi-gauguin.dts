@@ -70,19 +70,6 @@
 	};
 
 	chosen {
-		#address-cells = <2>;
-		#size-cells = <2>;
-		ranges;
-
-		/* Early ABL splash framebuffer for Phase 1 display output */
-		framebuffer0: framebuffer@a0000000 {
-			compatible = "simple-framebuffer";
-			reg = <0 0xa0000000 0 (2400 * 1080 * 4)>;
-			width = <1080>;
-			height = <2400>;
-			stride = <(1080 * 4)>;
-			format = "a8r8g8b8";
-		};
 	};
 
 	gpio-keys {
@@ -939,6 +926,19 @@
 };
 
 &reserved_memory {
+	/*
+	 * Rename sm6350.dtsi's no-map memory@a0000000 to splash_region@a0000000
+	 * without no-map so Lagoon SDE enables continuous splash handoff and
+	 * safely returns the 35 MiB splash buffer to the buddy allocator on
+	 * first userspace commit (matching 4.19 lagoon.dtsi).
+	 */
+	/delete-node/ memory@a0000000;
+
+	cont_splash_memory: splash_region@a0000000 {
+		reg = <0 0xa0000000 0 0x2300000>;
+		label = "cont_splash_region";
+	};
+
 	system_cma: linux,cma {
 		compatible = "shared-dma-pool";
 		alloc-ranges = <0 0 0 0xffffffff>;

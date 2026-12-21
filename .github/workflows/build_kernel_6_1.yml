@@ -223,6 +223,9 @@ jobs:
           355000000 128 7
           253000000 64 5
           LEVELS
+          test "$(fdtget -t x "$dtb" /reserved-memory/splash_region@a0000000 reg)" = "0 a0000000 0 2300000"
+          ! fdtget "$dtb" /reserved-memory/splash_region@a0000000 no-map >/dev/null 2>&1
+          ! fdtget "$dtb" /chosen/framebuffer@a0000000 compatible >/dev/null 2>&1
           grep -qx CONFIG_DRM_LAGOON=y out/.config
           grep -qx CONFIG_FB_SIMPLE=y out/.config
           make -j$(nproc) "${MAKE_ARGS[@]}" Image
