@@ -463,7 +463,7 @@ static int bq2597x_enable_wdt(struct bq2597x *bq, bool enable)
 	return ret;
 }
 
-static int bq2597x_set_wdt(struct bq2597x *bq, int ms)
+static int __maybe_unused bq2597x_set_wdt(struct bq2597x *bq, int ms)
 {
 	int ret;
 	u8 val;
@@ -1064,7 +1064,7 @@ static int bq2597x_set_alarm_int_mask(struct bq2597x *bq, u8 mask)
 	return ret;
 }
 
-static int bq2597x_clear_alarm_int_mask(struct bq2597x *bq, u8 mask)
+static int __maybe_unused bq2597x_clear_alarm_int_mask(struct bq2597x *bq, u8 mask)
 {
 	int ret;
 	u8 val;
@@ -1096,7 +1096,7 @@ static int bq2597x_set_fault_int_mask(struct bq2597x *bq, u8 mask)
 	return ret;
 }
 
-static int bq2597x_clear_fault_int_mask(struct bq2597x *bq, u8 mask)
+static int __maybe_unused bq2597x_clear_fault_int_mask(struct bq2597x *bq, u8 mask)
 {
 	int ret;
 	u8 val;
@@ -1987,7 +1987,7 @@ static int bq2597x_psy_register(struct bq2597x *bq)
 	return 0;
 }
 
-static void bq2597x_dump_reg(struct bq2597x *bq)
+static void __maybe_unused bq2597x_dump_reg(struct bq2597x *bq)
 {
 
 	int ret;
