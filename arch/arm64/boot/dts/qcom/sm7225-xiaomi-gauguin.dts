@@ -118,7 +118,7 @@
 };
 
 &adsp {
-	status = "disabled";
+	status = "okay";
 };
 
 &apps_rsc_drv2 {
@@ -1250,7 +1250,7 @@
 };
 
 &wifi {
-	status = "okay";
+	status = "disabled";
 
 	vdd-0.8-cx-mx-supply = <&vreg_l4a>;
 	vdd-1.8-xo-supply = <&vreg_l7a>;
