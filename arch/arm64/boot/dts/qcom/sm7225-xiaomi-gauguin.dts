@@ -118,8 +118,7 @@
 };
 
 &adsp {
-	status = "okay";
-	qcom,signal-aop;
+	status = "disabled";
 };
 
 &apps_rsc_drv2 {
@@ -350,13 +349,11 @@
 };
 
 &cdsp {
-	status = "okay";
-	qcom,signal-aop;
+	status = "disabled";
 };
 
 &mpss {
-	status = "okay";
-	qcom,signal-aop;
+	status = "disabled";
 };
 
 &pm6350_gpios {
@@ -937,6 +934,15 @@
 	cont_splash_memory: splash_region@a0000000 {
 		reg = <0 0xa0000000 0 0x2300000>;
 		label = "cont_splash_region";
+	};
+
+	rmtfs_mem: memory@efe01000 {
+		compatible = "qcom,rmtfs-mem";
+		reg = <0 0xefe01000 0 0x600000>;
+		no-map;
+
+		qcom,client-id = <1>;
+		qcom,vmid = <15>;
 	};
 
 	system_cma: linux,cma {
