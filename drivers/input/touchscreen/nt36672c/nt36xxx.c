@@ -1716,6 +1716,36 @@ int32_t nvt_check_palm(uint8_t input_id, uint8_t *data)
 	return ret;
 }
 
+int32_t nvt_set_pocket_palm_switch(uint8_t pocket_palm_switch)
+{
+	uint8_t buf[8] = {0};
+	int32_t ret = 0;
+
+	NVT_LOG("set pocket palm switch: %d\n", pocket_palm_switch);
+
+	msleep(35);
+
+	ret = nvt_set_page(ts->mmap->EVENT_BUF_ADDR | EVENT_MAP_HOST_CMD);
+	if (ret < 0) {
+		NVT_ERR("Set event buffer index fail!\n");
+		return ret;
+	}
+
+	buf[0] = EVENT_MAP_HOST_CMD;
+	if (pocket_palm_switch == 0)
+		buf[1] = 0x74;
+	else if (pocket_palm_switch == 1)
+		buf[1] = 0x73;
+	else
+		return -EINVAL;
+
+	ret = CTP_SPI_WRITE(ts->client, buf, 2);
+	if (ret < 0)
+		NVT_ERR("Write pocket palm switch command fail!\n");
+
+	return ret;
+}
+
 static int nvt_palm_sensor_write(int value)
 {
 	int ret = 0;
