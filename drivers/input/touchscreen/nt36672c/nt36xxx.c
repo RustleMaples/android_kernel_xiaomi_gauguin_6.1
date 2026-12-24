@@ -1721,6 +1721,9 @@ int32_t nvt_set_pocket_palm_switch(uint8_t pocket_palm_switch)
 	uint8_t buf[8] = {0};
 	int32_t ret = 0;
 
+	if (!ts || !ts->client || !ts->mmap || !ts->chip_inited)
+		return 0;
+
 	NVT_LOG("set pocket palm switch: %d\n", pocket_palm_switch);
 
 	msleep(35);
@@ -1749,16 +1752,22 @@ int32_t nvt_set_pocket_palm_switch(uint8_t pocket_palm_switch)
 static int nvt_palm_sensor_write(int value)
 {
 	int ret = 0;
+
+	if (!ts)
+		return -ENODEV;
+
 	NVT_LOG("enter %d %d\n", value, ts->palm_sensor_switch);
 	ts->palm_sensor_switch = value;
 
-	if (ts->dev_pm_suspend) {
-		NVT_LOG("tp has dev_pm_suspend status\n");
+	if (!ts->chip_inited || ts->dev_pm_suspend) {
+		NVT_LOG("tp not ready or suspended\n");
 		return 0;
 	}
 
+	mutex_lock(&ts->lock);
 	if (bTouchIsAwake)
 		ret = nvt_set_pocket_palm_switch(value);
+	mutex_unlock(&ts->lock);
 	return ret;
 }
 

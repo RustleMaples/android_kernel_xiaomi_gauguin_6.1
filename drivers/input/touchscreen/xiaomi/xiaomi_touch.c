@@ -221,6 +221,9 @@ struct device_attribute *attr, char *buf)
 {
 	struct xiaomi_touch_pdata *pdata = dev_get_drvdata(dev);
 
+	if (!pdata)
+		return snprintf(buf, PAGE_SIZE, "0\n");
+
 	pdata->palm_changed = false;
 
 	return snprintf(buf, PAGE_SIZE, "%d\n", pdata->palm_value);
@@ -231,6 +234,9 @@ struct device_attribute *attr, const char *buf, size_t count)
 {
 	unsigned int input;
 	struct xiaomi_touch_pdata *pdata = dev_get_drvdata(dev);
+
+	if (!pdata || !pdata->touch_data)
+		return -ENODEV;
 
 	if (sscanf(buf, "%d", &input) < 0)
 			return -EINVAL;
@@ -459,14 +465,18 @@ static int xiaomi_touch_probe(struct platform_device *pdev)
 	if (!xiaomi_touch_dev.class)
 		xiaomi_touch_dev.class = class_create(THIS_MODULE, "touch");
 
-	if (!xiaomi_touch_dev.class) {
-		MI_TOUCH_LOGE(1, "%s %s: create device class err\n", MI_TAG, __func__);
+	if (IS_ERR_OR_NULL(xiaomi_touch_dev.class)) {
+		ret = IS_ERR(xiaomi_touch_dev.class) ? PTR_ERR(xiaomi_touch_dev.class) : -ENOMEM;
+		xiaomi_touch_dev.class = NULL;
+		MI_TOUCH_LOGE(1, "%s %s: create device class err:%d\n", MI_TAG, __func__, ret);
 		goto class_create_err;
 	}
 
-	xiaomi_touch_dev.dev = device_create(xiaomi_touch_dev.class, NULL, 'T', NULL, "touch_dev");
-	if (!xiaomi_touch_dev.dev) {
-		MI_TOUCH_LOGE(1, "%s %s: create device dev err\n", MI_TAG, __func__);
+	xiaomi_touch_dev.dev = device_create(xiaomi_touch_dev.class, NULL, 0, NULL, "touch_dev");
+	if (IS_ERR_OR_NULL(xiaomi_touch_dev.dev)) {
+		ret = IS_ERR(xiaomi_touch_dev.dev) ? PTR_ERR(xiaomi_touch_dev.dev) : -ENOMEM;
+		xiaomi_touch_dev.dev = NULL;
+		MI_TOUCH_LOGE(1, "%s %s: create device dev err:%d\n", MI_TAG, __func__, ret);
 		goto device_create_err;
 	}
 
