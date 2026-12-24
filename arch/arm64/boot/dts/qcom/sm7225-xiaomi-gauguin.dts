@@ -65,7 +65,14 @@
 		compatible = "qcom,tee-shared-memory-bridge";
 	};
 
+	xiaomi_touch {
+		compatible = "xiaomi-touch";
+		touch,name = "xiaomi-touch";
+		status = "okay";
+	};
+
 	aliases {
+		serial0 = &uart1;
 		ufshc1 = &ufs_mem_hc;
 	};
 
