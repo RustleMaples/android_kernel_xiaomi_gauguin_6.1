@@ -9,7 +9,8 @@ ccflags-y += -I$(srctree)/drivers/media/platform/msm/vidc/compat \
 	     -Wno-unused-function \
 	     -Wno-unused-variable \
 	     -Wno-implicit-fallthrough \
-	     -Wno-misleading-indentation
+	     -Wno-misleading-indentation \
+	     -Wno-format-extra-args
 
 msm-vidc-objs := msm_v4l2_vidc.o \
 		 msm_v4l2_private.o \
