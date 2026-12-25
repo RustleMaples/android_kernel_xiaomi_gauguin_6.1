@@ -4180,6 +4180,9 @@ static int __enable_regulators(struct venus_hfi_device *device, u32 sid)
 	s_vpr_h(sid, "Enabling regulators\n");
 	vidc_genpd_enable(device);
 
+	if (!device->res->regulator_set.count)
+		return 0;
+
 	venus_hfi_for_each_regulator(device, rinfo) {
 		if (regulator_is_enabled(rinfo->regulator))
 			s_vpr_e(sid, "%s: regulator %s already enabled\n",
@@ -4215,8 +4218,10 @@ int __disable_regulators(struct venus_hfi_device *device)
 	struct regulator_info *rinfo;
 
 	d_vpr_h("Disabling regulators\n");
-	venus_hfi_for_each_regulator_reverse(device, rinfo)
-		__disable_regulator(rinfo, device);
+	if (device->res->regulator_set.count) {
+		venus_hfi_for_each_regulator_reverse(device, rinfo)
+			__disable_regulator(rinfo, device);
+	}
 	vidc_genpd_disable();
 
 	return 0;

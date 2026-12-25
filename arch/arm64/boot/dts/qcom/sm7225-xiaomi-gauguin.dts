@@ -1145,7 +1145,7 @@
 			compatible = "qcom,msm-vidc,context-bank";
 			label = "venus_ns";
 			iommus = <&apps_smmu 0xc00 0x20>;
-			qcom,iommu-dma-addr-pool = <0x25800000 0xba800000>;
+			qcom,iommu-dma-addr-pool = <0 0x25800000 0 0xba800000>;
 			qcom,iommu-faults = "non-fatal";
 			buffer-types = <0xfff>;
 			virtual-addr-pool = <0x25800000 0xba800000>;
@@ -1155,7 +1155,7 @@
 			compatible = "qcom,msm-vidc,context-bank";
 			label = "venus_sec_non_pixel";
 			iommus = <&apps_smmu 0xc04 0x20>;
-			qcom,iommu-dma-addr-pool = <0x01000000 0x24800000>;
+			qcom,iommu-dma-addr-pool = <0 0x01000000 0 0x24800000>;
 			qcom,iommu-faults = "non-fatal";
 			qcom,iommu-vmid = <0xB>;
 			buffer-types = <0x480>;
@@ -1167,7 +1167,7 @@
 			compatible = "qcom,msm-vidc,context-bank";
 			label = "venus_sec_bitstream";
 			iommus = <&apps_smmu 0xc01 0x04>;
-			qcom,iommu-dma-addr-pool = <0x00500000 0xdfb00000>;
+			qcom,iommu-dma-addr-pool = <0 0x00500000 0 0xdfb00000>;
 			qcom,iommu-faults = "non-fatal";
 			qcom,iommu-vmid = <0x9>;
 			buffer-types = <0x241>;
@@ -1179,7 +1179,7 @@
 			compatible = "qcom,msm-vidc,context-bank";
 			label = "venus_sec_pixel";
 			iommus = <&apps_smmu 0xc03 0x00>;
-			qcom,iommu-dma-addr-pool = <0x00500000 0xdfb00000>;
+			qcom,iommu-dma-addr-pool = <0 0x00500000 0 0xdfb00000>;
 			qcom,iommu-faults = "non-fatal";
 			qcom,iommu-vmid = <0xA>;
 			buffer-types = <0x106>;
