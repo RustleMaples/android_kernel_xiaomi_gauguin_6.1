@@ -429,7 +429,17 @@
 				      <&pm7250b_qg PSY_IIO_FFC_CHG_TERMINATION_CURRENT>,
 				      <&pm7250b_qg PSY_IIO_BATT_FULL_CURRENT>,
 				      <&pm7250b_qg PSY_IIO_VOLTAGE_OCV>,
-				      <&pm7250b_qg PSY_IIO_VOLTAGE_AVG>;
+				      <&pm7250b_qg PSY_IIO_VOLTAGE_AVG>,
+				      <&pm7250b_qg PSY_IIO_SOC_DECIMAL>,
+				      <&pm7250b_qg PSY_IIO_SOC_DECIMAL_RATE>,
+				      <&pm7250b_qg PSY_IIO_SHUTDOWN_DELAY>,
+				      <&smb1396_div2_cp_master PSY_IIO_PARALLEL_OUTPUT_MODE>,
+				      <&smb1396_div2_cp_master PSY_IIO_CP_ENABLE>,
+				      <&smb1396_div2_cp_master PSY_IIO_CP_ILIM>,
+				      <&smb1396_div2_cp_master PSY_IIO_CP_DIE_TEMP>,
+				      <&smb1396_div2_cp_master PSY_IIO_PARALLEL_MODE>,
+				      <&smb1396_div2_cp_master PSY_IIO_MIN_ICL>,
+				      <&smb1396_div2_cp_master PSY_IIO_CP_SWITCHER_EN>;
 			io-channel-names = "mid_voltage",
 					   "usb_in_voltage",
 					   "pmic_vbat",
@@ -458,7 +468,17 @@
 					   "ffc_chg_termination_current",
 					   "batt_full_current",
 					   "voltage_ocv",
-					   "voltage_avg";
+					   "voltage_avg",
+					   "soc_decimal",
+					   "soc_decimal_rate",
+					   "shutdown_delay",
+					   "cp_parallel_output_mode",
+					   "cp_enable",
+					   "cp_ilim",
+					   "cp_die_temp",
+					   "cp_parallel_mode",
+					   "cp_min_icl",
+					   "cp_switcher_en";
 
 			qcom,usb-icl-ua = <2800000>;
 			qcom,fcc-max-ua = <6000000>;
@@ -1830,6 +1850,7 @@
 
 		smb1396_div2_cp_master: qcom,div2_cp {
 			compatible = "qcom,smb1396-div2-cp-master";
+			#io-channel-cells = <1>;
 			io-channels = <&pm7250b_adc ADC5_AMUX_THM2>,
 				      <&pm7250b_charger PSY_IIO_USB_REAL_TYPE>,
 				      <&pm7250b_charger PSY_IIO_ADAPTER_CC_MODE>,
