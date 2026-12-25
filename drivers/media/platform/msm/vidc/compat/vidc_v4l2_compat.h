@@ -9,6 +9,18 @@
 static inline int of_fdt_get_ddrrank(int ch) { return 2; }
 static inline int of_fdt_get_ddrtype(void) { return 0x07; }
 #endif
+#ifndef V4L2_EVENT_MSM_VIDC_START
+#define V4L2_EVENT_MSM_VIDC_START	(V4L2_EVENT_PRIVATE_START + 0x00001000)
+#endif
+#ifndef BASE_VIDIOC_PRIVATE_VIDEO
+#define BASE_VIDIOC_PRIVATE_VIDEO	(BASE_VIDIOC_PRIVATE + 0)
+#endif
+#ifndef V4L2_MPEG_VIDEO_H264_LEVEL_UNKNOWN
+#define V4L2_MPEG_VIDEO_H264_LEVEL_UNKNOWN 16
+#endif
+#ifndef V4L2_MPEG_VIDEO_HEVC_LEVEL_UNKNOWN
+#define V4L2_MPEG_VIDEO_HEVC_LEVEL_UNKNOWN 26
+#endif
 #ifndef V4L2_CTRL_CLASS_MPEG
 #define V4L2_CTRL_CLASS_MPEG V4L2_CTRL_CLASS_CODEC
 #endif
