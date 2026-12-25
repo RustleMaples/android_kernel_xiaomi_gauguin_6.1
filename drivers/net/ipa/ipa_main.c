@@ -12,6 +12,7 @@
 #include <linux/io.h>
 #include <linux/firmware.h>
 #include <linux/module.h>
+#include <linux/delay.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/of_address.h>
@@ -600,7 +601,18 @@ static int ipa_firmware_load(struct device *dev)
 		path = IPA_FW_PATH_DEFAULT;
 	}
 
-	ret = request_firmware(&fw, path, dev);
+	{
+		int retries = 30;
+
+		do {
+			ret = request_firmware_direct(&fw, path, dev);
+			if (!ret)
+				break;
+			msleep(1000);
+		} while (--retries > 0);
+		if (ret)
+			ret = request_firmware(&fw, path, dev);
+	}
 	if (ret) {
 		dev_err(dev, "error %d requesting \"%s\"\n", ret, path);
 		return ret;
