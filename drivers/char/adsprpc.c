@@ -65,12 +65,6 @@
 #ifndef DMA_ATTR_SKIP_ZEROING
 #define DMA_ATTR_SKIP_ZEROING 0
 #endif
-#ifndef VMID_SSC_Q6
-#define VMID_SSC_Q6 0x15
-#endif
-#ifndef VMID_ADSP_Q6
-#define VMID_ADSP_Q6 VMID_LPASS
-#endif
 
 static inline int hyp_assign_phys(phys_addr_t addr, u64 size,
 				  int *source_vm_list, int source_nelems,
@@ -4848,15 +4842,15 @@ static long fastrpc_device_ioctl(struct file *file, unsigned int ioctl_num,
 	switch (ioctl_num) {
 	case FASTRPC_IOCTL_INVOKE:
 		size = sizeof(struct fastrpc_ioctl_invoke);
-		/* fall through */
+		fallthrough;
 	case FASTRPC_IOCTL_INVOKE_FD:
 		if (!size)
 			size = sizeof(struct fastrpc_ioctl_invoke_fd);
-		/* fall through */
+		fallthrough;
 	case FASTRPC_IOCTL_INVOKE_ATTRS:
 		if (!size)
 			size = sizeof(struct fastrpc_ioctl_invoke_attrs);
-		/* fall through */
+		fallthrough;
 	case FASTRPC_IOCTL_INVOKE_CRC:
 		if (!size)
 			size = sizeof(struct fastrpc_ioctl_invoke_crc);
@@ -4949,7 +4943,7 @@ static long fastrpc_device_ioctl(struct file *file, unsigned int ioctl_num,
 		p.init.attrs = 0;
 		p.init.siglen = 0;
 		size = sizeof(struct fastrpc_ioctl_init);
-		/* fall through */
+		fallthrough;
 	case FASTRPC_IOCTL_INIT_ATTRS:
 		if (!size)
 			size = sizeof(struct fastrpc_ioctl_init_attrs);
@@ -5622,6 +5616,7 @@ static struct platform_driver fastrpc_driver = {
 static const struct rpmsg_device_id fastrpc_rpmsg_match[] = {
 	{ FASTRPC_GLINK_GUID },
 	{ FASTRPC_SMD_GUID },
+	{ },
 };
 
 static const struct of_device_id fastrpc_rpmsg_of_match[] = {
