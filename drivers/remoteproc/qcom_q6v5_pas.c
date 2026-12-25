@@ -1766,7 +1766,7 @@ static int adsp_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	}
 
-	rproc->recovery_disabled = true;
+	rproc->recovery_disabled = false;
 	rproc->auto_boot = desc->auto_boot;
 	if (desc->uses_elf64)
 		rproc_coredump_set_elf_info(rproc, ELFCLASS64, EM_NONE);
@@ -1789,7 +1789,7 @@ static int adsp_probe(struct platform_device *pdev)
 	adsp->qmp_name = desc->qmp_name;
 	adsp->dma_phys_below_32b = desc->dma_phys_below_32b;
 	adsp->both_dumps = desc->both_dumps;
-	adsp->subsys_recovery_disabled = true;
+	adsp->subsys_recovery_disabled = false;
 	adsp->check_status = desc->check_status;
 
 	if (desc->free_after_auth_reset) {

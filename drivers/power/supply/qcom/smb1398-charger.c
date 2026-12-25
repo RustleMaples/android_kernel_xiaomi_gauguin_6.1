@@ -465,6 +465,8 @@ static const char * const cp_smb5_ext_iio_chan[] = {
 	[SMB_EN_REASON] = "smb_en_reason",
 };
 
+static int cp_smb5_iio_init(struct smb1398_chip *chip);
+
 static int cp_read_iio_prop(struct smb1398_chip *chip,
 		enum iio_type type, int iio_chan_id, int *val)
 {
@@ -472,6 +474,8 @@ static int cp_read_iio_prop(struct smb1398_chip *chip,
 	int rc;
 
 	if (type == QPNP_SMB5) {
+		if (!chip->smb5_iio_chan_list)
+			cp_smb5_iio_init(chip);
 		if (IS_ERR_OR_NULL(chip->smb5_iio_chan_list))
 			return -ENODEV;
 		iio_chan = chip->smb5_iio_chan_list[iio_chan_id];
