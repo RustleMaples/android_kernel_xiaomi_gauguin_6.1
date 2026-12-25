@@ -15,6 +15,8 @@
 #include <linux/iopoll.h>
 #include <linux/of.h>
 #include <linux/pm_qos.h>
+#include <linux/pm_domain.h>
+#include <linux/pm_runtime.h>
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
 #include <linux/workqueue.h>
@@ -4131,12 +4133,52 @@ static int __enable_hw_power_collapse(struct venus_hfi_device *device, u32 sid)
 	return rc;
 }
 
+static struct device *vidc_pd_devs[2];
+static bool vidc_pd_inited;
+static bool vidc_pd_on;
+
+static void vidc_genpd_enable(struct venus_hfi_device *device)
+{
+	struct device *dev = &device->res->pdev->dev;
+	int i;
+
+	if (!vidc_pd_inited) {
+		for (i = 0; i < ARRAY_SIZE(vidc_pd_devs); i++) {
+			struct device *pd = dev_pm_domain_attach_by_id(dev, i);
+			if (!IS_ERR_OR_NULL(pd))
+				vidc_pd_devs[i] = pd;
+		}
+		vidc_pd_inited = true;
+	}
+	if (!vidc_pd_on) {
+		for (i = 0; i < ARRAY_SIZE(vidc_pd_devs); i++) {
+			if (vidc_pd_devs[i])
+				pm_runtime_get_sync(vidc_pd_devs[i]);
+		}
+		vidc_pd_on = true;
+	}
+}
+
+static void vidc_genpd_disable(void)
+{
+	int i;
+
+	if (vidc_pd_on) {
+		for (i = ARRAY_SIZE(vidc_pd_devs) - 1; i >= 0; i--) {
+			if (vidc_pd_devs[i])
+				pm_runtime_put_sync(vidc_pd_devs[i]);
+		}
+		vidc_pd_on = false;
+	}
+}
+
 static int __enable_regulators(struct venus_hfi_device *device, u32 sid)
 {
 	int rc = 0, c = 0;
 	struct regulator_info *rinfo;
 
 	s_vpr_h(sid, "Enabling regulators\n");
+	vidc_genpd_enable(device);
 
 	venus_hfi_for_each_regulator(device, rinfo) {
 		if (regulator_is_enabled(rinfo->regulator))
@@ -4175,6 +4217,7 @@ int __disable_regulators(struct venus_hfi_device *device)
 	d_vpr_h("Disabling regulators\n");
 	venus_hfi_for_each_regulator_reverse(device, rinfo)
 		__disable_regulator(rinfo, device);
+	vidc_genpd_disable();
 
 	return 0;
 }

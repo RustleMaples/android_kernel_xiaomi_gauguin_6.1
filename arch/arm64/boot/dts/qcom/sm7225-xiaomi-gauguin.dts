@@ -1105,6 +1105,89 @@
 		#power-domain-cells = <1>;
 	};
 
+	msm_vidc1: qcom,vidc1@aa00000 {
+		compatible = "qcom,msm-vidc", "qcom,lagoon-vidc";
+		status = "okay";
+		sku-index = <1>;
+		reg = <0 0x0aa00000 0 0x00100000>;
+		interrupts = <GIC_SPI 174 IRQ_TYPE_LEVEL_HIGH>;
+		memory-region = <&pil_video_mem>;
+
+		power-domains = <&videocc MVSC_GDSC>,
+				<&videocc MVS0_GDSC>;
+		power-domain-names = "iris-ctl", "vcodec";
+
+		clock-names = "video_cc_mvsc_ctl_axi",
+			      "video_cc_mvs0_ctl_axi",
+			      "core_clk",
+			      "vcodec_clk",
+			      "iface_clk";
+		clocks = <&videocc VIDEO_CC_MVSC_CTL_AXI_CLK>,
+			 <&videocc VIDEO_CC_MVS0_AXI_CLK>,
+			 <&videocc VIDEO_CC_MVSC_CORE_CLK>,
+			 <&videocc VIDEO_CC_MVS0_CORE_CLK>,
+			 <&videocc VIDEO_CC_VENUS_AHB_CLK>;
+
+		qcom,proxy-clock-names = "video_cc_mvsc_ctl_axi",
+					 "video_cc_mvs0_ctl_axi",
+					 "core_clk",
+					 "vcodec_clk",
+					 "iface_clk";
+
+		qcom,clock-configs = <0x0 0x0 0x1 0x1 0x0>;
+		qcom,allowed-clock-rates = <133250000 240000000
+					    300000000 380000000>;
+
+		qcom,reg-presets = <0xB0084 0x0>,
+				   <0xB0088 0x0>;
+
+		non_secure_cb {
+			compatible = "qcom,msm-vidc,context-bank";
+			label = "venus_ns";
+			iommus = <&apps_smmu 0xc00 0x20>;
+			qcom,iommu-dma-addr-pool = <0x25800000 0xba800000>;
+			qcom,iommu-faults = "non-fatal";
+			buffer-types = <0xfff>;
+			virtual-addr-pool = <0x25800000 0xba800000>;
+		};
+
+		secure_non_pixel_cb {
+			compatible = "qcom,msm-vidc,context-bank";
+			label = "venus_sec_non_pixel";
+			iommus = <&apps_smmu 0xc04 0x20>;
+			qcom,iommu-dma-addr-pool = <0x01000000 0x24800000>;
+			qcom,iommu-faults = "non-fatal";
+			qcom,iommu-vmid = <0xB>;
+			buffer-types = <0x480>;
+			virtual-addr-pool = <0x1000000 0x24800000>;
+			qcom,secure-context-bank;
+		};
+
+		secure_bitstream_cb {
+			compatible = "qcom,msm-vidc,context-bank";
+			label = "venus_sec_bitstream";
+			iommus = <&apps_smmu 0xc01 0x04>;
+			qcom,iommu-dma-addr-pool = <0x00500000 0xdfb00000>;
+			qcom,iommu-faults = "non-fatal";
+			qcom,iommu-vmid = <0x9>;
+			buffer-types = <0x241>;
+			virtual-addr-pool = <0x00500000 0xdfb00000>;
+			qcom,secure-context-bank;
+		};
+
+		secure_pixel_cb {
+			compatible = "qcom,msm-vidc,context-bank";
+			label = "venus_sec_pixel";
+			iommus = <&apps_smmu 0xc03 0x00>;
+			qcom,iommu-dma-addr-pool = <0x00500000 0xdfb00000>;
+			qcom,iommu-faults = "non-fatal";
+			qcom,iommu-vmid = <0xA>;
+			buffer-types = <0x106>;
+			virtual-addr-pool = <0x00500000 0xdfb00000>;
+			qcom,secure-context-bank;
+		};
+	};
+
 	qcom,msm-adsprpc-mem {
 		compatible = "qcom,msm-adsprpc-mem-region";
 		memory-region = <&adsp_mem>;
