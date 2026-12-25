@@ -1,0 +1,3 @@
+#ifndef _ICNSS_COMPAT_ASM_DMA_IOMMU_H
+#define _ICNSS_COMPAT_ASM_DMA_IOMMU_H
+#endif

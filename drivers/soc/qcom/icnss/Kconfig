@@ -1,0 +1,12 @@
+config ICNSS
+	tristate "QTI Integrated Connectivity Subsystem driver"
+	depends on ARCH_QCOM
+	help
+	  This enables the QTI ICNSS driver for WCN3990/Adrastea WLAN.
+
+config ICNSS_QMI
+	bool "QTI ICNSS QMI support"
+	depends on ICNSS && QCOM_QMI_HELPERS
+	default y
+	help
+	  Enables QMI firmware service support in ICNSS.

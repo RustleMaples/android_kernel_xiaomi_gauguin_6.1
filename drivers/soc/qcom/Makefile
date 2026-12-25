@@ -125,3 +125,4 @@ obj-$(CONFIG_QCOM_SECURE_HIBERNATION) += qcom_secure_hibernation.o
 obj-$(CONFIG_MSM_BAM_DMUX) += bam_dmux.o
 obj-$(CONFIG_QSEECOM) += qseecom/
 obj-$(CONFIG_ION) += android/ion/
+obj-$(CONFIG_ICNSS) += icnss/

@@ -1291,4 +1291,5 @@ config QCOM_SECURE_HIBERNATION
 source "drivers/soc/qcom/qseecom/Kconfig"
 source "drivers/soc/qcom/android/ion/Kconfig"
 
+source "drivers/soc/qcom/icnss/Kconfig"
 endmenu

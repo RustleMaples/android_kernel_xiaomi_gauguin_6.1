@@ -1,0 +1,4 @@
+config WCNSS_MEM_PRE_ALLOC
+	tristate "WCNSS memory pre-allocation driver"
+	help
+	  Pre-allocates memory buffers for WLAN driver use.
