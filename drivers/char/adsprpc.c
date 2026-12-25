@@ -62,6 +62,9 @@
 #ifndef DMA_ATTR_IOMMU_USE_UPSTREAM_HINT
 #define DMA_ATTR_IOMMU_USE_UPSTREAM_HINT 0
 #endif
+#ifndef DMA_ATTR_SKIP_ZEROING
+#define DMA_ATTR_SKIP_ZEROING 0
+#endif
 #ifndef VMID_SSC_Q6
 #define VMID_SSC_Q6 0x15
 #endif
@@ -2839,7 +2842,7 @@ static int fastrpc_init_process(struct fastrpc_file *fl,
 		inbuf.filelen = init->filelen;
 		fl->pd = 1;
 
-		VERIFY(err, access_ok(0, (void __user *)init->file,
+		VERIFY(err, access_ok((void __user *)init->file,
 			init->filelen));
 		if (err)
 			goto bail;
