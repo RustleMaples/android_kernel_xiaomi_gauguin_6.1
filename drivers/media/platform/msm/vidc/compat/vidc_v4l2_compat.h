@@ -4,6 +4,11 @@
 
 #include <linux/videodev2.h>
 #include <linux/v4l2-controls.h>
+#ifndef _VIDC_DDR_COMPAT_STUBS
+#define _VIDC_DDR_COMPAT_STUBS
+static inline int of_fdt_get_ddrrank(int ch) { return 2; }
+static inline int of_fdt_get_ddrtype(void) { return 0x07; }
+#endif
 #ifndef V4L2_CTRL_CLASS_MPEG
 #define V4L2_CTRL_CLASS_MPEG V4L2_CTRL_CLASS_CODEC
 #endif

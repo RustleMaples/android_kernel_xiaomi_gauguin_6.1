@@ -5,6 +5,7 @@
 
 #include <asm/dma-iommu.h>
 #include <linux/dma-buf.h>
+#include <linux/iosys-map.h>
 #include <linux/dma-direction.h>
 #include <linux/iommu.h>
 #include <linux/msm_dma_iommu_mapping.h>
@@ -432,7 +433,13 @@ static int alloc_dma_mem(size_t size, u32 align, u32 flags,
 
 	if (map_kernel) {
 		dma_buf_begin_cpu_access(dbuf, DMA_BIDIRECTIONAL);
-		mem->kvaddr = dma_buf_vmap(dbuf);
+		{
+			struct iosys_map map;
+			if (!dma_buf_vmap(dbuf, &map))
+				mem->kvaddr = map.vaddr;
+			else
+				mem->kvaddr = NULL;
+		}
 		if (!mem->kvaddr) {
 			s_vpr_e(sid, "Failed to map shared mem in kernel\n");
 			rc = -EIO;
@@ -469,7 +476,11 @@ static int free_dma_mem(struct msm_smem *mem, u32 sid)
 	}
 
 	if (mem->kvaddr) {
-		dma_buf_vunmap(mem->dma_buf, mem->kvaddr);
+		{
+			struct iosys_map map;
+			iosys_map_set_vaddr(&map, mem->kvaddr);
+			dma_buf_vunmap(mem->dma_buf, &map);
+		}
 		mem->kvaddr = NULL;
 		dma_buf_end_cpu_access(mem->dma_buf, DMA_BIDIRECTIONAL);
 	}

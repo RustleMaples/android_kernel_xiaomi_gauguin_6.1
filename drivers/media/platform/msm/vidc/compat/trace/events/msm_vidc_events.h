@@ -22,4 +22,6 @@
 #define trace_msm_vidc_perf_clock_scale(...)		do {} while (0)
 #define trace_msm_vidc_printf(...)			do {} while (0)
 
+#define trace_venus_hfi_var_done(...)			do {} while (0)
+
 #endif
