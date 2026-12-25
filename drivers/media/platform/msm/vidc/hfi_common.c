@@ -32,6 +32,24 @@
 #include <linux/fastcvpd.h>
 #include <linux/reset.h>
 #include "hfi_packetization.h"
+
+#ifndef SMEM_IMAGE_VERSION_TABLE
+#define SMEM_IMAGE_VERSION_TABLE 469
+#endif
+#ifndef CLKFLAG_RETAIN_PERIPH
+#define CLKFLAG_RETAIN_PERIPH	0x0
+#define CLKFLAG_NORETAIN_PERIPH	0x0
+#define CLKFLAG_RETAIN_MEM	0x0
+#define CLKFLAG_NORETAIN_MEM	0x0
+#endif
+static inline int clk_set_flags(struct clk *clk, unsigned long flags)
+{
+	return 0;
+}
+static inline int stm_log_inv_ts(u32 a, u32 b, const void *buf, size_t size)
+{
+	return (int)size;
+}
 #include "msm_vidc_debug.h"
 #include "hfi_common.h"
 #include "hfi_io_common.h"
