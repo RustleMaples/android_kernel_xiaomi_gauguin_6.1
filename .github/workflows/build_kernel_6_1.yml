@@ -141,7 +141,7 @@ jobs:
             CONFIG_QCOM_GLINK_PKT
             CONFIG_UIO_MSM_SHAREDMEM
             CONFIG_MEM_SHARE_QMI_SERVICE
-            CONFIG_QCOM_FASTRPC
+            CONFIG_MSM_ADSPRPC
             CONFIG_MSM_BT_POWER
             CONFIG_RC_CORE
             CONFIG_LIRC

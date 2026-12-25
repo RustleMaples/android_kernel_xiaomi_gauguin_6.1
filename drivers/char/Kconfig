@@ -491,4 +491,11 @@ config XLOGCHAR
     help
       Implements a high performance log driver
 
+config MSM_ADSPRPC
+	bool "Qualcomm ADSPRPC (/dev/adsprpc-smd) driver"
+	depends on RPMSG && QCOM_SECURE_BUFFER
+	help
+	  Qualcomm FastRPC/ADSPRPC driver providing /dev/adsprpc-smd and
+	  /dev/adsprpc-smd-secure for ADSP/CDSP/MDSP userspace daemons.
+
 endmenu
