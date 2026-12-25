@@ -356,11 +356,11 @@
 };
 
 &cdsp {
-	status = "disabled";
+	status = "okay";
 };
 
 &mpss {
-	status = "disabled";
+	status = "okay";
 };
 
 &pm6350_gpios {
@@ -477,6 +477,7 @@
 			qcom,en-skin-therm-mitigation;
 			qcom,sec-charger-config = <1>;
 			mi,support-ffc;
+			qcom,distinguish-qc-class-ab;
 			qcom,sw-jeita-enable;
 			qcom,lpd-disable;
 			qcom,battery-data = <&gauguin_batterydata>;
@@ -1328,7 +1329,7 @@
 };
 
 &wifi {
-	status = "disabled";
+	status = "okay";
 
 	vdd-0.8-cx-mx-supply = <&vreg_l4a>;
 	vdd-1.8-xo-supply = <&vreg_l7a>;
