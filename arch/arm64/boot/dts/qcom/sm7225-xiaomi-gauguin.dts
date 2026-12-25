@@ -475,8 +475,9 @@
 			qcom,fcc-step-size-ua = <100000>;
 			qcom,smb-internal-pull-kohm = <0>;
 			qcom,en-skin-therm-mitigation;
+			qcom,sec-charger-config = <1>;
+			mi,support-ffc;
 			qcom,sw-jeita-enable;
-			qcom,usb-pd-disable;
 			qcom,lpd-disable;
 			qcom,battery-data = <&gauguin_batterydata>;
 			qcom,thermal-mitigation = <3000000 2800000 2600000 2400000 2200000 2100000 2000000 1800000 1600000 1500000 1400000 1200000 1000000 900000 800000 500000>;
@@ -627,6 +628,75 @@
 			qcom,chg-sdam@b000 {
 				reg = <0xb000 0x100>;
 			};
+
+			smb5_vbus: qcom,smb5-vbus {
+			};
+
+			smb5_vconn: qcom,smb5-vconn {
+			};
+		};
+
+		pm7250b_pdphy: qcom,usb-pdphy@1700 {
+			compatible = "qcom,qpnp-pdphy";
+			reg = <0x1700 0x100>;
+			interrupts = <0x2 0x17 0x0 IRQ_TYPE_EDGE_RISING>,
+				     <0x2 0x17 0x1 IRQ_TYPE_EDGE_RISING>,
+				     <0x2 0x17 0x2 IRQ_TYPE_EDGE_RISING>,
+				     <0x2 0x17 0x3 IRQ_TYPE_EDGE_RISING>,
+				     <0x2 0x17 0x4 IRQ_TYPE_EDGE_RISING>,
+				     <0x2 0x17 0x5 IRQ_TYPE_EDGE_RISING>,
+				     <0x2 0x17 0x6 IRQ_TYPE_EDGE_RISING>,
+				     <0x2 0x17 0x7 IRQ_TYPE_EDGE_RISING>;
+			interrupt-names = "sig-tx",
+					  "sig-rx",
+					  "msg-tx",
+					  "msg-rx",
+					  "msg-tx-failed",
+					  "msg-tx-discarded",
+					  "msg-rx-discarded",
+					  "fr-swap";
+			vdd-pdphy-supply = <&vreg_l3a>;
+			vbus-supply = <&smb5_vbus>;
+			vconn-supply = <&smb5_vconn>;
+			io-channels = <&pm7250b_charger PSY_IIO_PD_ACTIVE>,
+				      <&pm7250b_charger PSY_IIO_TYPEC_CC_ORIENTATION>,
+				      <&pm7250b_charger PSY_IIO_CONNECTOR_TYPE>,
+				      <&pm7250b_charger PSY_IIO_TYPEC_POWER_ROLE>,
+				      <&pm7250b_charger PSY_IIO_PD_USB_SUSPEND_SUPPORTED>,
+				      <&pm7250b_charger PSY_IIO_TYPEC_SRC_RP>,
+				      <&pm7250b_charger PSY_IIO_PD_IN_HARD_RESET>,
+				      <&pm7250b_charger PSY_IIO_PD_CURRENT_MAX>,
+				      <&pm7250b_charger PSY_IIO_PR_SWAP>,
+				      <&pm7250b_charger PSY_IIO_PD_VOLTAGE_MIN>,
+				      <&pm7250b_charger PSY_IIO_PD_VOLTAGE_MAX>,
+				      <&pm7250b_charger PSY_IIO_USB_REAL_TYPE>,
+				      <&pm7250b_charger PSY_IIO_TYPEC_MODE>,
+				      <&pm7250b_charger PSY_IIO_PE_START>,
+				      <&pm7250b_charger PSY_IIO_REVERSE_QUICK_CHARGE_EVENT>,
+				      <&pm7250b_charger PSY_IIO_LIMIT_IBUS>,
+				      <&pm7250b_charger PSY_IIO_DECREASE_VOLT>,
+				      <&pm7250b_charger PSY_IIO_REVERSE_QUICK_CHARGE>;
+			io-channel-names = "pd_active",
+					   "typec_cc_orientation",
+					   "connector_type",
+					   "typec_power_role",
+					   "pd_usb_suspend_supported",
+					   "typec_src_rp",
+					   "pd_in_hard_reset",
+					   "pr_current_max",
+					   "pr_swap",
+					   "pd_voltage_min",
+					   "pd_voltage_max",
+					   "real_type",
+					   "typec_mode",
+					   "pe_start",
+					   "reverse_quick_charge_event",
+					   "pd_ibus_limit",
+					   "decrease_volt",
+					   "reverse_quick_charge";
+			qcom,default-sink-caps = <5000 3000>,
+						 <9000 3000>,
+						 <12000 2250>;
 		};
 
 		pm7250b_qg: qpnp-qg {
@@ -682,6 +752,7 @@
 				90 26
 				95 10
 				99 5>;
+			qcom,batterysecret-support;
 			qcom,qg-fast-chg-config;
 
 			qcom,qgauge@4800 {

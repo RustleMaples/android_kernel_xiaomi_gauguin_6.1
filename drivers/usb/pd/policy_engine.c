@@ -614,6 +614,9 @@ int usbpd_get_psy_iio_property(struct usbpd *pd,
 {
 	int ret, value;
 
+	if (IS_ERR_OR_NULL(pd->iio_channels[prop]))
+		return -ENODEV;
+
 	ret = iio_read_channel_processed(pd->iio_channels[prop], &value);
 	if (ret < 0) {
 		usbpd_err(&pd->dev, "failed to get IIO property: %d\n", prop);
@@ -628,6 +631,9 @@ int usbpd_set_psy_iio_property(struct usbpd *pd,
 		enum iio_psy_property prop, union power_supply_propval *val)
 {
 	int ret;
+
+	if (IS_ERR_OR_NULL(pd->iio_channels[prop]))
+		return -ENODEV;
 
 	ret = iio_write_channel_raw(pd->iio_channels[prop], val->intval);
 	if (ret < 0) {
@@ -6149,9 +6155,16 @@ struct usbpd *usbpd_create(struct device *parent,
 		pd->iio_channels[i] = devm_iio_channel_get(parent,
 						usbpd_iio_channel_map[i]);
 		if (IS_ERR(pd->iio_channels[i])) {
+			ret = PTR_ERR(pd->iio_channels[i]);
+			if (i == PSY_IIO_LC_CID_STA && ret != -EPROBE_DEFER) {
+				usbpd_warn(&pd->dev,
+					"optional %s iio channel unavailable: %d\n",
+					usbpd_iio_channel_map[i], ret);
+				pd->iio_channels[i] = NULL;
+				continue;
+			}
 			usbpd_err(&pd->dev, "failed to get %s iio channel\n",
 						usbpd_iio_channel_map[i]);
-			ret = PTR_ERR(pd->iio_channels[i]);
 			goto put_psy;
 		}
 	}
