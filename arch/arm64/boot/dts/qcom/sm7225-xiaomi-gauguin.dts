@@ -1813,6 +1813,57 @@
 		};
 	};
 
+	smb1396: qcom,smb1396@34 {
+		compatible = "qcom,i2c-pmic";
+		reg = <0x34>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		interrupt-controller;
+		#interrupt-cells = <3>;
+		interrupt-parent = <&spmi_bus>;
+		interrupts = <0x2 0xc5 0x0 IRQ_TYPE_LEVEL_LOW>;
+		interrupt-names = "smb1396";
+		qcom,periph-map = <0x6 0x26 0x27>;
+		qcom,enable-toggle-stat;
+		status = "okay";
+
+		smb1396_div2_cp_master: qcom,div2_cp {
+			compatible = "qcom,smb1396-div2-cp-master";
+			io-channels = <&pm7250b_adc ADC5_AMUX_THM2>,
+				      <&pm7250b_charger PSY_IIO_USB_REAL_TYPE>,
+				      <&pm7250b_charger PSY_IIO_ADAPTER_CC_MODE>,
+				      <&pm7250b_charger PSY_IIO_PD_CURRENT_MAX>,
+				      <&pm7250b_charger PSY_IIO_USB_INPUT_CURRENT_SETTLED>,
+				      <&pm7250b_charger PSY_IIO_SMB_EN_MODE>,
+				      <&pm7250b_charger PSY_IIO_SMB_EN_REASON>;
+			io-channel-names = "die_temp",
+					   "real_type",
+					   "adapter_cc_mode",
+					   "pd_current_max",
+					   "input_current_settled",
+					   "smb_en_mode",
+					   "smb_en_reason";
+			interrupts = <0x26 0x1 IRQ_TYPE_EDGE_RISING>,
+				     <0x26 0x3 IRQ_TYPE_EDGE_RISING>,
+				     <0x26 0x5 IRQ_TYPE_EDGE_RISING>,
+				     <0x26 0x7 IRQ_TYPE_EDGE_RISING>,
+				     <0x27 0x5 IRQ_TYPE_EDGE_RISING>,
+				     <0x27 0x6 IRQ_TYPE_EDGE_RISING>,
+				     <0x27 0x7 IRQ_TYPE_EDGE_RISING>;
+			interrupt-names = "temp-shdwn",
+					  "div2-irev",
+					  "usbin-uv",
+					  "usbin-ov",
+					  "div2-ilim",
+					  "div2-win-uv",
+					  "div2-win-ov";
+			qcom,parallel-input-mode = <1>;
+			qcom,parallel-output-mode = <2>;
+			qcom,div2-cp-min-ilim-ua = <750000>;
+			status = "okay";
+		};
+	};
+
 	bq25970-standalone@66 {
 		compatible = "ti,bq2597x-standalone";
 		reg = <0x66>;
