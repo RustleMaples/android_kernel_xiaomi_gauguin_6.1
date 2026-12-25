@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config MSM_VIDC_V4L2
+	bool "Qualcomm MSM V4L2 Video Codec (msm_vidc) driver"
+	depends on VIDEO_DEV && ION
+	select VIDEOBUF2_V4L2
+	help
+	  Qualcomm V4L2 video encoder/decoder driver providing /dev/video32 and
+	  /dev/video33.

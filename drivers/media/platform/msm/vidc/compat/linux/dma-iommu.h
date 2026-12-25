@@ -1,0 +1,3 @@
+#ifndef _COMPAT_LINUX_DMA_IOMMU_H
+#define _COMPAT_LINUX_DMA_IOMMU_H
+#endif

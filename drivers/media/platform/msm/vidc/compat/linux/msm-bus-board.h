@@ -1,0 +1,3 @@
+#ifndef _COMPAT_LINUX_MSM_BUS_BOARD_H
+#define _COMPAT_LINUX_MSM_BUS_BOARD_H
+#endif

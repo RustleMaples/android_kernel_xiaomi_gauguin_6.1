@@ -1,0 +1,3 @@
+#ifndef _COMPAT_LINUX_FASTCVPD_H
+#define _COMPAT_LINUX_FASTCVPD_H
+#endif
