@@ -33,3 +33,4 @@ obj-$(CONFIG_QLGE)		+= qlge/
 #MIUI ADD: MiSight_LogEnhance
 obj-$(CONFIG_MIEV)		+= miev/
 # END MiSight_LogEnhance
+obj-$(CONFIG_QCA_CLD_WLAN) += qcacld-3.0/

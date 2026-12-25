@@ -84,4 +84,6 @@ source "drivers/staging/vme_user/Kconfig"
 
 source "drivers/staging/miev/Kconfig"
 
+source "drivers/staging/qcacld-3.0/Kconfig"
+
 endif # STAGING
