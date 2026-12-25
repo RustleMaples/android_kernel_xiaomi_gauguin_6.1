@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
 ccflags-y += -I$(srctree)/drivers/media/platform/msm/vidc/compat \
+	     -include $(srctree)/drivers/media/platform/msm/vidc/compat/vidc_v4l2_compat.h \
 	     -I$(srctree)/drivers/media/platform/msm/vidc \
 	     -I$(srctree)/drivers/soc/qcom/android/ion \
 	     -I$(srctree)/drivers/soc/qcom/android/uapi \

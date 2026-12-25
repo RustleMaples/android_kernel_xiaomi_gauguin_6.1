@@ -1,6 +1,10 @@
 #ifndef _COMPAT_TRACE_MSM_VIDC_EVENTS_H
 #define _COMPAT_TRACE_MSM_VIDC_EVENTS_H
 
+#ifndef MAX_TRACER_LOG_LENGTH
+#define MAX_TRACER_LOG_LENGTH 256
+#endif
+
 #define trace_msm_smem_buffer_dma_op_end(...)		do {} while (0)
 #define trace_msm_smem_buffer_dma_op_start(...)		do {} while (0)
 #define trace_msm_smem_buffer_iommu_op_end(...)		do {} while (0)
