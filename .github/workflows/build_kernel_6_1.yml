@@ -157,8 +157,8 @@ jobs:
             CONFIG_QCOM_FSA4480_I2C
             CONFIG_CFG80211
             CONFIG_MAC80211
-            CONFIG_ATH10K
-            CONFIG_ATH10K_SNOC
+            CONFIG_ICNSS
+            CONFIG_ICNSS_QMI
             CONFIG_QCOM_IPA
             CONFIG_RMNET
           )
