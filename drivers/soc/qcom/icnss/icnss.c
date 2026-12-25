@@ -46,6 +46,44 @@
 #include <soc/qcom/ramdump.h>
 #include "icnss_private.h"
 #include "icnss_qmi.h"
+#include <linux/qcom_scm.h>
+
+static int hyp_assign_phys(phys_addr_t addr, u64 size,
+			   u32 *source_vm_list, int source_nelems,
+			   int *dest_vmids, int *dest_perms, int dest_nelems)
+{
+	u64 src = 0;
+	struct qcom_scm_vmperm dst[4];
+	int i;
+
+	if (dest_nelems > ARRAY_SIZE(dst))
+		return -EINVAL;
+	for (i = 0; i < source_nelems; i++)
+		src |= BIT_ULL(source_vm_list[i]);
+	for (i = 0; i < dest_nelems; i++) {
+		dst[i].vmid = dest_vmids[i];
+		dst[i].perm = dest_perms[i];
+	}
+	return qcom_scm_assign_mem(addr, size, &src, dst, dest_nelems);
+}
+
+#ifndef ADC_VBAT_SNS
+#define ADC_VBAT_SNS 0
+#endif
+static inline struct adc_tm_chip *get_adc_tm(struct device *dev, const char *name)
+{
+	return ERR_PTR(-ENODEV);
+}
+static inline int adc_tm5_channel_measure(struct adc_tm_chip *chip,
+					  struct adc_tm_param *param)
+{
+	return -ENODEV;
+}
+static inline int adc_tm5_disable_chan_meas(struct adc_tm_chip *chip,
+					    struct adc_tm_param *param)
+{
+	return 0;
+}
 
 #define MAX_PROP_SIZE			32
 #define NUM_LOG_PAGES			10
@@ -4118,4 +4156,4 @@ module_init(icnss_initialize);
 module_exit(icnss_exit);
 
 MODULE_LICENSE("GPL v2");
-MODULE_DESCRIPTION(DEVICE "iCNSS CORE platform driver");
+MODULE_DESCRIPTION("iCNSS CORE platform driver");
