@@ -927,6 +927,7 @@ static struct platform_driver ipa_driver = {
 	.shutdown	= ipa_shutdown,
 	.driver	= {
 		.name		= "ipa",
+		.probe_type	= PROBE_PREFER_ASYNCHRONOUS,
 		.pm		= &ipa_pm_ops,
 		.of_match_table	= ipa_match,
 		.dev_groups	= ipa_attribute_groups,
