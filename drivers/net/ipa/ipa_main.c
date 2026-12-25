@@ -13,6 +13,7 @@
 #include <linux/firmware.h>
 #include <linux/module.h>
 #include <linux/delay.h>
+#include <linux/workqueue.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/of_address.h>
@@ -735,6 +736,38 @@ static void ipa_validate_build(void)
  * the GSI layer and signals it has finished by sending an SMP2P interrupt
  * to the AP; this triggers the start if IPA setup.
  */
+static struct ipa *ipa_fw_pending;
+
+static void ipa_fw_work_fn(struct work_struct *work)
+{
+	struct ipa *ipa = ipa_fw_pending;
+	struct device *dev;
+	int ret;
+
+	if (!ipa)
+		return;
+	dev = &ipa->pdev->dev;
+
+	ret = pm_runtime_get_sync(dev);
+	if (ret < 0) {
+		pm_runtime_put_noidle(dev);
+		dev_err(dev, "error %d resuming IPA for firmware load\n", ret);
+		return;
+	}
+
+	ret = ipa_firmware_load(dev);
+	if (!ret) {
+		ret = ipa_setup(ipa);
+		if (ret)
+			dev_err(dev, "error %d setting up IPA\n", ret);
+	}
+
+	pm_runtime_mark_last_busy(dev);
+	(void)pm_runtime_put_autosuspend(dev);
+}
+
+static DECLARE_WORK(ipa_fw_work, ipa_fw_work_fn);
+
 static int ipa_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -834,13 +867,8 @@ static int ipa_probe(struct platform_device *pdev)
 	/* Otherwise we need to load the firmware and have Trust Zone validate
 	 * and install it.  If that succeeds we can proceed with setup.
 	 */
-	ret = ipa_firmware_load(dev);
-	if (ret)
-		goto err_deconfig;
-
-	ret = ipa_setup(ipa);
-	if (ret)
-		goto err_deconfig;
+	ipa_fw_pending = ipa;
+	schedule_work(&ipa_fw_work);
 done:
 	pm_runtime_mark_last_busy(dev);
 	(void)pm_runtime_put_autosuspend(dev);
@@ -873,6 +901,9 @@ err_power_exit:
 static int ipa_remove(struct platform_device *pdev)
 {
 	struct ipa *ipa = dev_get_drvdata(&pdev->dev);
+
+	cancel_work_sync(&ipa_fw_work);
+	ipa_fw_pending = NULL;
 	struct ipa_power *power = ipa->power;
 	struct device *dev = &pdev->dev;
 	int ret;
@@ -939,7 +970,6 @@ static struct platform_driver ipa_driver = {
 	.shutdown	= ipa_shutdown,
 	.driver	= {
 		.name		= "ipa",
-		.probe_type	= PROBE_PREFER_ASYNCHRONOUS,
 		.pm		= &ipa_pm_ops,
 		.of_match_table	= ipa_match,
 		.dev_groups	= ipa_attribute_groups,
