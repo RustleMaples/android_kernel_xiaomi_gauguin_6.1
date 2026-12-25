@@ -875,8 +875,6 @@ done:
 
 	return 0;
 
-err_deconfig:
-	ipa_deconfig(ipa);
 err_power_put:
 	pm_runtime_put_noidle(dev);
 	ipa_smp2p_exit(ipa);
