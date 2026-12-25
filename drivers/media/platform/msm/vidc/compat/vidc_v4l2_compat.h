@@ -4,6 +4,12 @@
 
 #include <linux/videodev2.h>
 #include <linux/v4l2-controls.h>
+#ifndef V4L2_CTRL_CLASS_MPEG
+#define V4L2_CTRL_CLASS_MPEG V4L2_CTRL_CLASS_CODEC
+#endif
+#ifndef VFL_TYPE_GRABBER
+#define VFL_TYPE_GRABBER VFL_TYPE_VIDEO
+#endif
 #include <linux/dma-mapping.h>
 
 #ifndef DMA_ATTR_DELAYED_UNMAP
@@ -103,9 +109,6 @@
 
 #ifndef V4L2_CID_MPEG_VIDC_VIDEO_IDR_PERIOD
 #define V4L2_CID_MPEG_VIDC_VIDEO_IDR_PERIOD   (V4L2_CID_MPEG_MSM_VIDC_BASE+5)
-#endif
-#ifndef V4L2_CID_MPEG_VIDC_VIDEO_STREAM_OUTPUT_MODE
-#define V4L2_CID_MPEG_VIDC_VIDEO_STREAM_OUTPUT_MODE \
 #endif
 
 /* Qualcomm VIDC controls extracted from 4.19 v4l2-controls.h */
