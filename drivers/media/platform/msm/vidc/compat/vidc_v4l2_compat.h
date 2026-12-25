@@ -43,12 +43,8 @@ static inline int of_fdt_get_ddrtype(void) { return 0x07; }
 #define VFL_TYPE_GRABBER VFL_TYPE_VIDEO
 #endif
 #include <linux/dma-mapping.h>
-
 #ifndef DMA_ATTR_DELAYED_UNMAP
-#define DMA_ATTR_DELAYED_UNMAP 0
-#endif
-#ifndef DMA_ATTR_IOMMU_USE_UPSTREAM_HINT
-#define DMA_ATTR_IOMMU_USE_UPSTREAM_HINT 0
+#include <linux/qcom-dma-mapping.h>
 #endif
 
 /* Qualcomm V4L2 definitions extracted from 4.19 videodev2.h */
