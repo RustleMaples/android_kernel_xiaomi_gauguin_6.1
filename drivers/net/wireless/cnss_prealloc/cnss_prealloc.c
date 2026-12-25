@@ -13,6 +13,14 @@
 #endif
 #include <net/cnss_prealloc.h>
 
+struct stack_trace {
+	unsigned int nr_entries, max_entries;
+	unsigned long *entries;
+	int skip;
+};
+static inline void save_stack_trace(struct stack_trace *trace) {}
+static inline void print_stack_trace(struct stack_trace *trace, int spaces) {}
+
 static DEFINE_SPINLOCK(alloc_lock);
 
 #ifdef CONFIG_SLUB_DEBUG
@@ -306,4 +314,4 @@ module_init(wcnss_pre_alloc_init);
 module_exit(wcnss_pre_alloc_exit);
 
 MODULE_LICENSE("GPL v2");
-MODULE_DESCRIPTION(DEVICE "WCNSS Prealloc Driver");
+MODULE_DESCRIPTION("WCNSS Prealloc Driver");
