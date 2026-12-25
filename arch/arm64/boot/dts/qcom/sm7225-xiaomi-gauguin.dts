@@ -1,3 +1,4 @@
+#include <dt-bindings/clock/qcom,videocc-sm6350.h>
 // SPDX-License-Identifier: BSD-3-Clause
 /*
  * Phase 1 minimal boot Device Tree for Xiaomi Redmi Note 9 Pro 5G (gauguin / SM7225)
@@ -1092,6 +1093,18 @@
 };
 
 &soc {
+	videocc: clock-controller@aaf0000 {
+		compatible = "qcom,sm6350-videocc";
+		reg = <0 0x0aaf0000 0 0x10000>;
+		clocks = <&rpmhcc RPMH_CXO_CLK>,
+			 <&sleep_clk>,
+			 <&gcc GCC_VIDEO_AHB_CLK>;
+		clock-names = "bi_tcxo", "sleep_clk", "cfg_ahb";
+		#clock-cells = <1>;
+		#reset-cells = <1>;
+		#power-domain-cells = <1>;
+	};
+
 	qcom,msm-adsprpc-mem {
 		compatible = "qcom,msm-adsprpc-mem-region";
 		memory-region = <&adsp_mem>;
@@ -1480,8 +1493,9 @@
 	vdda-phy-dpdm-supply = <&vreg_l3a>;
 };
 
+/* Stock WLAN.HL.3.3.1 firmware crashes ath10k_snoc; keep disabled until icnss + qcacld-3.0 */
 &wifi {
-	status = "okay";
+	status = "disabled";
 
 	vdd-0.8-cx-mx-supply = <&vreg_l4a>;
 	vdd-1.8-xo-supply = <&vreg_l7a>;

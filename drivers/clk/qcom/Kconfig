@@ -780,6 +780,13 @@ config SM_GPUCC_6350
 	  Say Y if you want to support graphics controller devices and
 	  functionality such as 3D graphics.
 
+config SM_VIDEOCC_6350
+	tristate "SM6350 Video Clock Controller"
+	depends on SM_GCC_6350
+	help
+	  Support for the video clock controller on SM6350/SM7225 devices.
+	  Say Y if you want to support video codec devices.
+
 config SM_GPUCC_8150
 	tristate "SM8150 Graphics Clock Controller"
 	select SM_GCC_8150
