@@ -471,6 +471,19 @@ static void dpm_show_time(ktime_t starttime, pm_message_t state, int error,
 		  usecs / USEC_PER_MSEC, usecs % USEC_PER_MSEC);
 }
 
+static const char *pm_hang_dev;
+static const char *pm_hang_info;
+static unsigned int pm_hang_event;
+static pm_callback_t pm_hang_cb;
+static void pm_hang_timer_fn(struct timer_list *t)
+{
+	pr_emerg("PM-HANG: callback stuck >4s in %s%s %s (%pS)\n",
+		 pm_hang_info ?: "", pm_verb(pm_hang_event),
+		 pm_hang_dev ?: "?", pm_hang_cb);
+	panic("PM-HANG: %s (%pS)", pm_hang_dev ?: "?", pm_hang_cb);
+}
+static DEFINE_TIMER(pm_hang_timer, pm_hang_timer_fn);
+
 static int dpm_run_callback(pm_callback_t cb, struct device *dev,
 			    pm_message_t state, const char *info)
 {
@@ -483,13 +496,21 @@ static int dpm_run_callback(pm_callback_t cb, struct device *dev,
 	calltime = initcall_debug_start(dev, cb);
 
 	pm_dev_dbg(dev, state, info);
-	if (pm_debug_messages_on)
+	if (pm_debug_messages_on) {
 		pr_info("PM-TRACE: enter %s%s %s (%pS)\n", info ?: "", pm_verb(state.event), dev_name(dev), cb);
+		pm_hang_dev = dev_name(dev);
+		pm_hang_info = info;
+		pm_hang_event = state.event;
+		pm_hang_cb = cb;
+		mod_timer(&pm_hang_timer, jiffies + 4 * HZ);
+	}
 	trace_device_pm_callback_start(dev, info, state.event);
 	error = cb(dev);
 	trace_device_pm_callback_end(dev, error);
-	if (pm_debug_messages_on)
+	if (pm_debug_messages_on) {
+		del_timer_sync(&pm_hang_timer);
 		pr_info("PM-TRACE: exit  %s%s %s rc=%d\n", info ?: "", pm_verb(state.event), dev_name(dev), error);
+	}
 	suspend_report_result(dev, cb, error);
 
 	initcall_debug_report(dev, calltime, cb, error);
