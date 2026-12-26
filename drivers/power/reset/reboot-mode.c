@@ -102,6 +102,7 @@ int reboot_mode_register(struct reboot_mode_driver *reboot)
 	}
 
 	reboot->reboot_notifier.notifier_call = reboot_mode_notify;
+	reboot->reboot_notifier.priority = 100;
 	register_reboot_notifier(&reboot->reboot_notifier);
 
 	return 0;
