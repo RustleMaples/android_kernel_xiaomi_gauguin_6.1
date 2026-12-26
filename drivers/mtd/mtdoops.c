@@ -459,15 +459,17 @@ static void mtdoops_do_dump(struct kmsg_dumper *dumper,
 			reason, MTDOOPS_TYPE_DMESG,
 			cxt->nextcount, cxt->nextpage);
 
-	pmsg_buffer_start = phys_to_virt(
-		(cxt->pmsg_data.mem_address + cxt->pmsg_data.mem_size)-
-		cxt->pmsg_data.pmsg_size);
+	if (cxt->pmsg_data.mem_address && cxt->pmsg_data.pmsg_size &&
+	    cxt->pmsg_data.mem_size >= cxt->pmsg_data.pmsg_size) {
+		pmsg_buffer_start = phys_to_virt(
+			(cxt->pmsg_data.mem_address + cxt->pmsg_data.mem_size) -
+			cxt->pmsg_data.pmsg_size);
+		p_hdr = (struct pmsg_buffer_hdr *)pmsg_buffer_start;
+		pr_err("mtdoops_do_dump pmsg paddr = 0x%p \n",
+				pmsg_buffer_start);
+	}
 
-	p_hdr = (struct pmsg_buffer_hdr *)pmsg_buffer_start;
-	pr_err("mtdoops_do_dump pmsg paddr = 0x%p \n",
-			pmsg_buffer_start);
-
-	if(p_hdr->sig == 0x43474244) {
+	if (p_hdr && p_hdr->sig == 0x43474244) {
 		void *oopsbuf = cxt->oops_buf + (MTDOOPS_HEADER_SIZE + ret_len);
 		uint8_t *p_buff_end = (uint8_t *)p_hdr->data + atomic_read(&p_hdr->size);
 		int pmsg_cp_size = 0;
@@ -517,6 +519,10 @@ static int mtdoops_reboot_nb_handle(struct notifier_block *this,
 	else if(event == SYS_POWER_OFF)
 		reason = MTD_DUMP_POWEROFF;
 	else
+		return NOTIFY_OK;
+
+	/* Do not block or crash clean reboot/bootloader transitions */
+	if (reason == MTD_DUMP_RESTART)
 		return NOTIFY_OK;
 
 	mtdoops_do_dump(&cxt->dump, reason);
