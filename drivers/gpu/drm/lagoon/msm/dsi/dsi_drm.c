@@ -1292,6 +1292,21 @@ int dsi_connector_get_modes(struct drm_connector *connector, void *data,
 	edid.width_cm = (connector->display_info.width_mm) / 10;
 	edid.height_cm = (connector->display_info.height_mm) / 10;
 
+	{
+		struct drm_display_mode *pm, *first_m = NULL;
+		bool has_pref = false;
+		list_for_each_entry(pm, &connector->probed_modes, head) {
+			if (!first_m)
+				first_m = pm;
+			if (pm->type & DRM_MODE_TYPE_PREFERRED) {
+				has_pref = true;
+				break;
+			}
+		}
+		if (!has_pref && first_m)
+			first_m->type |= DRM_MODE_TYPE_PREFERRED;
+	}
+
 	dsi_drm_update_dtd(&edid, modes, count, width_mm, height_mm);
 	dsi_drm_update_checksum(&edid);
 	rc =  drm_connector_update_edid_property(connector, &edid);
