@@ -1520,3 +1520,9 @@ error:
 	return result;
 }
 postcore_initcall(thermal_init);
+
+struct class *thermal_class_get(void)
+{
+	return &thermal_class;
+}
+EXPORT_SYMBOL_GPL(thermal_class_get);
