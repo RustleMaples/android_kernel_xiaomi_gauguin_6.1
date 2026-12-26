@@ -1,4 +1,4 @@
-name: Build Linux 6.1 Kernel for gauguin (Phase 1 No-Root)
+name: Build Linux 6.1 Kernel for gauguin (KernelSU)
 
 on:
   workflow_dispatch:
@@ -21,6 +21,10 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+
+      - name: 1.5. Integrate Official KernelSU (tiann/KernelSU)
+        run: |
+          curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s
 
       - name: 2. Install build dependencies
         run: |
@@ -133,6 +137,7 @@ jobs:
             CONFIG_QCOM_POWER_SUPPLY
             CONFIG_QPNP_SMB5
             CONFIG_QPNP_QG
+            CONFIG_KSU
             CONFIG_INPUT_AW8624_HAPTIC
             CONFIG_QCOM_Q6V5_PAS
             CONFIG_QRTR
@@ -301,9 +306,9 @@ jobs:
           cp out/arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin.dtb AnyKernel3/dtb
           rm -rf AnyKernel3/ramdisk/* AnyKernel3/patch/*
           cat > AnyKernel3/anykernel.sh <<'AKSH'
-          ### AnyKernel3 Ramdisk-Free Kernel/DTB Swap (gauguin Linux 6.1 Phase 1, No-Root)
+          ### AnyKernel3 Ramdisk-Free Kernel/DTB Swap (gauguin Linux 6.1 Phase 1, KernelSU)
           properties() { '
-          kernel.string=gauguin-6.1-p1-noroot by RustleMaples
+          kernel.string=gauguin-6.1-p1-ksu by RustleMaples
           do.devicecheck=1
           do.modules=0
           do.systemless=0
@@ -332,14 +337,14 @@ jobs:
           chmod 0755 AnyKernel3/anykernel.sh
           cd AnyKernel3
           rm -rf .git README.md
-          zip -r1 "$GITHUB_WORKSPACE/gauguin-6.1-p1-noroot.zip" ./*
+          zip -r1 "$GITHUB_WORKSPACE/gauguin-6.1-p1-ksu.zip" ./*
 
       - name: 8. Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: gauguin-6.1-p1-noroot
+          name: gauguin-6.1-p1-ksu
           path: |
-            ${{ github.workspace }}/gauguin-6.1-p1-noroot.zip
+            ${{ github.workspace }}/gauguin-6.1-p1-ksu.zip
             ${{ github.workspace }}/out/dtbo.img
             ${{ github.workspace }}/out/arch/arm64/boot/Image
             ${{ github.workspace }}/out/arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin.dtb
@@ -350,8 +355,8 @@ jobs:
         run: |
           TAG="p1-${{ github.run_number }}-${GITHUB_SHA::7}"
           gh release create "$TAG" \
-            "$GITHUB_WORKSPACE/gauguin-6.1-p1-noroot.zip" \
+            "$GITHUB_WORKSPACE/gauguin-6.1-p1-ksu.zip" \
             "$GITHUB_WORKSPACE/out/dtbo.img" \
             "$GITHUB_WORKSPACE/out/arch/arm64/boot/dts/qcom/sm7225-xiaomi-gauguin.dtb" \
-            --title "gauguin Linux 6.1 Phase 1 No-Root ($TAG)" \
-            --notes "Phase 1 minimal boot test (built-in UFS/USB/SM6350/pstore/simplefb, clean dtbo.img, no root). Backup boot & dtbo before flashing!"
+            --title "gauguin Linux 6.1 KernelSU ($TAG)" \
+            --notes "Phase 1 minimal boot test (built-in UFS/USB/SM6350/pstore/simplefb, clean dtbo.img, official KernelSU). Backup boot & dtbo before flashing!"
