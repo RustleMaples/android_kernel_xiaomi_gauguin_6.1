@@ -40427,6 +40427,17 @@ enum wmi_sta_ps_scheme_cfg {
 #define WMI_COEX_SET_TRAFFIC_SHAPING_MODE 0xFFFF0200
 #endif
 
+
+#ifndef WMI_GET_HW_RATECODE_VERSION
+#define WMI_GET_HW_RATECODE_VERSION(_rcode) (((_rcode) >> 28) & 0x7)
+#endif
+#ifndef WMI_GET_HW_RATECODE_BW_V1
+#define WMI_GET_HW_RATECODE_BW_V1(_rcode) (((_rcode) >> 12) & 0x7)
+#endif
+#ifndef WMI_GET_HW_RATECODE_GI_V1
+#define WMI_GET_HW_RATECODE_GI_V1(_rcode) (((_rcode) >> 15) & 0x3)
+#endif
+
 #endif /*_WMI_UNIFIED_H_*/
 
 /**@}*/

@@ -1314,7 +1314,7 @@ static bool put_wifi_iface_stats(struct wifi_interface_stats *if_stat,
 			link_stats->rx_leak_window) ||
 	    nla_put_s32(vendor_event,
 			QCA_WLAN_VENDOR_ATTR_LL_STATS_IFACE_NF_CAL_VAL,
-			link_stats->nf_cal_val) ||
+			0) ||
 	    hdd_wlan_nla_put_u64(vendor_event,
 			QCA_WLAN_VENDOR_ATTR_LL_STATS_IFACE_AVERAGE_TSF_OFFSET,
 			average_tsf_offset) ||
