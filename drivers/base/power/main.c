@@ -30,6 +30,7 @@
 #include <linux/sched/debug.h>
 #include <linux/async.h>
 #include <linux/suspend.h>
+#include <linux/moduleparam.h>
 #include <trace/events/power.h>
 #include <linux/cpufreq.h>
 #include <linux/devfreq.h>
@@ -471,6 +472,10 @@ static void dpm_show_time(ktime_t starttime, pm_message_t state, int error,
 		  usecs / USEC_PER_MSEC, usecs % USEC_PER_MSEC);
 }
 
+static int pm_abort_at;
+module_param_named(pm_abort_at, pm_abort_at, int, 0644);
+static int pm_cb_seq;
+
 static const char *pm_hang_dev;
 static const char *pm_hang_info;
 static unsigned int pm_hang_event;
@@ -496,8 +501,12 @@ static int dpm_run_callback(pm_callback_t cb, struct device *dev,
 	calltime = initcall_debug_start(dev, cb);
 
 	pm_dev_dbg(dev, state, info);
+	if (pm_abort_at > 0 && (state.event & PM_EVENT_SUSPEND) && ++pm_cb_seq >= pm_abort_at) {
+		pr_info("PM-ABORT: #%d %s%s %s (%pS)\n", pm_cb_seq, info ?: "", pm_verb(state.event), dev_name(dev), cb);
+		return -EBUSY;
+	}
 	if (pm_debug_messages_on) {
-		pr_info("PM-TRACE: enter %s%s %s (%pS)\n", info ?: "", pm_verb(state.event), dev_name(dev), cb);
+		pr_info("PM-TRACE: #%d enter %s%s %s (%pS)\n", pm_cb_seq, info ?: "", pm_verb(state.event), dev_name(dev), cb);
 		pm_hang_dev = dev_name(dev);
 		pm_hang_info = info;
 		pm_hang_event = state.event;
@@ -1869,8 +1878,16 @@ static int device_prepare(struct device *dev, pm_message_t state)
 	if (!callback && dev->driver && dev->driver->pm)
 		callback = dev->driver->pm->prepare;
 
-	if (callback)
-		ret = callback(dev);
+	if (callback) {
+		if (pm_abort_at > 0 && ++pm_cb_seq >= pm_abort_at) {
+			pr_info("PM-ABORT: prepare #%d %s (%pS)\n", pm_cb_seq, dev_name(dev), callback);
+			ret = -EBUSY;
+		} else {
+			if (pm_debug_messages_on)
+				pr_info("PM-TRACE: prepare #%d %s (%pS)\n", pm_cb_seq, dev_name(dev), callback);
+			ret = callback(dev);
+		}
+	}
 
 unlock:
 	device_unlock(dev);
@@ -1905,6 +1922,7 @@ int dpm_prepare(pm_message_t state)
 {
 	int error = 0;
 
+	pm_cb_seq = 0;
 	trace_suspend_resume(TPS("dpm_prepare"), state.event, true);
 	might_sleep();
 
