@@ -13,6 +13,8 @@
 #include <net/pkt_sched.h>
 #include <linux/pm_runtime.h>
 #include <linux/remoteproc/qcom_rproc.h>
+#include <linux/uaccess.h>
+#include <linux/if.h>
 
 #include "ipa.h"
 #include "ipa_data.h"
@@ -195,10 +197,194 @@ void ipa_modem_skb_rx(struct net_device *netdev, struct sk_buff *skb)
 	}
 }
 
+/* Minimal Qualcomm RmNet legacy ioctl shim for Android netmgrd */
+#define RMNET_MODE_NONE				0x00
+#define RMNET_MODE_LLP_IP			0x02
+
+#define RMNET_IOCTL_SET_LLP_ETHERNET		0x000089F1
+#define RMNET_IOCTL_SET_LLP_IP			0x000089F2
+#define RMNET_IOCTL_GET_LLP			0x000089F3
+#define RMNET_IOCTL_SET_QOS_ENABLE		0x000089F4
+#define RMNET_IOCTL_SET_QOS_DISABLE		0x000089F5
+#define RMNET_IOCTL_GET_QOS			0x000089F6
+#define RMNET_IOCTL_GET_OPMODE			0x000089F7
+#define RMNET_IOCTL_OPEN			0x000089F8
+#define RMNET_IOCTL_CLOSE			0x000089F9
+#define RMNET_IOCTL_FLOW_SET_HNDL		0x000089FC
+#define RMNET_IOCTL_EXTENDED			0x000089FD
+
+#define RMNET_IOCTL_GET_SUPPORTED_FEATURES	0x0000
+#define RMNET_IOCTL_SET_MRU			0x0001
+#define RMNET_IOCTL_GET_MRU			0x0002
+#define RMNET_IOCTL_GET_EPID			0x0003
+#define RMNET_IOCTL_GET_DRIVER_NAME		0x0004
+#define RMNET_IOCTL_ADD_MUX_CHANNEL		0x0005
+#define RMNET_IOCTL_SET_EGRESS_DATA_FORMAT	0x0006
+#define RMNET_IOCTL_SET_INGRESS_DATA_FORMAT	0x0007
+#define RMNET_IOCTL_SET_AGGREGATION_COUNT	0x0008
+#define RMNET_IOCTL_GET_AGGREGATION_COUNT	0x0009
+#define RMNET_IOCTL_SET_AGGREGATION_SIZE	0x000A
+#define RMNET_IOCTL_GET_AGGREGATION_SIZE	0x000B
+#define RMNET_IOCTL_FLOW_CONTROL		0x000C
+#define RMNET_IOCTL_GET_DFLT_CONTROL_CHANNEL	0x000D
+#define RMNET_IOCTL_GET_HWSW_MAP		0x000E
+#define RMNET_IOCTL_SET_RX_HEADROOM		0x000F
+#define RMNET_IOCTL_GET_EP_PAIR			0x0010
+#define RMNET_IOCTL_SET_QOS_VERSION		0x0011
+#define RMNET_IOCTL_GET_QOS_VERSION		0x0012
+#define RMNET_IOCTL_GET_SUPPORTED_QOS_MODES	0x0013
+#define RMNET_IOCTL_SET_SLEEP_STATE		0x0014
+#define RMNET_IOCTL_SET_XLAT_DEV_INFO		0x0015
+#define RMNET_IOCTL_DEREGISTER_DEV		0x0016
+#define RMNET_IOCTL_GET_SG_SUPPORT		0x0017
+#define RMNET_IOCTL_SET_OFFLOAD			0x0018
+
+#define RMNET_IOCTL_FEAT_NOTIFY_MUX_CHANNEL	(1 << 0)
+#define RMNET_IOCTL_FEAT_SET_EGRESS_DATA_FORMAT	(1 << 1)
+#define RMNET_IOCTL_FEAT_SET_INGRESS_DATA_FORMAT (1 << 2)
+
+struct ipa_rmnet_ioctl_data_s {
+	union {
+		u32 operation_mode;
+		u32 tcm_handle;
+	} u;
+};
+
+struct ipa_rmnet_ioctl_extended_s {
+	u32 extended_ioctl;
+	union {
+		u32 data;
+		s8 if_name[IFNAMSIZ];
+		struct {
+			u32 mux_id;
+			s8 vchannel_name[IFNAMSIZ];
+		} rmnet_mux_val;
+		struct {
+			u8 flow_mode;
+			u8 mux_id;
+		} flow_control_prop;
+		struct {
+			u32 consumer_pipe_num;
+			u32 producer_pipe_num;
+		} ipa_ep_pair;
+		struct {
+			u32 __data;
+			u32 agg_size;
+			u32 agg_count;
+		} ingress_format;
+		struct {
+			u32 flags;
+			u8 mux_id;
+		} offload_params;
+	} u;
+};
+
+static u32 ipa_rmnet_mru = 1500;
+
+static int ipa_modem_siocdevprivate(struct net_device *netdev,
+				    struct ifreq *ifr, void __user *data,
+				    int cmd)
+{
+	struct ipa_priv *priv = netdev_priv(netdev);
+	struct ipa *ipa = priv->ipa;
+	struct ipa_rmnet_ioctl_data_s ioctl_data = {};
+	struct ipa_rmnet_ioctl_extended_s ext = {};
+
+	if (!data)
+		return -EINVAL;
+
+	switch (cmd) {
+	case RMNET_IOCTL_SET_LLP_ETHERNET:
+	case RMNET_IOCTL_SET_LLP_IP:
+	case RMNET_IOCTL_SET_QOS_DISABLE:
+	case RMNET_IOCTL_OPEN:
+	case RMNET_IOCTL_CLOSE:
+	case RMNET_IOCTL_FLOW_SET_HNDL:
+		return 0;
+	case RMNET_IOCTL_SET_QOS_ENABLE:
+		return -EINVAL;
+	case RMNET_IOCTL_GET_LLP:
+	case RMNET_IOCTL_GET_OPMODE:
+		ioctl_data.u.operation_mode = RMNET_MODE_LLP_IP;
+		return copy_to_user(data, &ioctl_data, sizeof(ioctl_data)) ?
+			-EFAULT : 0;
+	case RMNET_IOCTL_GET_QOS:
+		ioctl_data.u.operation_mode = RMNET_MODE_NONE;
+		return copy_to_user(data, &ioctl_data, sizeof(ioctl_data)) ?
+			-EFAULT : 0;
+	case RMNET_IOCTL_EXTENDED:
+		if (!ns_capable(dev_net(netdev)->user_ns, CAP_NET_ADMIN))
+			return -EPERM;
+		if (copy_from_user(&ext, data, sizeof(ext)))
+			return -EFAULT;
+		switch (ext.extended_ioctl) {
+		case RMNET_IOCTL_GET_SUPPORTED_FEATURES:
+			ext.u.data = RMNET_IOCTL_FEAT_NOTIFY_MUX_CHANNEL |
+				     RMNET_IOCTL_FEAT_SET_EGRESS_DATA_FORMAT |
+				     RMNET_IOCTL_FEAT_SET_INGRESS_DATA_FORMAT;
+			break;
+		case RMNET_IOCTL_SET_MRU:
+			ipa_rmnet_mru = ext.u.data;
+			return 0;
+		case RMNET_IOCTL_GET_MRU:
+			ext.u.data = ipa_rmnet_mru;
+			break;
+		case RMNET_IOCTL_GET_SG_SUPPORT:
+			ext.u.data = 1;
+			break;
+		case RMNET_IOCTL_GET_EPID:
+			ext.u.data = 1;
+			break;
+		case RMNET_IOCTL_GET_EP_PAIR:
+			ext.u.ipa_ep_pair.producer_pipe_num =
+				ipa->name_map[IPA_ENDPOINT_AP_MODEM_RX]->endpoint_id;
+			ext.u.ipa_ep_pair.consumer_pipe_num =
+				ipa->name_map[IPA_ENDPOINT_AP_MODEM_TX]->endpoint_id;
+			break;
+		case RMNET_IOCTL_GET_DRIVER_NAME:
+			strscpy(ext.u.if_name, netdev->name, IFNAMSIZ);
+			break;
+		case RMNET_IOCTL_ADD_MUX_CHANNEL:
+		case RMNET_IOCTL_SET_EGRESS_DATA_FORMAT:
+		case RMNET_IOCTL_SET_INGRESS_DATA_FORMAT:
+		case RMNET_IOCTL_SET_AGGREGATION_COUNT:
+		case RMNET_IOCTL_SET_AGGREGATION_SIZE:
+		case RMNET_IOCTL_FLOW_CONTROL:
+		case RMNET_IOCTL_SET_RX_HEADROOM:
+		case RMNET_IOCTL_SET_QOS_VERSION:
+		case RMNET_IOCTL_SET_SLEEP_STATE:
+		case RMNET_IOCTL_SET_XLAT_DEV_INFO:
+		case RMNET_IOCTL_DEREGISTER_DEV:
+		case RMNET_IOCTL_SET_OFFLOAD:
+			return 0;
+		case RMNET_IOCTL_GET_AGGREGATION_COUNT:
+			ext.u.data = 1;
+			break;
+		case RMNET_IOCTL_GET_AGGREGATION_SIZE:
+			ext.u.data = 4096;
+			break;
+		case RMNET_IOCTL_GET_SUPPORTED_QOS_MODES:
+		case RMNET_IOCTL_GET_QOS_VERSION:
+		case RMNET_IOCTL_GET_HWSW_MAP:
+			ext.u.data = 0;
+			break;
+		case RMNET_IOCTL_GET_DFLT_CONTROL_CHANNEL:
+			memset(ext.u.if_name, 0, IFNAMSIZ);
+			break;
+		default:
+			return -EOPNOTSUPP;
+		}
+		return copy_to_user(data, &ext, sizeof(ext)) ? -EFAULT : 0;
+	default:
+		return -EOPNOTSUPP;
+	}
+}
+
 static const struct net_device_ops ipa_modem_ops = {
-	.ndo_open	= ipa_open,
-	.ndo_stop	= ipa_stop,
-	.ndo_start_xmit	= ipa_start_xmit,
+	.ndo_open		= ipa_open,
+	.ndo_stop		= ipa_stop,
+	.ndo_start_xmit		= ipa_start_xmit,
+	.ndo_siocdevprivate	= ipa_modem_siocdevprivate,
 };
 
 /** ipa_modem_netdev_setup() - netdev setup function for the modem */
