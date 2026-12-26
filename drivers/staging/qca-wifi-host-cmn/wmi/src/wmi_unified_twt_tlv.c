@@ -159,6 +159,7 @@ twt_add_dialog_set_bcast_twt_params(struct twt_add_dialog_param *params,
 	TWT_FLAGS_SET_BTWT_ID0(cmd->flags, params->flag_b_twt_id0);
 	cmd->b_twt_persistence = params->b_twt_persistence;
 	cmd->b_twt_recommendation = params->b_twt_recommendation;
+	wmi_debug("BTWT_Recommendation - %u", cmd->b_twt_recommendation);
 }
 #else
 static void
@@ -211,6 +212,8 @@ send_twt_add_dialog_cmd_tlv(wmi_unified_t wmi_handle,
 	TWT_FLAGS_SET_TRIGGER(cmd->flags, params->flag_trigger);
 	TWT_FLAGS_SET_FLOW_TYPE(cmd->flags, params->flag_flow_type);
 	TWT_FLAGS_SET_PROTECTION(cmd->flags, params->flag_protection);
+	TWT_FLAGS_SET_PM_RESPONDER_MODE_VALID(cmd->flags, 1);
+	TWT_FLAGS_SET_PM_RESPONDER_MODE(cmd->flags, params->responder_pm_mode);
 
 	twt_add_dialog_set_bcast_twt_params(params, cmd);
 
@@ -497,9 +500,11 @@ static QDF_STATUS extract_twt_enable_comp_event_tlv(wmi_unified_t wmi_handle,
 
 	ev = param_buf->fixed_param;
 
-	params->pdev_id =
-		wmi_handle->ops->convert_pdev_id_target_to_host(wmi_handle,
-								ev->pdev_id);
+	/*
+	 * No conversion required
+	 * as target already converted the PDEV ID to host
+	 */
+	params->mac_id = ev->pdev_id;
 	params->status = wmi_twt_enable_status_to_host_twt_status(ev->status);
 
 	return QDF_STATUS_SUCCESS;
@@ -537,9 +542,11 @@ static QDF_STATUS extract_twt_disable_comp_event_tlv(wmi_unified_t wmi_handle,
 
 	ev = param_buf->fixed_param;
 
-	params->pdev_id =
-		wmi_handle->ops->convert_pdev_id_target_to_host(wmi_handle,
-								ev->pdev_id);
+	/*
+	 * No conversion required
+	 * as target already converted the PDEV ID to host
+	 */
+	params->mac_id = ev->pdev_id;
 	params->status = wmi_twt_disable_status_to_host_twt_status(ev->status);
 
 	return QDF_STATUS_SUCCESS;
@@ -734,6 +741,12 @@ wmi_get_converted_twt_del_dialog_status(WMI_DEL_TWT_STATUS_T tgt_status)
 		return HOST_TWT_DEL_STATUS_SCAN_IN_PROGRESS;
 	case WMI_DEL_TWT_STATUS_UNSUPPORTED_MLMR_MODE:
 		return HOST_TWT_DEL_STATUS_MULTIPLE_LINKS_ACTIVE_TERMINATE;
+	case WMI_DEL_TWT_STATUS_MLO_LINK_INACTIVE:
+		return HOST_DEL_TWT_STATUS_MLO_LINK_INACTIVE;
+	case WMI_DEL_TWT_STATUS_2G_TWT_NOT_ENABLED:
+		return HOST_DEL_TWT_STATUS_2G_TWT_NOT_ENABLED;
+	case WMI_DEL_TWT_STATUS_SCAN_STARTED:
+		return HOST_DEL_TWT_STATUS_SCAN_STARTED;
 	default:
 		return HOST_TWT_DEL_STATUS_UNKNOWN_ERROR;
 	}

@@ -347,12 +347,14 @@ wma_get_concurrency_support(struct wlan_objmgr_psoc *psoc)
  * Version 7 - NAN standard plus feature support updated
  * Version 8 - INI based NAN EHT capability support updated
  * Version 9 - MHS power save feature support updated
+ * Version 10- Collaborative Cluster Merging and 11KV enhancement
+ * Version 11- 11KV enhancement
  *
  * Return: None
  */
 static void wma_update_set_feature_version(struct target_feature_set *fs)
 {
-	fs->feature_set_version = 9;
+	fs->feature_set_version = 11;
 }
 
 /**
@@ -458,7 +460,7 @@ static void wma_set_feature_set_info(tp_wma_handle wma_handle,
 			mlme_feature_set.vendor_req_2_version;
 	feature_set->iface_combinations = mlme_feature_set.iface_combinations;
 
-	if (mlme_feature_set.enable2x2)
+	if (mlme_feature_set.enable_mimo)
 		feature_set->num_antennas = WMI_HOST_MIMO_2X2;
 	else
 		feature_set->num_antennas = WMI_HOST_SISO;
@@ -732,6 +734,9 @@ static void wma_set_default_tgt_config(tp_wma_handle wma_handle,
 	tgt_cfg->twt_ap_sta_count = CFG_TGT_DEFAULT_TWT_AP_STA_COUNT;
 	tgt_cfg->enable_pci_gen = cfg_get(wma_handle->psoc, CFG_ENABLE_PCI_GEN);
 
+	tgt_cfg->iot_temporal_mode_enabled =
+		cfg_get(wma_handle->psoc, CFG_IOT_TEMPORAL_MODE_ENABLED);
+
 	tgt_cfg->mgmt_comp_evt_bundle_support = true;
 	tgt_cfg->tx_msdu_new_partition_id_support = true;
 	tgt_cfg->is_sap_connected_d3wow_enabled =
@@ -745,6 +750,8 @@ static void wma_set_default_tgt_config(tp_wma_handle wma_handle,
 	tgt_cfg->haps_feature_flags = ucfg_dp_get_haps_config(wma_handle->psoc);
 	cfg_nan_get_max_ndi(wma_handle->psoc,
 			    &tgt_cfg->max_ndi);
+	tgt_cfg->apfv6_offload_disabled = cfg_get(wma_handle->psoc,
+						  CFG_OFFLOAD_APFV6_MODE);
 
 	con_mode = cds_get_conparam();
 	if (con_mode == QDF_GLOBAL_MONITOR_MODE)
@@ -1312,7 +1319,7 @@ static inline wmi_traffic_ac wma_convert_ac_value(uint32_t ac_value)
  * wma_set_per_link_amsdu_cap() - Set AMSDU/AMPDU capability per link to FW.
  * @wma: wma handle
  * @privcmd: pointer to set command parameters
- * @aggr_type: aggregration type
+ * @aggr_type: aggregation type
  *
  * Return: QDF_STATUS_SUCCESS if set command is sent successfully, else
  * QDF_STATUS_E_FAILURE
@@ -2519,12 +2526,17 @@ static int wma_legacy_service_ready_event_handler(uint32_t event_id,
  * wma_process_cal_fail_info() - Process cal failure event and
  *                               send it to userspace
  * @wmi_event:  Cal failure event data
+ * @len:        Length of the event buffer pointed to by @wmi_event
  */
-static void wma_process_cal_fail_info(uint8_t *wmi_event)
+static void wma_process_cal_fail_info(uint8_t *wmi_event, uint32_t len)
 {
 	struct mac_context *mac = cds_get_context(QDF_MODULE_ID_PE);
 	uint8_t *buf_ptr;
 	wmi_debug_mesg_fw_cal_failure_param *cal_failure_event;
+	uint32_t hdr_len = sizeof(wmi_debug_mesg_flush_complete_fixed_param) +
+			   WMI_TLV_HDR_SIZE +
+			   sizeof(wmi_debug_mesg_fw_data_stall_param) +
+			   WMI_TLV_HDR_SIZE;
 
 	if (!mac) {
 		wma_err("Invalid mac context");
@@ -2536,10 +2548,13 @@ static void wma_process_cal_fail_info(uint8_t *wmi_event)
 		return;
 	}
 
+	if (len < hdr_len + sizeof(*cal_failure_event)) {
+		wma_err("Invalid cal failure event len %d", len);
+		return;
+	}
+
 	buf_ptr = wmi_event;
-	buf_ptr = buf_ptr + sizeof(wmi_debug_mesg_flush_complete_fixed_param) +
-		  WMI_TLV_HDR_SIZE +
-		  sizeof(wmi_debug_mesg_fw_data_stall_param) + WMI_TLV_HDR_SIZE;
+	buf_ptr = buf_ptr + hdr_len;
 
 	cal_failure_event = (wmi_debug_mesg_fw_cal_failure_param *)buf_ptr;
 
@@ -2560,7 +2575,7 @@ static void wma_process_cal_fail_info(uint8_t *wmi_event)
 	}
 }
 #else
-static inline void wma_process_cal_fail_info(uint8_t *wmi_event)
+static inline void wma_process_cal_fail_info(uint8_t *wmi_event, uint32_t len)
 {
 }
 #endif
@@ -2597,6 +2612,12 @@ static int wma_flush_complete_evt_handler(void *handle,
 	wma_debug("Received reason code %d from FW", reason_code);
 
 	if (reason_code == WMI_DIAG_TRIGGER_DATA_STALL) {
+		if (len < sizeof(wmi_debug_mesg_flush_complete_fixed_param) +
+			  WMI_TLV_HDR_SIZE + sizeof(*data_stall_event)) {
+			wma_err("Invalid data stall event len %d", len);
+			return QDF_STATUS_E_FAILURE;
+		}
+
 		buf_ptr = (uint8_t *)wmi_event;
 		buf_ptr = buf_ptr +
 			  sizeof(wmi_debug_mesg_flush_complete_fixed_param) +
@@ -2656,7 +2677,7 @@ static int wma_flush_complete_evt_handler(void *handle,
 	}
 
 	if (reason_code == WMI_DIAG_TRIGGER_CAL_FAILURE) {
-		wma_process_cal_fail_info((uint8_t *)wmi_event);
+		wma_process_cal_fail_info((uint8_t *)wmi_event, len);
 		return QDF_STATUS_SUCCESS;
 	}
 
@@ -3340,6 +3361,21 @@ static void wma_register_wlm_latency_level_event(tp_wma_handle wma_handle)
 }
 #endif
 
+#ifdef FEATURE_WLAN_TX_POWERBOOST
+static void
+wma_update_tx_powerboost(struct wlan_psoc_host_service_ext2_param *param,
+			 struct wma_tgt_cfg *cfg)
+{
+	cfg->tx_powerboost = param->tx_powerboost;
+}
+#else
+static void
+wma_update_tx_powerboost(struct wlan_psoc_host_service_ext2_param *param,
+			 struct wma_tgt_cfg *cfg)
+{
+}
+#endif
+
 struct wlan_objmgr_psoc *wma_get_psoc_from_scn_handle(void *scn_handle)
 {
 	tp_wma_handle wma_handle;
@@ -3519,28 +3555,6 @@ wma_get_service_cap_per_link_mlo_stats(struct wmi_unified *wmi_handle,
 }
 #endif
 
-/**
- * wma_set_exclude_selftx_from_cca_busy_time() - Set exclude self tx time from
- * cca busy time bool
- * @exclude_selftx_from_cca_busy: Bool to update in in wma ini config
- * @wma_handle: WMA handle
- *
- * Return: None
- */
-static void
-wma_set_exclude_selftx_from_cca_busy_time(bool exclude_selftx_from_cca_busy,
-					  tp_wma_handle wma_handle)
-{
-	struct wma_ini_config *cfg = wma_get_ini_handle(wma_handle);
-
-	if (!cfg) {
-		wma_err("NULL WMA ini handle");
-		return;
-	}
-
-	cfg->exclude_selftx_from_cca_busy = exclude_selftx_from_cca_busy;
-}
-
 static void wma_deinit_pagefault_wakeup_history(tp_wma_handle wma)
 {
 	struct wma_pf_sym *pf_sym_entry;
@@ -3644,6 +3658,42 @@ int wma_passthru_get_tsf_timer_resp_handler(ol_scn_t scn, uint8_t *event_buf,
 }
 
 static
+int wma_vdev_chan_hop_status_resp_handler(ol_scn_t scn, uint8_t *event_buf,
+					  uint32_t len)
+{
+	tp_wma_handle wma_handle = (tp_wma_handle)scn;
+	struct vdev_chan_hop_status_response response = {0};
+	QDF_STATUS status;
+
+	if (!scn || !event_buf) {
+		wma_err("scn: 0x%pK, data: 0x%pK", scn, event_buf);
+		return -EINVAL;
+	}
+
+	/* Use the WMI extract function to parse the event */
+	status = wmi_extract_vdev_chan_hop_status(wma_handle->wmi_handle,
+						  event_buf, &response);
+	if (QDF_IS_STATUS_ERROR(status)) {
+		wma_err("Failed to extract channel hop status");
+		return -EINVAL;
+	}
+
+	wma_debug("Channel hop status: vdev_id=%d, num_slots=%d, hopping_request_tsf=%u, current_channel_index=%u",
+		  response.vdev_id, response.num_slots,
+		  response.hopping_request_tsf, response.current_channel_index);
+
+	if (wma_handle->chan_hop_status_cb)
+		wma_handle->chan_hop_status_cb
+			(wma_handle->chan_hop_status_cb_ctx,
+			 &response);
+
+	wma_handle->chan_hop_status_cb = NULL;
+	wma_handle->chan_hop_status_cb_ctx = NULL;
+
+	return 0;
+}
+
+static
 void wma_register_passthru_events(tp_wma_handle wma_handle)
 {
 	QDF_STATUS status;
@@ -3653,6 +3703,14 @@ void wma_register_passthru_events(tp_wma_handle wma_handle)
 					    wma_passthru_get_tsf_timer_resp_handler);
 	if (QDF_IS_STATUS_ERROR(status))
 		wma_err("Failed to register Passthru TSF resp event cb");
+
+	status =
+	wmi_unified_register_event(wma_handle->wmi_handle,
+				   wmi_vdev_chan_hop_status_report_event_id,
+				   wma_vdev_chan_hop_status_resp_handler);
+
+	if (QDF_IS_STATUS_ERROR(status))
+		wma_err("Failed to register chan hop status event cb");
 }
 #else
 static inline
@@ -4154,6 +4212,8 @@ QDF_STATUS wma_open(struct wlan_objmgr_psoc *psoc,
 					      wma_vdev_get_dtim_period);
 	pmo_register_get_beacon_interval_callback(wma_handle->psoc,
 						  wma_vdev_get_beacon_interval);
+	pmo_register_wow_deferred_wakeup_cb(wma_handle->psoc,
+					    wma_wow_log_deferred_wakeup);
 	wma_register_nan_callbacks(wma_handle);
 	wma_register_pkt_capture_callbacks(wma_handle);
 	wmi_unified_register_event_handler(wma_handle->wmi_handle,
@@ -4180,9 +4240,6 @@ QDF_STATUS wma_open(struct wlan_objmgr_psoc *psoc,
 	wma_register_mws_coex_events(wma_handle);
 	wma_register_passthru_events(wma_handle);
 	wma_trace_init();
-	wma_set_exclude_selftx_from_cca_busy_time(
-			cds_cfg->exclude_selftx_from_cca_busy,
-			wma_handle);
 	return QDF_STATUS_SUCCESS;
 
 err_dbglog_init:
@@ -5244,6 +5301,7 @@ QDF_STATUS wma_close(void)
 	pmo_unregister_is_device_in_low_pwr_mode(wma_handle->psoc);
 	pmo_unregister_get_pause_bitmap(wma_handle->psoc);
 	pmo_unregister_pause_bitmap_notifier(wma_handle->psoc);
+	pmo_unregister_wow_deferred_wakeup_cb(wma_handle->psoc);
 
 	tgt_psoc_info = wlan_psoc_get_tgt_if_handle(wma_handle->psoc);
 	init_deinit_free_num_units(wma_handle->psoc, tgt_psoc_info);
@@ -5344,6 +5402,32 @@ wma_get_tdls_wideband_support(struct wmi_unified *wmi_handle,
 					     wmi_service_tdls_wideband_support);
 }
 
+#ifdef WLAN_FEATURE_TDLS_NSS_4_4
+/**
+ * wma_get_tdls_nss_confirm_support() - update tgt services with service tdls
+ * NSS operation
+ * @wmi_handle: Unified wmi_handle
+ * @cfg: target services
+ *
+ * Return: none
+ */
+static inline void
+wma_get_tdls_nss_confirm_support(struct wmi_unified *wmi_handle,
+				 struct wma_tgt_services *cfg)
+{
+	cfg->en_tdls_nss_confirm_support =
+				wmi_service_enabled(
+					wmi_handle,
+					wmi_service_tdls_nss_confirm_support);
+}
+#else
+static inline void
+wma_get_tdls_nss_confirm_support(struct wmi_unified *wmi_handle,
+				 struct wma_tgt_services *cfg)
+{
+}
+#endif
+
 #ifdef WLAN_FEATURE_11BE
 /**
  * wma_get_tdls_mlo_support() - update tgt service with service tdls
@@ -5443,6 +5527,11 @@ wma_get_tdls_ax_support(struct wmi_unified *wmi_handle,
 static inline void
 wma_get_tdls_6g_support(struct wmi_unified *wmi_handle,
 			struct wma_tgt_services *cfg)
+{}
+
+static inline void
+wma_get_tdls_nss_confirm_support(struct wmi_unified *wmi_handle,
+				 struct wma_tgt_services *cfg)
 {}
 
 static inline void
@@ -5691,6 +5780,7 @@ static inline void wma_update_target_services(struct wmi_unified *wmi_handle,
 	wma_get_tdls_6g_support(wmi_handle, cfg);
 	wma_get_tdls_wideband_support(wmi_handle, cfg);
 	wma_get_dynamic_vdev_macaddr_support(wmi_handle, cfg);
+	wma_get_tdls_nss_confirm_support(wmi_handle, cfg);
 	wma_get_service_cap_per_link_mlo_stats(wmi_handle, cfg);
 	wma_get_n_link_mlo_support(wmi_handle, cfg);
 	wma_get_mlo_tid_to_link_mapping_support(wmi_handle, cfg);
@@ -5952,9 +6042,9 @@ static void wma_update_target_ext_ht_cap(struct target_psoc_info *tgt_hdl,
 					mac_phy_cap[i].rx_chain_mask_2G);
 		if (ht_5g)
 			wma_derive_ext_ht_cap(&tmp_ht_cap,
-					ht_5g,
-					mac_phy_cap[i].tx_chain_mask_5G,
-					mac_phy_cap[i].rx_chain_mask_5G);
+					      ht_5g,
+					      mac_phy_cap[i].tx_chain_mask_5G,
+					      mac_phy_cap[i].rx_chain_mask_5G);
 	}
 
 	if (qdf_mem_cmp(&tmp_cap, &tmp_ht_cap,
@@ -6685,6 +6775,7 @@ static int wma_update_hdd_cfg(tp_wma_handle wma_handle)
 	wma_update_twt_tgt_cap(wma_handle, &tgt_cfg);
 	wma_update_restricted_80p80_bw_support(wma_handle, &tgt_cfg);
 	wma_update_aux_dev_caps(tgt_hdl, &tgt_cfg);
+	wma_update_tx_powerboost(service_ext2_param, &tgt_cfg);
 	/* Take the max of chains supported by FW, which will limit nss */
 	for (i = 0; i < tgt_hdl->info.total_mac_phy_cnt; i++)
 		wma_fill_chain_cfg(tgt_hdl, i);
@@ -6750,6 +6841,11 @@ static void wma_set_pmo_caps(struct wlan_objmgr_psoc *psoc)
 		wmi_service_enabled(wma->wmi_handle,
 				    wmi_service_listen_interval_offload_support
 				    );
+	caps.apf_offload_enabled =
+		wmi_service_enabled(wma->wmi_handle,
+				    wmi_service_apf_data_offload_support_enabled
+				    );
+
 
 	status = ucfg_pmo_psoc_set_caps(psoc, &caps);
 	if (QDF_IS_STATUS_ERROR(status))
@@ -8001,6 +8097,21 @@ int wma_rx_ready_event(void *handle, uint8_t *cmd_param_info,
 	wma_debug("Exit");
 
 	return 0;
+}
+
+/**
+ * wma_is_wmi_init_cmd_sent() - check if WMI init command has been sent
+ *
+ * Return: true if WMI init command was sent to firmware, false otherwise
+ */
+bool wma_is_wmi_init_cmd_sent(void)
+{
+	tp_wma_handle wma = cds_get_context(QDF_MODULE_ID_WMA);
+
+	if (!wma || !wma->wmi_handle)
+		return false;
+
+	return wmi_is_init_cmd_sent(wma->wmi_handle);
 }
 
 /**
@@ -9573,6 +9684,9 @@ static QDF_STATUS wma_mc_process_msg(struct scheduler_msg *msg)
 	case WMA_UPDATE_TDLS_PEER_STATE:
 		wma_update_tdls_peer_state(wma_handle, msg->bodyptr);
 		break;
+	case WMA_UPDATE_TDLS_OFF_CHAN:
+		wma_update_tdls_off_chan_mode(wma_handle, msg->bodyptr);
+		break;
 #endif /* FEATURE_WLAN_TDLS */
 	case WMA_ADD_PERIODIC_TX_PTRN_IND:
 		wma_process_add_periodic_tx_ptrn_ind(wma_handle,
@@ -10598,7 +10712,20 @@ QDF_STATUS wma_send_ani_level_request(tp_wma_handle wma_handle,
 bool
 wma_get_mlo_sap_emlsr(struct wmi_unified *wmi_handle)
 {
+	if (!wmi_handle)
+		return false;
+
 	return wmi_service_enabled(wmi_handle,
 				   wmi_service_mlo_sap_emlsr_support);
 }
 #endif
+
+bool
+wma_get_sap_perf_tuning_enabled(struct wmi_unified *wmi_handle)
+{
+	if (!wmi_handle)
+		return false;
+
+	return wmi_service_enabled(wmi_handle,
+				   wmi_service_vdev_traffic_monitoring);
+}

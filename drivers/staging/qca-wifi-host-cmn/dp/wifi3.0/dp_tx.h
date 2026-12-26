@@ -22,6 +22,7 @@
 #include <qdf_types.h>
 #include <qdf_nbuf.h>
 #include "dp_types.h"
+#include "enet.h"
 #ifdef FEATURE_PERPKT_INFO
 #if defined(QCA_SUPPORT_LATENCY_CAPTURE) || \
 	defined(QCA_TX_CAPTURE_SUPPORT) || \
@@ -51,6 +52,9 @@
 #endif
 
 #define DP_TX_MAX_NUM_FRAGS 6
+#ifdef DP_COMP_FW_REINJECT_WAR
+#define DP_TX_COMP_FW_REINJECTION_WAR 15
+#endif
 
 /* invalid peer id for reinject*/
 #define DP_INVALID_PEER 0XFFFE
@@ -233,6 +237,19 @@ struct dp_tx_queue {
  * @payload_addr:
  * @driver_ingress_ts: driver ingress timestamp
  * @is_opt_dp_ctrl: opt_dp_ctrl pkt
+ * @ip_dscp: dscp value from packet
+ * @is_mcast: Is packet multicast
+ * @is_bcast: Is packet broadcast
+ * @l3_type: Packet l3_type
+ * @l4_proto: Packet Layer protocol
+ * @type_or_length: Is packet ether or VLAN type
+ * @snap_oui_zero_or_f8: LLC SNAP is present in MAC header and OUI value equals
+ *			 to 0x0 or 0xF8
+ * @snap_oui_not_zero_or_not_f8: LLC SNAP is present in MAC header and OUI value
+ *				 not equal to 0x0 and not equal to 0xF8
+ * @is_s_vlan: Outer VLAN tag is present in the packet header
+ * @is_c_vlan: Inner VLAN tag is present in the packet header
+ * @l4_dport: destination port
  * @is_unicast: whether unicast frame or not
  * @frame_type: 802.11 frame type
  *
@@ -271,6 +288,20 @@ struct dp_tx_msdu_info_s {
 #endif
 #ifdef IPA_OPT_WIFI_DP_CTRL
 	bool is_opt_dp_ctrl;
+#endif
+#ifdef CONFIG_BORON
+	uint8_t ip_dscp;
+	/*TODO: struct qdf_flow_info flow_info;*/
+	uint8_t is_mcast;
+	uint8_t is_bcast;
+	uint16_t l3_type;
+	uint8_t l4_proto;
+	uint8_t type_or_length;
+	uint8_t snap_oui_zero_or_f8;
+	uint8_t snap_oui_not_zero_or_not_f8;
+	uint8_t is_s_vlan;
+	uint8_t is_c_vlan;
+	uint16_t l4_dport;
 #endif
 #ifdef DRIVER_PASSTHRU_MODE
 	bool is_unicast;
@@ -1845,8 +1876,41 @@ dp_tx_compute_hw_delay_us(struct hal_tx_completion_status *ts,
  */
 void dp_set_delta_tsf(struct cdp_soc_t *soc_hdl, uint8_t vdev_id,
 		      uint32_t delta_tsf);
+
+/**
+ * dp_qos_latency_stats_request() - latency stats request
+ * @soc_hdl: cdp soc pointer
+ * @vdev_id: vdev id
+ * @req: request pointer
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS
+dp_qos_latency_stats_request(struct cdp_soc_t *soc_hdl, uint8_t vdev_id,
+			     struct cdp_qos_latency_stats *req);
+
+/**
+ * dp_qos_latency_get_stats() - Get QoS latency stats
+ * @soc_hdl: cdp soc pointer
+ * @vdev_id: vdev id
+ * @stats: Latency stats pointer
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS dp_qos_latency_get_stats(struct cdp_soc_t *soc_hdl, uint8_t vdev_id,
+				    struct cdp_qos_latency_stats_req *stats);
 #endif
 #ifdef WLAN_FEATURE_TSF_UPLINK_DELAY
+/**
+ * dp_process_ul_delay() - Process UL delay
+ *
+ * @soc_hdl: cdp soc pointer
+ * @vdev_id: vdev id
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS dp_process_ul_delay(struct cdp_soc_t *soc_hdl, uint8_t vdev_id);
+
 /**
  * dp_set_tsf_ul_delay_report() - Enable or disable reporting uplink delay
  * @soc_hdl: cdp soc pointer
@@ -1868,6 +1932,25 @@ QDF_STATUS dp_set_tsf_ul_delay_report(struct cdp_soc_t *soc_hdl,
  */
 QDF_STATUS dp_get_uplink_delay(struct cdp_soc_t *soc_hdl, uint8_t vdev_id,
 			       uint32_t *val);
+
+/**
+ * dp_txrx_enable_ul_delay() - Enable UL delay calculation
+ * @soc_hdl: cdp soc pointer
+ * @vdev_id: vdev id
+ * @enable: 0 - disable, 1 - enable
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS dp_txrx_enable_ul_delay(struct cdp_soc_t *soc_hdl,
+				   uint8_t vdev_id, bool enable);
+
+/**
+ * dp_tx_average_ul_delay() - calculate average ul delay
+ * @vdev: vdev handle
+ * @client: ul delay for client_id
+ * @val: pointer to store average delay
+ */
+int dp_tx_average_ul_delay(struct dp_vdev *vdev, uint8_t client, uint32_t *val);
 #endif /* WLAN_FEATURE_TSF_UPLINK_TSF */
 
 #ifdef WLAN_TRACEPOINTS
@@ -2051,13 +2134,13 @@ bool dp_tx_desc_set_ktimestamp(struct dp_vdev *vdev,
  *
  * @vdev: dp vdev
  * @index: index to decide offset in payload
- * @time: timestamp to add in data payload
+ * @qtime: timestamp to add in data payload
  * @nbuf: network buffer
  *
  * Return: none
  */
 void dp_pkt_add_timestamp(struct dp_vdev *vdev,
-			  enum qdf_pkt_timestamp_index index, uint64_t time,
+			  enum qdf_pkt_timestamp_index index, uint64_t qtime,
 			  qdf_nbuf_t nbuf);
 /**
  * dp_pkt_get_timestamp() - get current system time
@@ -2068,7 +2151,7 @@ void dp_pkt_add_timestamp(struct dp_vdev *vdev,
  */
 void dp_pkt_get_timestamp(uint64_t *time);
 #else
-#define dp_pkt_add_timestamp(vdev, index, time, nbuf)
+#define dp_pkt_add_timestamp(vdev, index, qtime, nbuf)
 
 static inline
 void dp_pkt_get_timestamp(uint64_t *time)
@@ -2550,8 +2633,7 @@ dp_tx_nbuf_dev_queue_free(qdf_nbuf_queue_head_t *nbuf_queue_head,
 	qdf_nbuf_t nbuf = NULL;
 
 	nbuf = desc->nbuf;
-	if (qdf_likely(nbuf->is_from_recycler) &&
-	    qdf_likely(nbuf->fast_xmit))
+	if (qdf_likely(desc->flags & DP_TX_DESC_FLAG_FAST))
 		qdf_nbuf_dev_queue_head(nbuf_queue_head, nbuf);
 	else
 		qdf_nbuf_free(nbuf);
@@ -2681,6 +2763,31 @@ void hal_tx_comp_get_status_wrapper(struct dp_soc *soc,
 				    struct dp_tx_desc_pool_s *tx_desc_pool,
 				    struct dp_tx_desc_s *tx_desc,
 				    void *ts, uint16_t comp_index);
+#ifdef DP_COMP_FW_REINJECT_WAR
+/*
+ * dp_tx_fw_release_reason(): This is WAR for congo v1 to identify SW completion
+ * as TQM is not copying release source module in V1
+ *
+ * @tx_status: Release reason
+ *
+ * Return: true if reinjected from FW
+ */
+static inline
+bool dp_tx_fw_release_reason(uint8_t tx_status)
+{
+	if (tx_status == DP_TX_COMP_FW_REINJECTION_WAR)
+		return true;
+
+	return false;
+}
+#else
+static inline
+bool dp_tx_fw_release_reason(uint8_t tx_status)
+{
+	return false;
+}
+#endif
+
 #ifndef WLAN_SOFTUMAC_SUPPORT
 /**
  * dp_tx_dump_tx_desc() - Dump tx desc for debugging
@@ -2723,7 +2830,7 @@ void dp_tx_dump_tx_desc(struct dp_tx_desc_s *tx_desc)
 static inline
 struct dp_tx_desc_pool_s *dp_get_tx_desc_pool_wrapper(struct dp_soc *soc)
 {
-	return dp_get_tx_desc_pool(soc, qdf_get_cpu());
+	return dp_get_tx_desc_pool(soc, qdf_get_smp_processor_id());
 }
 #else
 static inline
@@ -2732,4 +2839,78 @@ struct dp_tx_desc_pool_s *dp_get_tx_desc_pool_wrapper(struct dp_soc *soc)
 	return NULL;
 }
 #endif /* QCA_DP_OPTIMIZED_TX_DESC */
+
+#ifdef CONFIG_BORON
+
+#define COMP_RING_TYPE TQM2SW_RELEASE
+
+#define DP_TX_MSDU_INFO_SET_DSCP(msdu_info, dscp) \
+		(msdu_info)->ip_dscp = (dscp) << DP_IP_DSCP_SHIFT
+
+#define DP_TX_MSDU_INFO_SET_L4_PROTO(msdu_info, proto) \
+		(msdu_info)->l4_proto = (proto)
+
+#define DP_TX_MSDU_INFO_SET_MC(msdu_info, mcast) \
+		(msdu_info)->is_mcast = (mcast)
+
+static inline
+void dp_tx_msdu_info_set_bc(struct dp_tx_msdu_info_s *msdu_info,
+			    uint8_t *hdr_ptr)
+{
+		(msdu_info)->is_bcast = DP_FRAME_IS_BROADCAST(hdr_ptr) ? 1 : 0;
+}
+
+static inline
+void dp_tx_msdu_info_set_llc_snap_oui(struct dp_tx_msdu_info_s *msdu_info,
+				      struct llc_snap_hdr_t *llc_hdr)
+{
+	/*TODO: Do endian check */
+	if (IS_BTEP(llc_hdr) || IS_RFC1042(llc_hdr))
+		msdu_info->snap_oui_zero_or_f8 = 1;
+	else
+		msdu_info->snap_oui_not_zero_or_not_f8 = 1;
+}
+
+static inline
+void dp_tx_msdu_info_set_eth_type_fields(struct dp_tx_msdu_info_s *msdu_info,
+					 uint16_t eth_type)
+{
+	msdu_info->l3_type = eth_type;
+	msdu_info->type_or_length = eth_type > 0x600 ? 1 : 0;
+
+	if (eth_type == ETH_P_8021AD) {
+		msdu_info->is_s_vlan = 1;
+		msdu_info->is_c_vlan = 1;
+	} else if (eth_type == ETH_P_8021Q) {
+		msdu_info->is_c_vlan = 1;
+	}
+}
+
+#else /* CONFIG_BORON */
+#define COMP_RING_TYPE WBM2SW_RELEASE
+
+#define DP_TX_MSDU_INFO_SET_DSCP(msdu_info, dscp)
+
+#define DP_TX_MSDU_INFO_SET_L4_PROTO(msdu_info, proto)
+
+#define DP_TX_MSDU_INFO_SET_MC(msdu_info, is_mcast)
+
+static inline
+void dp_tx_msdu_info_set_bc(struct dp_tx_msdu_info_s *msdu_info,
+			    uint8_t *hdr_ptr)
+{
+}
+
+static inline
+void dp_tx_msdu_info_set_llc_snap_oui(struct dp_tx_msdu_info_s *msdu_info,
+				      struct llc_snap_hdr_t *llc_hdr)
+{
+}
+
+static inline
+void dp_tx_msdu_info_set_eth_type_fields(struct dp_tx_msdu_info_s *msdu_info,
+					 uint16_t eth_type)
+{
+}
+#endif /* !CONFIG_BORON */
 #endif

@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2017-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  *
  * Permission to use, copy, modify, and/or distribute this software for
@@ -90,7 +90,13 @@ QDF_STATUS wlan_reg_get_max_5g_bw_from_regdomain(
 
 QDF_STATUS wlan_reg_get_max_bw_5G_for_fo(struct wlan_objmgr_pdev *pdev)
 {
-	return reg_get_max_bw_5G_for_fo(pdev);
+	uint16_t status;
+
+	status = reg_get_max_bw_5G_for_fo(pdev);
+	if (!status)
+		return QDF_STATUS_E_FAILURE;
+
+	return QDF_STATUS_SUCCESS;
 }
 
 bool wlan_reg_is_regdb_offloaded(struct wlan_objmgr_psoc *psoc)
@@ -125,12 +131,25 @@ wlan_reg_get_best_6g_power_type(struct wlan_objmgr_psoc *psoc,
 				struct wlan_objmgr_pdev *pdev,
 				enum reg_6g_ap_type *pwr_type_6g,
 				enum reg_6g_ap_type ap_pwr_type,
-				uint32_t chan_freq,
-				int8_t rf_mode_force_pwr_type)
+				uint32_t chan_freq)
 {
 	return reg_get_best_6g_power_type(psoc, pdev, pwr_type_6g,
-					  ap_pwr_type, chan_freq,
-					  rf_mode_force_pwr_type);
+					  ap_pwr_type, chan_freq);
+}
+
+QDF_STATUS
+wlan_reg_get_best_6g_power_type_for_bw(
+				struct wlan_objmgr_psoc *psoc,
+				struct wlan_objmgr_pdev *pdev,
+				enum reg_6g_ap_type *pwr_type_6g,
+				enum reg_6g_ap_type ap_pwr_type,
+				uint32_t chan_freq,
+				qdf_freq_t center_320,
+				enum phy_ch_width ch_width)
+{
+	return reg_get_best_6g_power_type_for_bw(
+			psoc, pdev, pwr_type_6g,
+			ap_pwr_type, chan_freq, center_320, ch_width);
 }
 #endif
 
@@ -510,11 +529,79 @@ regulatory_assign_unregister_afc_event_handler(struct wlan_objmgr_psoc *psoc,
 }
 #endif
 
+#ifdef FEATURE_WLAN_TX_POWERBOOST
+static void
+regulatory_register_txpb_event_handler(struct wlan_objmgr_psoc *psoc,
+					struct wlan_lmac_if_reg_tx_ops *tx_ops)
+{
+	if (tx_ops->register_txpb_event_handler)
+		tx_ops->register_txpb_event_handler(psoc, NULL);
+}
+
+static void
+regulatory_unregister_txpb_event_handler(struct wlan_objmgr_psoc *psoc,
+					 struct wlan_lmac_if_reg_tx_ops *tx_ops)
+{
+	if (tx_ops->unregister_txpb_event_handler)
+		tx_ops->unregister_txpb_event_handler(psoc, NULL);
+}
+#else
+static inline
+void regulatory_register_txpb_event_handler(struct wlan_objmgr_psoc *psoc,
+				struct wlan_lmac_if_reg_tx_ops *tx_ops)
+{
+}
+
+static inline
+void regulatory_unregister_txpb_event_handler(struct wlan_objmgr_psoc *psoc,
+				struct wlan_lmac_if_reg_tx_ops *tx_ops)
+{
+}
+#endif
+
+#if defined(CONFIG_REG_CLIENT) && defined(CONFIG_BAND_6GHZ)
+static void
+regulatory_assign_register_c2c_detect_event_handler(
+				struct wlan_objmgr_psoc *psoc,
+				struct wlan_lmac_if_reg_tx_ops *tx_ops)
+{
+	if (tx_ops->register_c2c_detect_event_handler)
+		tx_ops->register_c2c_detect_event_handler(psoc, NULL);
+}
+
+static void
+regulatory_assign_unregister_c2c_detect_event_handler(
+				struct wlan_objmgr_psoc *psoc,
+				struct wlan_lmac_if_reg_tx_ops *tx_ops)
+{
+	if (tx_ops->unregister_c2c_detect_event_handler)
+		tx_ops->unregister_c2c_detect_event_handler(psoc, NULL);
+}
+#else
+static inline void
+regulatory_assign_register_c2c_detect_event_handler(
+				struct wlan_objmgr_psoc *psoc,
+				struct wlan_lmac_if_reg_tx_ops *tx_ops)
+{
+}
+
+static inline void
+regulatory_assign_unregister_c2c_detect_event_handler(
+				struct wlan_objmgr_psoc *psoc,
+				struct wlan_lmac_if_reg_tx_ops *tx_ops)
+{
+}
+#endif
+
 QDF_STATUS regulatory_psoc_open(struct wlan_objmgr_psoc *psoc)
 {
 	struct wlan_lmac_if_reg_tx_ops *tx_ops;
 
 	tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!tx_ops) {
+		reg_err("tx_ops is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
 	if (tx_ops->register_master_handler)
 		tx_ops->register_master_handler(psoc, NULL);
 	regulatory_assign_register_master_ext_handler(psoc, tx_ops);
@@ -526,6 +613,9 @@ QDF_STATUS regulatory_psoc_open(struct wlan_objmgr_psoc *psoc)
 	if (tx_ops->register_rate2power_table_update_event_handler)
 		tx_ops->register_rate2power_table_update_event_handler(psoc,
 								       NULL);
+	regulatory_assign_register_c2c_detect_event_handler(psoc, tx_ops);
+
+	regulatory_register_txpb_event_handler(psoc, tx_ops);
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -535,6 +625,10 @@ QDF_STATUS regulatory_psoc_close(struct wlan_objmgr_psoc *psoc)
 	struct wlan_lmac_if_reg_tx_ops *tx_ops;
 
 	tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!tx_ops) {
+		reg_err("tx_ops is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
 	if (tx_ops->unregister_11d_new_cc_handler)
 		tx_ops->unregister_11d_new_cc_handler(psoc, NULL);
 	if (tx_ops->unregister_master_handler)
@@ -546,6 +640,9 @@ QDF_STATUS regulatory_psoc_close(struct wlan_objmgr_psoc *psoc)
 	if (tx_ops->unregister_rate2power_table_update_event_handler)
 		tx_ops->unregister_rate2power_table_update_event_handler(psoc,
 									 NULL);
+	regulatory_assign_unregister_c2c_detect_event_handler(psoc, tx_ops);
+
+	regulatory_unregister_txpb_event_handler(psoc, tx_ops);
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -571,6 +668,8 @@ static bool reg_is_cntry_set_pending(struct wlan_objmgr_pdev *pdev,
 	}
 
 	tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!tx_ops)
+		return QDF_STATUS_E_FAILURE;
 
 	if (tx_ops->get_phy_id_from_pdev_id)
 		tx_ops->get_phy_id_from_pdev_id(
@@ -711,6 +810,19 @@ void wlan_reg_unregister_chan_change_callback(struct wlan_objmgr_psoc *psoc,
 {
 	reg_unregister_chan_change_callback(psoc,
 					    (reg_chan_change_callback)cbk);
+}
+
+void wlan_reg_unregister_c2c_detect_callback(struct wlan_objmgr_psoc *psoc,
+					     void *cbk)
+{
+	reg_unregister_c2c_detect_callback(psoc,
+					   (reg_c2c_detect_callback)cbk);
+}
+
+void wlan_reg_register_c2c_detect_callback(struct wlan_objmgr_psoc *psoc,
+					   void *cbk)
+{
+	reg_register_c2c_detect_callback(psoc, (reg_c2c_detect_callback)cbk);
 }
 
 void wlan_reg_register_ctry_change_callback(struct wlan_objmgr_psoc *psoc,
@@ -1758,10 +1870,12 @@ bool wlan_reg_is_6g_psd_power(struct wlan_objmgr_pdev *pdev)
 QDF_STATUS wlan_reg_get_6g_chan_ap_power(struct wlan_objmgr_pdev *pdev,
 					 qdf_freq_t chan_freq, bool *is_psd,
 					 int16_t *tx_power,
-					 int16_t *eirp_psd_power)
+					 int16_t *eirp_psd_power,
+					 bool get_ap_vlp_power)
 {
 	return reg_get_6g_chan_ap_power(pdev, chan_freq, is_psd,
-					tx_power, eirp_psd_power);
+					tx_power, eirp_psd_power,
+					get_ap_vlp_power);
 }
 
 qdf_export_symbol(wlan_reg_get_6g_chan_ap_power);
@@ -1783,11 +1897,13 @@ wlan_reg_get_client_power_for_6ghz_ap(struct wlan_objmgr_pdev *pdev,
 				      enum reg_6g_client_type client_type,
 				      qdf_freq_t chan_freq,
 				      bool *is_psd, int16_t *tx_power,
-				      int16_t *eirp_psd_power)
+				      int16_t *eirp_psd_power,
+				      bool get_vlp_pwr)
 {
 	return reg_get_client_power_for_6ghz_ap(pdev, client_type, chan_freq,
 						is_psd, tx_power,
-						eirp_psd_power);
+						eirp_psd_power,
+						get_vlp_pwr);
 }
 
 QDF_STATUS
@@ -1959,6 +2075,13 @@ enum phy_ch_width wlan_reg_find_chwidth_from_bw(uint16_t bw)
 	return reg_find_chwidth_from_bw(bw);
 }
 
+void wlan_reg_convert_chan_spacing_to_width(uint16_t chan_spacing,
+					    uint16_t *opclass_chwidth)
+{
+	return reg_convert_chan_spacing_to_width(chan_spacing,
+						 opclass_chwidth);
+}
+
 #ifdef WLAN_FEATURE_11BE
 enum channel_state
 wlan_reg_get_chan_state_for_320(struct wlan_objmgr_pdev *pdev,
@@ -2119,5 +2242,15 @@ bool wlan_reg_is_vlp_depriority_freq(struct wlan_objmgr_pdev *pdev,
 				     qdf_freq_t freq)
 {
 	return reg_is_vlp_depriority_freq(pdev, freq);
+}
+
+bool wlan_reg_does_country_supp_c2c(struct wlan_objmgr_pdev *pdev)
+{
+	return reg_does_country_supp_c2c(pdev);
+}
+
+bool wlan_reg_is_indoor_ap_detected(struct wlan_objmgr_pdev *pdev)
+{
+	return reg_is_indoor_ap_detected(pdev);
 }
 #endif

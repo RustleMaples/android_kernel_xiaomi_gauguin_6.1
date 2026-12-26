@@ -75,7 +75,7 @@
 #ifdef WMI_AP_SUPPORT
 #define WMI_BEACON_TX_BUFFER_SIZE             (2500)
 #else
-#define WMI_BEACON_TX_BUFFER_SIZE             (512)
+#define WMI_BEACON_TX_BUFFER_SIZE             (732)
 #endif
 
 #define WMI_WIFI_SCANNING_MAC_OUI_LENGTH      3
@@ -1379,14 +1379,49 @@ struct wmi_host_link_state_params {
  * struct wmi_host_link_bss_params - link bss params
  * @link_id: link id
  * @ap_mld_mac: ap mld mac address
+ * @ap_link_addr: ap link address
+ * @self_link_addr: self link address
  * @chan: channel
+ * @op_code: operation for provided link
  */
 struct wmi_host_link_bss_params {
 	uint8_t link_id;
 	uint8_t ap_mld_mac[QDF_MAC_ADDR_SIZE];
+	struct qdf_mac_addr ap_link_addr;
+	struct qdf_mac_addr self_link_addr;
 	struct wlan_channel chan;
+	uint8_t op_code;
 };
 
+/**
+ * struct wmi_link_reconfig_param - wmi link reconfig param
+ * @link_id: link id
+ * @vdev_id: vdev id
+ * @link_addr: link address
+ */
+struct wmi_link_reconfig_param {
+	uint8_t link_id;
+	uint8_t vdev_id;
+	uint8_t link_addr[QDF_MAC_ADDR_SIZE];
+};
+
+/**
+ * struct wmi_link_reconfig_req_params - wmi link reconfig req
+ * @vdev_id: vdev id
+ * @mld_addr: mld_addr
+ * @link_add_param: link add param
+ * @num_link_add_param: no of link addition req
+ * @link_del_param: link del param
+ * @num_link_del_param: num link del param
+ */
+struct wmi_link_reconfig_req_params {
+	uint8_t vdev_id;
+	uint8_t mld_addr[QDF_MAC_ADDR_SIZE];
+	struct wmi_link_reconfig_param link_add_param[15];
+	uint32_t num_link_add_param;
+	struct wmi_link_reconfig_param link_del_param[15];
+	uint32_t num_link_del_param;
+};
 #endif /* WLAN_FEATURE_11BE */
 
 #ifdef WLAN_FEATURE_11BE_MLO
@@ -1408,6 +1443,10 @@ struct wmi_host_link_bss_params {
  * @mlo_bridge_peer: indicate if it is bridge peer
  * @link_switch_in_progress: Flag to indicate FW MLO peer assoc params are sent
  *                           for the peer due to link switch
+ * @link_add_in_progress: Flag to indicate FW MLO peer assoc
+ * for link add purpose
+ * @ext_mld_cap_and_op_support: Indicate if Extended MLD cap supported
+ * @emlsr_one_link_support: Indicate if single link EMLSR supported
  * @unused: spare bits
  * @mld_mac: MLD mac address
  * @logical_link_index: Unique index for links of the mlo. Starts with Zero
@@ -1443,7 +1482,10 @@ struct peer_assoc_mlo_params {
 		 nstr_bitmap_size:1,
 		 mlo_bridge_peer:1,
 		 link_switch_in_progress:1,
-		 unused:19;
+		 link_add_in_progress:1,
+		 ext_mld_cap_and_op_support:1,
+		 emlsr_one_link_support:1,
+		 unused:16;
 	uint8_t mld_mac[QDF_MAC_ADDR_SIZE];
 	uint32_t logical_link_index;
 	uint32_t ml_peer_id;
@@ -1528,7 +1570,6 @@ struct peer_assoc_ml_partner_links {
  * @peer_max_mpdu: 0 : 8k , 1 : 16k, 2 : 32k, 3 : 64k
  * @peer_mpdu_density: 3 : 0~7 : 2^(11nAMPDUdensity -4)
  * @peer_rate_caps: peer rate capabalities
- * @peer_nss: peer nss
  * @peer_vht_caps: peer VHT capabilities
  * @peer_phymode: peer phymode
  * @peer_ht_info: peer HT info
@@ -1538,6 +1579,8 @@ struct peer_assoc_ml_partner_links {
  * @rx_mcs_set: rx mcs
  * @tx_max_rate: max tx rates
  * @tx_mcs_set: tx mcs
+ * @peer_max_tx_nss: Tx NSS of peer without intersecting with self cap
+ * @peer_nss: peer nss
  * @vht_capable: VHT capabalities
  * @min_data_rate: Peer minimum rate
  * @tx_max_mcs_nss: max tx MCS and NSS
@@ -1596,6 +1639,8 @@ struct peer_assoc_ml_partner_links {
  * @peer_dms_capable: is peer DMS capable
  * @reserved: spare bits
  * @t2lm_params: TID-to-link mapping params
+ * @peer_cck_rx_support_5ghz: Peer CCK RX support
+ * @peer_cck_tx_support_5ghz: Peer CCK TX support
  */
 struct peer_assoc_params {
 	uint32_t vdev_id;
@@ -1607,7 +1652,6 @@ struct peer_assoc_params {
 	uint32_t peer_max_mpdu;
 	uint32_t peer_mpdu_density;
 	uint32_t peer_rate_caps;
-	uint32_t peer_nss;
 	uint32_t peer_vht_caps;
 	uint32_t peer_phymode;
 	uint32_t peer_ht_info[2];
@@ -1617,6 +1661,8 @@ struct peer_assoc_params {
 	uint32_t rx_mcs_set;
 	uint32_t tx_max_rate;
 	uint32_t tx_mcs_set;
+	uint8_t peer_max_tx_nss;
+	uint8_t peer_nss;
 	uint8_t vht_capable;
 	uint8_t min_data_rate;
 	uint32_t peer_bw_rxnss_override;
@@ -1688,6 +1734,8 @@ struct peer_assoc_params {
 #ifdef WLAN_FEATURE_11BE
 	struct wmi_host_tid_to_link_map_params t2lm_params;
 #endif
+	uint8_t peer_cck_rx_support_5ghz : 1,
+		peer_cck_tx_support_5ghz: 1;
 };
 
 /**
@@ -1717,12 +1765,14 @@ struct ap_ps_params {
  * @append: append to existing chan list
  * @max_bw_support_present: max BW support present
  * @ch_param: pointer to channel_paramw
+ * @is_c2c_supp: is C2C supported for country
  */
 struct scan_chan_list_params {
 	uint32_t pdev_id;
 	uint16_t nallchans;
 	bool append;
 	bool max_bw_support_present;
+	bool is_c2c_supp;
 	QDF_FLEX_ARRAY(struct channel_param, ch_param);
 };
 
@@ -3265,6 +3315,8 @@ struct set_fwtest_params {
  * @WFA_FILS_DISCV_FRAMES: FD frames TX enable disable config
  * @WFA_IGNORE_H2E_RSNXE: configure driver/firmware to ignore H2E_RSNXE in case
  *                        of 6g connection
+ * @WFA_CONFIG_OFDMA: configure driver/firmware to force HE trigger to EHT STA
+ * @WFA_CONFIG_ML: configure driver/firmware with Multi-link params
  */
 enum wfa_test_cmds {
 	WFA_CONFIG_RXNE,
@@ -3273,6 +3325,8 @@ enum wfa_test_cmds {
 	WFA_CONFIG_SA_QUERY,
 	WFA_FILS_DISCV_FRAMES,
 	WFA_IGNORE_H2E_RSNXE,
+	WFA_CONFIG_OFDMA,
+	WFA_CONFIG_ML
 };
 
 /**
@@ -3394,6 +3448,8 @@ struct set_ps_mode_params {
  * @dcoffpercent: dc off percentage
  * @priority: priority
  * @pout_reduction_db: Pout reduction (0.25 dB scaling factor)
+ * @tx_chain_mask: tx chainmask value
+ * @duty_cycle: duty cycle per zone in ms
  */
 typedef struct {
 	uint32_t tmplwm;
@@ -3401,6 +3457,8 @@ typedef struct {
 	uint32_t dcoffpercent;
 	uint32_t priority;
 	uint32_t pout_reduction_db;
+	uint32_t tx_chain_mask;
+	uint32_t duty_cycle;
 } tt_level_config;
 
 /*
@@ -5417,6 +5475,7 @@ typedef enum {
 	wmi_pdev_csa_switch_count_status_event_id,
 	wmi_reg_chan_list_cc_event_id,
 	wmi_reg_chan_list_cc_ext_event_id,
+	wmi_c2c_detect_event_id,
 #ifdef CONFIG_AFC_SUPPORT
 	wmi_afc_event_id,
 #endif
@@ -5551,6 +5610,7 @@ typedef enum {
 #ifdef WLAN_FEATURE_11BE_MLO_ADV_FEATURE
 	wmi_mlo_link_switch_request_eventid,
 	wmi_mlo_link_state_switch_eventid,
+	wmi_mlo_link_recfg_indication_eventid,
 #endif
 #endif
 	wmi_pdev_fips_extend_event_id,
@@ -5639,7 +5699,13 @@ typedef enum {
 #ifdef FEATURE_WLAN_ZERO_POWER_SCAN
 	wmi_scan_cache_result_eventid,
 #endif
-
+#ifdef IPA_OPT_WIFI_DP_LOGGING
+	wmi_opt_dp_diag_event_id,
+#endif
+#ifdef FEATURE_WLAN_TX_POWERBOOST
+	wmi_pdev_power_boost_eventid,
+#endif
+	wmi_cfr_capture_filter_resp_eventid,
 	wmi_events_max,
 } wmi_conv_event_id;
 
@@ -6039,6 +6105,10 @@ typedef enum {
 		   PDEV_PARAM_DSTALL_CONSECUTIVE_TX_NO_ACK_THRESHOLD),
 	PDEV_PARAM(pdev_param_mgmt_srng_reap_event_threshold,
 		   PDEV_PARAM_MGMT_SRNG_REAP_EVENT_THRESHOLD),
+	PDEV_PARAM(pdev_param_adaptive_early_rx_extra_sleep_slop,
+		   PDEV_PARAM_ADAPTIVE_EARLY_RX_EXTRA_SLEEP_SLOP),
+	PDEV_PARAM(pdev_param_set_tas_mode,
+		   PDEV_PARAM_SET_TAS_MODE),
 	pdev_param_max,
 } wmi_conv_pdev_params_id;
 
@@ -6223,6 +6293,8 @@ typedef enum {
 	VDEV_PARAM(vdev_param_dyndtim_cnt, VDEV_PARAM_DYNDTIM_CNT),
 	VDEV_PARAM(vdev_param_enable_disable_rtt_responder_role,
 		   VDEV_PARAM_ENABLE_DISABLE_RTT_RESPONDER_ROLE),
+	VDEV_PARAM(vdev_param_enable_disable_rtt_bw_downgrade,
+		   VDEV_PARAM_ENABLE_DISABLE_RTT_BW_DOWNGRADE),
 	VDEV_PARAM(vdev_param_set_ba_mode, VDEV_PARAM_BA_MODE),
 	VDEV_PARAM(vdev_param_forced_moddtim_enable,
 		   VDEV_PARAM_FORCED_MODDTIM_ENABLE),
@@ -6383,8 +6455,16 @@ typedef enum {
 	VDEV_PARAM(vdev_param_twt_unavail_mode, VDEV_PARAM_TWT_UNAVAIL_MODE),
 	VDEV_PARAM(vdev_param_connect_ext_features,
 		   VDEV_PARAM_CONNECT_EXT_FEATURES),
+	VDEV_PARAM(vdev_param_disable_scan_start_twt,
+		   VDEV_PARAM_DISABLE_SCAN_START_TWT),
+	VDEV_PARAM(vdev_param_twt_resp_disable, VDEV_PARAM_TWT_RESP_DISABLE),
+	VDEV_PARAM(vdev_param_cck_support, VDEV_PARAM_CCK_SUPPORT),
+	VDEV_PARAM(vdev_param_dsmps_control, VDEV_PARAM_DSMPS_CONTROL),
+	VDEV_PARAM(vdev_param_su_txop_burst_limit_us,
+		   VDEV_PARAM_SU_TXOP_BURST_LIMIT_US),
 	VDEV_PARAM(vdev_param_set_go_cancel_noa,
 		   VDEV_PARAM_SET_GO_CANCEL_NOA),
+
 	vdev_param_max,
 } wmi_conv_vdev_param_id;
 
@@ -6548,6 +6628,7 @@ typedef enum {
 	wmi_service_twt_requestor,
 	wmi_service_twt_responder,
 	wmi_service_listen_interval_offload_support,
+	wmi_service_apf_data_offload_support_enabled,
 
 #ifdef OL_ATH_SMART_LOGGING
 	wmi_service_smart_logging_support,
@@ -6810,20 +6891,52 @@ typedef enum {
 #ifdef FEATURE_MGMT_RX_OVER_SRNG
 	wmi_service_mgmt_rx_srng_support,
 #endif
-#ifdef FEATURE_WLAN_SUPPORT_USD
+#if defined(FEATURE_WLAN_SUPPORT_USD)  || defined(FEATURE_WLAN_SUPPORT_P2P_R2)
 	wmi_service_usd_support,
 #endif
 	wmi_service_use_sta_vdev_for_p2p_device,
+	wmi_service_is_target_ipa,
+	wmi_service_therm_throt_tx_chain_mask,
+	wmi_service_therm_throt_5_levels,
+	wmi_service_mrsno_support,
 #ifdef FEATURE_WLAN_ZERO_POWER_SCAN
 	wmi_service_scan_cache_report_support,
 #endif
-	wmi_service_mrsno_support,
+#ifdef WLAN_FEATURE_11BE_MLO
+	wmi_service_mlo_sap_concurrency_support,
+#endif
 	wmi_service_twt_p2p_go_concurrency_support,
 	wmi_service_sta_twt_stats_ext,
+	wmi_service_scc_tpc_power_support,
+	wmi_service_per_vdev_twt_resp_disable_support,
+	wmi_service_vendor_oui_action_v2,
+	wmi_service_ndp_dfs_channel_support,
+	wmi_service_tx_power_limit,
+	wmi_service_vdev_traffic_monitoring,
+#ifdef FEATURE_WLAN_SUPPORT_P2P_R2
+	wmi_service_wfd_r2,
+#endif
+#ifdef FEATURE_WLAN_SUPPORT_PCC
+	wmi_service_pcc_mode,
+#endif
+#if defined(FEATURE_WLAN_TDLS) && defined(WLAN_FEATURE_TDLS_NSS_4_4)
+	wmi_service_tdls_nss_confirm_support,
+#endif
+#ifdef WLAN_FEATURE_MLO_SAP_LINK_REMOVAL
+	wmi_service_mlo_sap_link_removal_support,
+#endif
+	wmi_service_cck_rx_support_5g,
+	wmi_service_cck_tx_support_5g,
+	wmi_service_cfr_unassoc_rx_capture_support,
+	wmi_service_cfr_assoc_tx_capture_support,
 	wmi_service_p2p_cancel_one_shot_noa_support,
+	wmi_service_handle_roaming_without_rso_stop_for_4way_hs_offload_disable,
 	wmi_service_passthru_vdev_chan_hop_schedule_support,
 	wmi_service_vdev_chan_hop_status_report,
 	wmi_service_passthru_vdev_ampdu_ra_support,
+	wmi_service_skip_pmk_match_delete_support,
+	wmi_service_delete_all_peer_bitmap_support,
+
 	wmi_services_max,
 } wmi_conv_service_ids;
 #define WMI_SERVICE_UNAVAILABLE 0xFFFF
@@ -6910,6 +7023,9 @@ typedef enum {
  * @WMI_HOST_VENDOR1_REQ1_VERSION_3_40: Major version 3, minor version 40
  * @WMI_HOST_VENDOR1_REQ1_VERSION_4_00: Major version 4, minor version 00
  * @WMI_HOST_VENDOR1_REQ1_VERSION_4_10: Major version 4, minor version 10
+ * @WMI_HOST_VENDOR1_REQ1_VERSION_4_20: Major version 4, minor version 20
+ * @WMI_HOST_VENDOR1_REQ1_VERSION_4_40: Major version 4, minor version 40
+ * @WMI_HOST_VENDOR1_REQ1_VERSION_4_50: Major version 4, minor version 50
  */
 typedef enum {
 	WMI_HOST_VENDOR1_REQ1_VERSION_3_00 = 0,
@@ -6919,6 +7035,9 @@ typedef enum {
 	WMI_HOST_VENDOR1_REQ1_VERSION_3_40 = 4,
 	WMI_HOST_VENDOR1_REQ1_VERSION_4_00 = 5,
 	WMI_HOST_VENDOR1_REQ1_VERSION_4_10 = 6,
+	WMI_HOST_VENDOR1_REQ1_VERSION_4_20 = 7,
+	WMI_HOST_VENDOR1_REQ1_VERSION_4_40 = 8,
+	WMI_HOST_VENDOR1_REQ1_VERSION_4_50 = 9,
 } WMI_HOST_VENDOR1_REQ1_VERSION;
 
 /**
@@ -6927,12 +7046,14 @@ typedef enum {
  * @WMI_HOST_VENDOR1_REQ2_VERSION_3_01: Major version 3, minor version 01
  * @WMI_HOST_VENDOR1_REQ2_VERSION_3_20: Major version 3, minor version 20
  * @WMI_HOST_VENDOR1_REQ2_VERSION_3_50: Major version 3, minor version 50
+ * @WMI_HOST_VENDOR1_REQ2_VERSION_3_61: Major version 3, minor version 61
  */
 typedef enum {
 	WMI_HOST_VENDOR1_REQ2_VERSION_3_00 = 0,
 	WMI_HOST_VENDOR1_REQ2_VERSION_3_01 = 1,
 	WMI_HOST_VENDOR1_REQ2_VERSION_3_20 = 2,
 	WMI_HOST_VENDOR1_REQ2_VERSION_3_50 = 3,
+	WMI_HOST_VENDOR1_REQ2_VERSION_3_61 = 4,
 } WMI_HOST_VENDOR1_REQ2_VERSION;
 
 /**
@@ -7214,6 +7335,11 @@ struct target_feature_set {
  * @con_mode_monitor: Device is in Full monitor mode
  * @mgmt_rx_srng_support: Is mgmt rx over srng supported
  * @enable_optimize_power: Enable power optimization
+ * @max_ml_sap_num_bss: Max sap bss
+ * @max_ml_sta_num_bss: Max sta bss
+ * @max_ml_bss_num: Max ml bss
+ * @apfv6_offload_disabled: APFv6 offload disabled bitmap
+ * @is_action_oui_v2_enabled: Is action oui v2 enabled
  * @enable_bcn_rssi_history_report: Enable beacon rssi history report
  * @haps_feature_flags: HAPS flags setting for power save config
  */
@@ -7362,8 +7488,14 @@ typedef struct {
 	bool mgmt_rx_srng_support;
 #endif
 	bool enable_optimize_power;
+	uint8_t max_ml_sap_num_bss;
+	uint8_t max_ml_sta_num_bss;
+	uint8_t max_ml_bss_num;
+	uint32_t apfv6_offload_disabled;
+	bool is_action_oui_v2_enabled;
 	bool enable_bcn_rssi_history_report;
 	uint32_t haps_feature_flags;
+	bool iot_temporal_mode_enabled;
 } target_resource_config;
 
 /**
@@ -9810,6 +9942,8 @@ struct wmi_roam_result {
  *  @num_rpt: Number of report element
  *  @is_mlo: Flag to check if the current connection is MLO connection
  *  @band: indicates the link involved in MLO conenection.
+ *  @tx_status: TX status of the transmitted frame.
+ *  Refer enum wlan_roam_frame_tx_status
  */
 struct wmi_neighbor_report_data {
 	bool present;
@@ -9826,6 +9960,7 @@ struct wmi_neighbor_report_data {
 	uint8_t num_rpt;
 	bool is_mlo;
 	uint8_t band;
+	uint8_t tx_status;
 };
 
 /**
@@ -10040,6 +10175,7 @@ struct peer_vlan_config_param {
  * @mcs_rate:
  * @gi_type:
  * @agc_gain_tbl_index:
+ * @seq_num: seq number
  */
 typedef struct {
 	uint32_t capture_method;
@@ -10065,6 +10201,7 @@ typedef struct {
 	uint32_t mcs_rate;
 	uint32_t gi_type;
 	uint8_t agc_gain_tbl_index[WMI_HOST_MAX_CHAINS];
+	uint32_t seq_num;
 } wmi_cfr_peer_tx_event_param;
 
 /**

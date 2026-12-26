@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -37,6 +37,7 @@
 #include "lim_session.h"
 #include "wlan_mlme_main.h"
 #include <wlan_mlo_mgr_public_structs.h>
+#include <wlan_mlo_link_recfg.h>
 
 #define COUNTRY_STRING_LENGTH    (3)
 #define COUNTRY_INFO_MAX_CHANNEL (84)
@@ -47,33 +48,27 @@
 #define IS_24G_CH(__chNum) ((__chNum > 0) && (__chNum < 15))
 #define IS_5G_CH(__chNum) ((__chNum >= 36) && (__chNum <= 165))
 #define IS_2X2_CHAIN(__chain) ((__chain & 0x3) == 0x3)
-#define DISABLE_NSS2_MCS 0xC
-#define VHT_1x1_MCS9_MAP 0x2
-#define VHT_2x2_MCS9_MAP 0xA
-#define VHT_1x1_MCS8_VAL 0xFFFD
-#define VHT_2x2_MCS8_VAL 0xFFF5
 #define VHT_MCS_0_7 0x0
 #define VHT_MCS_0_8 0x1
 #define VHT_MCS_0_9 0x2
 #define VHT_MCS_DISABLE 0x3
 #define VHT_1x1_MCS_MASK 0x3
-#define VHT_2x2_MCS_MASK 0xF
-#define DISABLE_VHT_MCS_9(mcs, nss) \
-	(mcs = (nss > 1) ? VHT_2x2_MCS8_VAL : VHT_1x1_MCS8_VAL)
-#define VHT_MCS_NSS_SHIFT(_nss) (((_nss) - 1) << 1)
-#define VHT_MCS_MSK_FOR_NSS(_nss) (0x3 << VHT_MCS_NSS_SHIFT(_nss))
+#define VHT_NUM_BITS_PER_NSS 0x2
 #define VHT_GET_MCS_FOR_NSS(_mcsmap, _nss) \
-	(((_mcsmap) >> VHT_MCS_NSS_SHIFT(_nss)) & 0x3)
+	QDF_GET_BITS((_mcsmap), ((_nss) - 1) * VHT_NUM_BITS_PER_NSS, \
+		     VHT_NUM_BITS_PER_NSS)
 #define VHT_SET_MCS_FOR_NSS(_mcsmap, _mcs, _nss) \
-	(((_mcsmap) & ~VHT_MCS_MSK_FOR_NSS(_nss)) | \
-	 ((_mcs) << VHT_MCS_NSS_SHIFT(_nss)))
-#define VHT_MCS_IS_NSS_ENABLED(_mcsmap, _nss) \
-	(VHT_GET_MCS_FOR_NSS((_mcsmap), (_nss)) != VHT_MCS_DISABLE)
+	QDF_SET_BITS((_mcsmap), ((_nss) - 1) * VHT_NUM_BITS_PER_NSS, \
+		     VHT_NUM_BITS_PER_NSS, (_mcs))
+#define VHT_CLEAR_MCS_FOR_NSS(_mcsmap, _nss) \
+	VHT_SET_MCS_FOR_NSS((_mcsmap), VHT_MCS_DISABLE, (_nss))
+#define VHT_MCS_IS_NSS_ENABLED(_mcs, _nss) \
+	(VHT_GET_MCS_FOR_NSS((_mcs), (_nss)) != VHT_MCS_DISABLE)
+#define VHT_DISABLE_ALL_MCS_NSS 0xFFFF
+#define VHT_DISABLE_MCS_OVER_NSS(_nss) \
+	(VHT_DISABLE_ALL_MCS_NSS ^ (BIT((_nss) * VHT_NUM_BITS_PER_NSS) - 1))
 
-#define NSS_1x1_MODE 1
-#define NSS_2x2_MODE 2
-#define NSS_3x3_MODE 3
-#define NSS_4x4_MODE 4
+
 #define MBO_IE_ASSOC_DISALLOWED_SUBATTR_ID 0x04
 
 #define SIZE_OF_FIXED_PARAM 12
@@ -185,7 +180,7 @@ struct fils_realm_identifier {
  * @is_fils_sk_auth_supported: if fils sk suppprted
  * @is_fils_sk_auth_pfs_supported: if fils sk with pfs supported
  * @is_pk_auth_supported: if fils public key supported
- * @cache_identifier: fils cache idenfier info
+ * @cache_identifier: fils cache identifier info
  * @hessid: fils hessid info
  * @realm_identifier: fils realm info
  * @key_identifier: fils key identifier info
@@ -210,11 +205,13 @@ enum operating_class_num {
 	OP_CLASS_134,
 	OP_CLASS_135,
 	OP_CLASS_136,
+	OP_CLASS_137,
 };
 
 enum operating_extension_identifier {
 	OP_CLASS_ID_200 = 200,
 	OP_CLASS_ID_201,
+	OP_CLASS_ID_202,
 };
 
 #ifdef WLAN_FEATURE_11BE_MLO
@@ -413,6 +410,7 @@ typedef struct sSirAssocReq {
 	struct wlan_mlo_eml_cap eml_info;
 	struct wlan_mlo_mld_cap mld_info;
 	uint8_t mld_mac[QDF_MAC_ADDR_SIZE];
+	uint8_t rsno_gen;
 #ifdef WLAN_FEATURE_FILS_SK_SAP
 	tDot11fIEfils_session fils_session;
 	tDot11fIEfils_key_confirmation fils_key_auth;
@@ -1273,12 +1271,12 @@ populate_dot11f_vht_operation(struct mac_context *mac,
 
 QDF_STATUS
 populate_dot11f_ext_cap(struct mac_context *mac, bool isVHTEnabled,
-			tDot11fIEExtCap *pDot11f, struct pe_session *pe_session);
+			tDot11fIEExtCap *pDot11f, uint8_t vdev_id);
 
 void populate_dot11f_qcn_ie(struct mac_context *mac,
 			    struct pe_session *pe_session,
 			    tDot11fIEqcn_ie *qcn_ie,
-			    uint8_t attr_id);
+			    uint8_t attr_id, enum mgmt_frame_type);
 
 void populate_dot11f_bss_max_idle(struct mac_context *mac,
 				  struct pe_session *session,
@@ -1412,7 +1410,7 @@ QDF_STATUS
 populate_dot11f_he_caps_by_band(struct mac_context *mac_ctx,
 				bool is_2g,
 				tDot11fIEhe_cap *he_cap,
-				struct pe_session *session);
+				uint8_t vdev_id);
 
 /**
  * populate_dot11f_he_operation() - populate he operation IE
@@ -1478,7 +1476,7 @@ static inline QDF_STATUS populate_dot11f_he_caps(struct mac_context *mac_ctx,
 static inline QDF_STATUS
 populate_dot11f_he_caps_by_band(struct mac_context *mac_ctx,
 				bool is_2g,
-				tDot11fIEhe_cap *he_cap)
+				tDot11fIEhe_cap *he_cap, uint8_t vdev_id)
 {
 	return QDF_STATUS_SUCCESS;
 }
@@ -1526,12 +1524,12 @@ static inline QDF_STATUS populate_dot11f_sr_info(
  * Return: QDF_STATUS Success or Failure
  */
 QDF_STATUS populate_dot11f_twt_extended_caps(struct mac_context *mac_ctx,
-					     struct pe_session *pe_session,
+					     uint8_t vdev_id,
 					     tDot11fIEExtCap *dot11f);
 #else
 static inline
 QDF_STATUS populate_dot11f_twt_extended_caps(struct mac_context *mac_ctx,
-					     struct pe_session *pe_session,
+					     uint8_t vdev_id,
 					     tDot11fIEExtCap *dot11f)
 {
 	return QDF_STATUS_SUCCESS;
@@ -1689,6 +1687,7 @@ QDF_STATUS populate_dot11f_bw_ind_element(struct mac_context *mac_ctx,
  * @dot11f_eht_cap: dot11f EHT capabilities IE structure
  * @dot11f_he_cap: dot11f HE capabilities IE structure
  * @is_band_2g: Flag to indicate whether operating band is 2g or not
+ * @is_sta_ie: Is IE for (non-AP) STA mode
  *
  * This API is used to encode EHT capabilities IE which is of variable in
  * length depending on the HE capabilities IE content.
@@ -1696,7 +1695,8 @@ QDF_STATUS populate_dot11f_bw_ind_element(struct mac_context *mac_ctx,
  * Return: Void
  */
 void lim_ieee80211_pack_ehtcap(uint8_t *ie, tDot11fIEeht_cap dot11f_eht_cap,
-			       tDot11fIEhe_cap dot11f_he_cap, bool is_band_2g);
+			       tDot11fIEhe_cap dot11f_he_cap, bool is_band_2g,
+			       bool is_sta_ie);
 
 /**
  * lim_strip_and_decode_eht_cap() - API to decode EHT capabilities IE
@@ -1807,7 +1807,7 @@ QDF_STATUS populate_dot11f_bw_ind_element(struct mac_context *mac_ctx,
 static inline void lim_ieee80211_pack_ehtcap(uint8_t *ie,
 					     tDot11fIEeht_cap dot11f_eht_cap,
 					     tDot11fIEhe_cap dot11f_he_cap,
-					     bool is_band_2g)
+					     bool is_band_2g, bool is_sta_ie)
 {
 }
 
@@ -1887,8 +1887,47 @@ populate_dot11f_assoc_req_mlo_ie(struct mac_context *mac_ctx,
 QDF_STATUS populate_dot11f_mlo_ie(struct mac_context *mac_ctx,
 				  struct wlan_objmgr_vdev *vdev,
 				  struct wlan_mlo_ie *mlo_ie);
-#endif
 
+/**
+ * populate_rv_mlo_ie() - populate Reconfig MLO IE
+ * @vdev: Pointer to vdev
+ * @session: Pointer to pe session
+ * @req: Pointer to MLO Reconfig request
+ *
+ * Populate the Reconfig Mlo IE in Link Reconfig action frame.
+ */
+QDF_STATUS populate_rv_mlo_ie(struct wlan_objmgr_vdev *vdev,
+			      struct pe_session *session,
+			      struct mlo_link_recfg_state_req *req);
+
+/**
+ * populate_oci_ie() - populate OCI IE
+ * @mac: Pointer to mac context
+ * @chan_freq: channel frequency
+ * @oci: Pointer to OCI IE
+ *
+ * Populate the OCI IE.
+ */
+QDF_STATUS populate_oci_ie(struct mac_context *mac,
+			   qdf_freq_t chan_freq,
+			   tDot11fIEoci *oci);
+#else
+static inline QDF_STATUS
+populate_rv_mlo_ie(struct wlan_objmgr_vdev *vdev,
+		   struct pe_session *session,
+		   struct mlo_link_recfg_state_req *req)
+{
+	return QDF_STATUS_E_NOSUPPORT;
+}
+
+static inline QDF_STATUS
+populate_oci_ie(struct mac_context *mac,
+		qdf_freq_t chan_freq,
+		tDot11fIEoci *oci)
+{
+	return QDF_STATUS_E_NOSUPPORT;
+}
+#endif
 /**
  * populate_dot11f_btm_extended_caps() - populate btm extended capabilities
  * @mac_ctx: Global MAC context.

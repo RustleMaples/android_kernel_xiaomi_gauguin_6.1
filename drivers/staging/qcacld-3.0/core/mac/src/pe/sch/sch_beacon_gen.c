@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -355,13 +355,7 @@ static void lim_update_link_info(struct mac_context *mac_ctx,
 	 */
 
 	if (session->mlo_link_info.bcn_tmpl_exist) {
-		if (bcn_2->ChanSwitchAnn.present ||
-		    bcn_2->ext_chan_switch_ann.present ||
-		    bcn_2->Quiet.present ||
-		    bcn_2->WiderBWChanSwitchAnn.present ||
-		    bcn_2->ChannelSwitchWrapper.present ||
-		    bcn_2->OperatingMode.present ||
-		    bcn_2->bss_color_change.present)
+		if (session->mlo_link_info.upt_bcn_mlo_ie)
 			bss_param_change = true;
 
 		if (bss_param_change) {
@@ -857,7 +851,7 @@ sch_set_fixed_beacon_fields(struct mac_context *mac_ctx, struct pe_session *sess
 		populate_dot11f_erp_info(mac_ctx, &bcn_2->ERPInfo, session);
 
 	populate_dot11f_qcn_ie(mac_ctx, session, &bcn_2->qcn_ie,
-			       QCN_IE_ATTR_ID_ALL);
+			       QCN_IE_ATTR_ID_ALL, MGMT_BEACON);
 
 	if (session->htCapability) {
 		populate_dot11f_ht_caps(mac_ctx, session, &bcn_2->HTCaps);
@@ -919,7 +913,7 @@ sch_set_fixed_beacon_fields(struct mac_context *mac_ctx, struct pe_session *sess
 	}
 
 	populate_dot11f_ext_cap(mac_ctx, is_vht_enabled, &bcn_2->ExtCap,
-				session);
+				session->vdev_id);
 
 	populate_dot11f_ext_supp_rates(mac_ctx,
 				POPULATE_DOT11F_RATES_OPERATIONAL,
@@ -1058,7 +1052,8 @@ sch_set_fixed_beacon_fields(struct mac_context *mac_ctx, struct pe_session *sess
 			 * because the bits for TWT are unique to STA and AP and
 			 * cannot be intersected.
 			 */
-			populate_dot11f_twt_extended_caps(mac_ctx, session,
+			populate_dot11f_twt_extended_caps(mac_ctx,
+							  session->vdev_id,
 							  &bcn_2->ExtCap);
 		}
 	}
@@ -1140,7 +1135,7 @@ sch_set_fixed_beacon_fields(struct mac_context *mac_ctx, struct pe_session *sess
 			WLAN_REG_IS_24GHZ_CH_FREQ(session->curr_op_freq);
 
 		lim_ieee80211_pack_ehtcap(eht_cap_ie, bcn_2->eht_cap,
-					  bcn_2->he_cap, is_band_2g);
+					  bcn_2->he_cap, is_band_2g, false);
 		eht_cap_ie_len = eht_cap_ie[1] + 2;
 
 		/* Copy the EHT cap IE to the end of the frame */
@@ -1357,6 +1352,16 @@ void lim_update_probe_rsp_template_ie_bitmap_beacon2(struct mac_context *mac,
 			     (void *)&beacon2->max_chan_switch_time,
 			     sizeof(beacon2->max_chan_switch_time));
 	}
+
+	/* RRM Enable Cap */
+	if (beacon2->RRMEnabledCap.present) {
+		set_probe_rsp_ie_bitmap(DefProbeRspIeBitmap,
+					WLAN_ELEMID_RRM);
+		qdf_mem_copy((void *)&prb_rsp->RRMEnabledCap,
+			     (void *)&beacon2->RRMEnabledCap,
+			     sizeof(beacon2->RRMEnabledCap));
+	}
+
 	/* Supported operating class */
 	if (beacon2->SuppOperatingClasses.present) {
 		set_probe_rsp_ie_bitmap(DefProbeRspIeBitmap,

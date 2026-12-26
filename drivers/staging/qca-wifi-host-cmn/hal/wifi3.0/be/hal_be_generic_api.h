@@ -80,6 +80,22 @@ hal_tx_comp_get_status_generic_be(void *desc, void *ts1,
 	HAL_TX_BUFFER_TIMESTAMP_INVALIDATE(ts);
 }
 
+#ifdef CONFIG_BORON
+static void hal_tx_set_pcp_tid_map_generic_be(struct hal_soc *soc, uint8_t *map)
+{
+}
+
+static void
+hal_tx_update_pcp_tid_generic_be(struct hal_soc *soc,
+				 uint8_t pcp, uint8_t tid)
+{
+}
+
+static
+void hal_tx_update_tidmap_prty_generic_be(struct hal_soc *soc, uint8_t value)
+{
+}
+#else
 /**
  * hal_tx_set_pcp_tid_map_generic_be() - Configure default PCP to TID map table
  * @soc: HAL SoC context
@@ -159,6 +175,7 @@ void hal_tx_update_tidmap_prty_generic_be(struct hal_soc *soc, uint8_t value)
 	HAL_REG_WRITE(soc, addr,
 		      (value & HWIO_TCL_R0_TID_MAP_PRTY_RMSK));
 }
+#endif /* CONFIG_BORON */
 
 /**
  * hal_rx_get_tlv_size_generic_be() - Get rx packet tlv size
@@ -1657,7 +1674,7 @@ hal_txmon_status_parse_tlv_generic_be(hal_soc_handle_t hal_soc_hdl,
 				   response_sta_count,
 				   TXMON_HAL(ppdu_info, num_users));
 
-		if (reception_type)
+		if (!reception_type)
 			TXMON_STATUS_INFO(tx_status_info,
 					  transmission_type) =
 							TXMON_SU_TRANSMISSION;
@@ -1941,9 +1958,9 @@ hal_txmon_status_parse_tlv_generic_be(hal_soc_handle_t hal_soc_hdl,
 					     TX_FES_STATUS_START_PROT,
 					     PROT_TIMESTAMP_LOWER_32);
 		tsft_64 |= ((uint64_t)HAL_TX_MON_TLV_GET(
-						tx_tlv,
-						TX_FES_STATUS_START_PROT,
-						PROT_TIMESTAMP_UPPER_32) << 32);
+					tx_tlv,
+					TX_FES_STATUS_START_PROT,
+					PROT_TIMESTAMP_UPPER_32) << 32);
 
 		response_type = HAL_TX_MON_TLV_GET(tx_tlv,
 						   TX_FES_STATUS_START_PROT,
@@ -1977,9 +1994,9 @@ hal_txmon_status_parse_tlv_generic_be(hal_soc_handle_t hal_soc_hdl,
 					     TX_FES_STATUS_START_PPDU,
 					     PPDU_TIMESTAMP_LOWER_32);
 		tsft_64 |= ((uint64_t)HAL_TX_MON_TLV_GET(
-						tx_tlv,
-						TX_FES_STATUS_START_PPDU,
-						PPDU_TIMESTAMP_UPPER_32) << 32);
+					tx_tlv,
+					TX_FES_STATUS_START_PPDU,
+					PPDU_TIMESTAMP_UPPER_32) << 32);
 
 		ndp_frame = HAL_TX_MON_TLV_GET(tx_tlv,
 					       TX_FES_STATUS_START_PPDU,
@@ -2194,6 +2211,10 @@ hal_txmon_status_parse_tlv_generic_be(hal_soc_handle_t hal_soc_hdl,
 		uint16_t ba_bitmap_sz;
 		uint64_t *ba_bitmap_tmp = NULL;
 		uint8_t offset = 0;
+		uint8_t ba_user_idx = ++TXMON_HAL(ppdu_info, ba_user_id);
+
+		ba_user_idx = ba_user_idx >= ppdu_info->num_users ? 0 :
+			      ba_user_idx;
 
 		/* user tlv */
 		status = HAL_MON_RX_FRAME_BITMAP_ACK;
@@ -2233,28 +2254,29 @@ hal_txmon_status_parse_tlv_generic_be(hal_soc_handle_t hal_soc_hdl,
 				HAL_TX_MON_TLV_GET(tx_tlv, RX_FRAME_BITMAP_ACK,
 						   EXPLICT_ACK_TYPE);
 
-		TXMON_HAL_USER(ppdu_info, user_id, tid) =
+		TXMON_HAL_USER(ppdu_info, ba_user_idx, tid) =
 					HAL_TX_MON_TLV_GET(tx_tlv,
 							   RX_FRAME_BITMAP_ACK,
 							   BA_TID);
-		TXMON_HAL_USER(ppdu_info, user_id, aid) =
+		TXMON_HAL_USER(ppdu_info, ba_user_idx, aid) =
 					HAL_TX_MON_TLV_GET(tx_tlv,
 							   RX_FRAME_BITMAP_ACK,
 							   STA_FULL_AID);
-		TXMON_HAL_USER(ppdu_info, user_id, start_seq) =
+		TXMON_HAL_USER(ppdu_info, ba_user_idx, start_seq) =
 					HAL_TX_MON_TLV_GET(tx_tlv,
 							   RX_FRAME_BITMAP_ACK,
 							   BA_TS_SEQ);
-		TXMON_HAL_USER(ppdu_info, user_id, ba_control) =
+		TXMON_HAL_USER(ppdu_info, ba_user_idx, ba_control) =
 					HAL_TX_MON_TLV_GET(tx_tlv,
 							   RX_FRAME_BITMAP_ACK,
 							   BA_TS_CTRL);
-		TXMON_HAL_USER(ppdu_info, user_id, ba_bitmap_sz) =
+		TXMON_HAL_USER(ppdu_info, ba_user_idx, ba_bitmap_sz) =
 					HAL_TX_MON_TLV_GET(tx_tlv,
 							   RX_FRAME_BITMAP_ACK,
 							   BA_BITMAP_SIZE);
 
-		ba_bitmap_sz = TXMON_HAL_USER(ppdu_info, user_id, ba_bitmap_sz);
+		ba_bitmap_sz = TXMON_HAL_USER(ppdu_info, ba_user_idx,
+					      ba_bitmap_sz);
 
 		/* ba bitmap */
 		offset = HAL_TX_LSB(RX_FRAME_BITMAP_ACK, BA_TS_BITMAP_31_0)
@@ -2264,7 +2286,7 @@ hal_txmon_status_parse_tlv_generic_be(hal_soc_handle_t hal_soc_hdl,
 						       BA_TS_BITMAP_31_0,
 						       offset);
 
-		qdf_mem_copy(TXMON_HAL_USER(ppdu_info, user_id, ba_bitmap),
+		qdf_mem_copy(TXMON_HAL_USER(ppdu_info, ba_user_idx, ba_bitmap),
 			     ba_bitmap_tmp, 4 << ba_bitmap_sz);
 		break;
 	}
@@ -2273,19 +2295,23 @@ hal_txmon_status_parse_tlv_generic_be(hal_soc_handle_t hal_soc_hdl,
 		uint16_t ba_bitmap_sz;
 		uint64_t *ba_bitmap_tmp = NULL;
 		uint8_t offset = 0;
+		uint8_t ba_user_idx = ++TXMON_HAL(ppdu_info, ba_user_id);
+
+		ba_user_idx = ba_user_idx >= ppdu_info->num_users ? 0 :
+			      ba_user_idx;
 
 		/* user tlv */
 		status = HAL_MON_RX_FRAME_BITMAP_BLOCK_ACK_1K;
 		SHOW_DEFINED(WIFIRX_FRAME_1K_BITMAP_ACK_E);
 		TXMON_HAL(ppdu_info, cur_usr_idx) = user_id;
-		TXMON_HAL_USER(ppdu_info, user_id, ba_bitmap_sz) =
+		TXMON_HAL_USER(ppdu_info, ba_user_idx, ba_bitmap_sz) =
 			(4 + HAL_TX_MON_TLV_GET(tx_tlv, RX_FRAME_1K_BITMAP_ACK,
 						BA_BITMAP_SIZE));
-		TXMON_HAL_USER(ppdu_info, user_id, tid) =
+		TXMON_HAL_USER(ppdu_info, ba_user_idx, tid) =
 				HAL_TX_MON_TLV_GET(tx_tlv,
 						   RX_FRAME_1K_BITMAP_ACK,
 						   BA_TID);
-		TXMON_HAL_USER(ppdu_info, user_id, aid) =
+		TXMON_HAL_USER(ppdu_info, ba_user_idx, aid) =
 				HAL_TX_MON_TLV_GET(tx_tlv,
 						   RX_FRAME_1K_BITMAP_ACK,
 						   STA_FULL_AID);
@@ -2307,16 +2333,17 @@ hal_txmon_status_parse_tlv_generic_be(hal_soc_handle_t hal_soc_hdl,
 						   RX_FRAME_1K_BITMAP_ACK,
 						   ADDR2_47_16);
 
-		TXMON_HAL_USER(ppdu_info, user_id, start_seq) =
+		TXMON_HAL_USER(ppdu_info, ba_user_idx, start_seq) =
 				HAL_TX_MON_TLV_GET(tx_tlv,
 						   RX_FRAME_1K_BITMAP_ACK,
 						   BA_TS_SEQ);
-		TXMON_HAL_USER(ppdu_info, user_id, ba_control) =
+		TXMON_HAL_USER(ppdu_info, ba_user_idx, ba_control) =
 				HAL_TX_MON_TLV_GET(tx_tlv,
 						   RX_FRAME_1K_BITMAP_ACK,
 						   BA_TS_CTRL);
 
-		ba_bitmap_sz = TXMON_HAL_USER(ppdu_info, user_id, ba_bitmap_sz);
+		ba_bitmap_sz = TXMON_HAL_USER(ppdu_info, ba_user_idx,
+					      ba_bitmap_sz);
 
 		/* memcpy  ba bitmap */
 		offset = HAL_TX_LSB(RX_FRAME_1K_BITMAP_ACK, BA_TS_BITMAP_31_0)
@@ -2326,7 +2353,7 @@ hal_txmon_status_parse_tlv_generic_be(hal_soc_handle_t hal_soc_hdl,
 						       BA_TS_BITMAP_31_0,
 						       offset);
 
-		qdf_mem_copy(TXMON_HAL_USER(ppdu_info, user_id, ba_bitmap),
+		qdf_mem_copy(TXMON_HAL_USER(ppdu_info, ba_user_idx, ba_bitmap),
 			     ba_bitmap_tmp, 4 << ba_bitmap_sz);
 		break;
 	}
@@ -3880,6 +3907,7 @@ hal_setup_link_idle_list_generic_be(struct hal_soc *soc,
 		      val);
 }
 
+#ifndef CONFIG_BORON
 #ifdef DP_HW_COOKIE_CONVERT_EXCEPTION
 #define HAL_WBM_MISC_CONTROL_SPARE_CONTROL_FIELD_BIT15 0x8000
 #endif
@@ -4016,7 +4044,7 @@ void hal_cookie_conversion_reg_cfg_generic_be(hal_soc_handle_t hal_soc_hdl,
 	HAL_REG_WRITE(soc, reg_addr, reg_val);
 #endif
 }
-
+#endif
 /**
  * hal_set_ba_aging_timeout_be_generic() - Set BA Aging timeout
  * @hal_soc_hdl: Opaque HAL SOC handle
@@ -4061,6 +4089,7 @@ void hal_set_ba_aging_timeout_be_generic(hal_soc_handle_t hal_soc_hdl,
 	}
 }
 
+#ifndef CONFIG_BORON
 /**
  * hal_tx_populate_bank_register_be() - populate the bank register with
  *		the software configs.
@@ -4147,7 +4176,7 @@ hal_tx_populate_bank_register_be(hal_soc_handle_t hal_soc_hdl,
 	HAL_REG_WRITE(hal_soc, reg_addr, reg_val);
 }
 #endif
-
+#endif /* !CONFIG_BORON */
 
 #ifdef HWIO_TCL_R0_VDEV_MCAST_PACKET_CTRL_MAP_n_VAL_SHFT
 

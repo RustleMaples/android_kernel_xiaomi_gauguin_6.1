@@ -269,9 +269,12 @@ QDF_STATUS crypto_add_entry(struct crypto_psoc_priv_obj *psoc,
 	struct wlan_crypto_key_entry *crypto_entry = NULL;
 	QDF_STATUS status = QDF_STATUS_SUCCESS;
 	uint8_t igtk_key_idx, bigtk_key_idx;
+	struct wlan_crypto_key *old_vlan_key;
 
-	crypto_debug("crypto add entry link id %d mac_addr: " QDF_MAC_ADDR_FMT,
-		     link_id, QDF_MAC_ADDR_REF(mac_addr));
+	crypto_debug("crypto add entry link id %d mac_addr " QDF_MAC_ADDR_FMT
+		     " key index %d psoc key cnt %d",
+		     link_id, QDF_MAC_ADDR_REF(mac_addr),
+		     key_index, qdf_atomic_read(&psoc->crypto_key_cnt));
 
 	qdf_mutex_acquire(&psoc->crypto_key_lock);
 
@@ -340,7 +343,7 @@ QDF_STATUS crypto_add_entry(struct crypto_psoc_priv_obj *psoc,
 		crypto_entry->keys.igtk_key[igtk_key_idx] = crypto_key;
 		crypto_entry->keys.def_igtk_tx_keyid = igtk_key_idx;
 		crypto_entry->keys.igtk_key_type = crypto_key->cipher_type;
-	} else {
+	} else if (is_bigtk(key_index)) {
 		bigtk_key_idx = key_index - WLAN_CRYPTO_MAXKEYIDX -
 				WLAN_CRYPTO_MAXIGTKKEYIDX;
 		if (crypto_entry->keys.bigtk_key[bigtk_key_idx] &&
@@ -354,8 +357,26 @@ QDF_STATUS crypto_add_entry(struct crypto_psoc_priv_obj *psoc,
 		}
 		crypto_entry->keys.bigtk_key[bigtk_key_idx] = crypto_key;
 		crypto_entry->keys.def_bigtk_tx_keyid = bigtk_key_idx;
+	} else if (is_vgtk(key_index)) {
+		old_vlan_key = wlan_crypto_get_vlan_key(&crypto_entry->keys,
+							key_index);
+		if (old_vlan_key && old_vlan_key != crypto_key) {
+			crypto_info("crypto key addr1:%pK addr2:%pK key index %d, link id %d mac_addr: " QDF_MAC_ADDR_FMT,
+				    old_vlan_key, crypto_key, key_index,
+				    link_id, QDF_MAC_ADDR_REF(mac_addr));
+			qdf_mem_free(old_vlan_key);
+		}
+		wlan_crypto_save_vlan_key(&crypto_entry->keys, key_index,
+					  crypto_key);
+	} else {
+		/*
+		 * is_valid_keyix() above admits every index below
+		 * WLAN_CRYPTO_TOTAL_KEYIDX; refuse rather than silently
+		 * drop the key if no slot class matched.
+		 */
+		crypto_err("No slot class for key index %d", key_index);
+		status = QDF_STATUS_E_INVAL;
 	}
-
 rel_lock:
 	qdf_mutex_release(&psoc->crypto_key_lock);
 	return status;
@@ -374,7 +395,7 @@ static void crypto_remove_entry(struct crypto_psoc_priv_obj *psoc,
 	crypto_info("crypto remove entry key index %d link id %d",
 		    index, crypto_entry->link_id);
 
-	for (i = 0; i < WLAN_CRYPTO_MAX_VLANKEYIX; i++) {
+	for (i = 0; i < WLAN_CRYPTO_MAXKEYIDX; i++) {
 		if (crypto_entry->keys.key[i]) {
 			qdf_mem_free(crypto_entry->keys.key[i]);
 			crypto_entry->keys.key[i] = NULL;
@@ -394,6 +415,8 @@ static void crypto_remove_entry(struct crypto_psoc_priv_obj *psoc,
 			crypto_entry->keys.bigtk_key[i] = NULL;
 		}
 	}
+
+	wlan_crypto_free_vlan_keys(&crypto_entry->keys);
 	/* Reset All key index as well */
 	crypto_entry->keys.def_tx_keyid = 0;
 	crypto_entry->keys.def_igtk_tx_keyid = 0;
@@ -413,8 +436,10 @@ static void crypto_free_list(struct crypto_psoc_priv_obj *psoc, void *ptr)
 	TAILQ_FOREACH_SAFE(crypto_entry, free_list, hash_list_elem,
 			   hash_entry_next) {
 		crypto_debug("crypto delete for link_id %d mac_addr "
-			     QDF_MAC_ADDR_FMT, crypto_entry->link_id,
-			     QDF_MAC_ADDR_REF(crypto_entry->mac_addr.raw));
+			     QDF_MAC_ADDR_FMT " psoc key cnt %d",
+			     crypto_entry->link_id,
+			     QDF_MAC_ADDR_REF(crypto_entry->mac_addr.raw),
+			     qdf_atomic_read(&psoc->crypto_key_cnt));
 		qdf_mem_free(crypto_entry);
 		if (!qdf_atomic_read(&psoc->crypto_key_cnt))
 			crypto_debug("Invalid crypto_key_cnt");
@@ -686,7 +711,7 @@ void wlan_crypto_free_key(struct wlan_crypto_keys *crypto_key)
 		return;
 	}
 
-	for (i = 0; i < WLAN_CRYPTO_MAX_VLANKEYIX; i++) {
+	for (i = 0; i < WLAN_CRYPTO_MAXKEYIDX; i++) {
 		if (crypto_key->key[i]) {
 			qdf_mem_free(crypto_key->key[i]);
 			crypto_key->key[i] = NULL;
@@ -707,13 +732,14 @@ void wlan_crypto_free_key(struct wlan_crypto_keys *crypto_key)
 		}
 	}
 
+	wlan_crypto_free_vlan_keys(crypto_key);
+
 	/* Reset All key index as well */
 	crypto_key->def_tx_keyid = 0;
 	crypto_key->def_igtk_tx_keyid = 0;
 	crypto_key->def_bigtk_tx_keyid = 0;
 }
 
-#ifdef CRYPTO_SET_KEY_CONVERGED
 void wlan_crypto_free_vdev_key(struct wlan_objmgr_vdev *vdev)
 {
 	struct wlan_crypto_comp_priv *crypto_priv;
@@ -726,7 +752,6 @@ void wlan_crypto_free_vdev_key(struct wlan_objmgr_vdev *vdev)
 
 	wlan_crypto_free_key(&crypto_priv->crypto_key);
 }
-#endif
 
 void wlan_crypto_aquire_lock(void)
 {
@@ -738,7 +763,6 @@ void wlan_crypto_release_lock(void)
 	qdf_mutex_release(&crypto_lock);
 }
 
-#ifdef WLAN_FEATURE_11BE_MLO_ADV_FEATURE
 void wlan_crypto_free_key_by_link_id(struct wlan_objmgr_psoc *psoc,
 				     struct qdf_mac_addr *link_addr,
 				     uint8_t link_id)
@@ -778,7 +802,6 @@ void wlan_crypto_free_key_by_link_id(struct wlan_objmgr_psoc *psoc,
 	qdf_mutex_release(&crypto_psoc_obj->crypto_key_lock);
 }
 
-#endif
 static QDF_STATUS wlan_crypto_vdev_obj_destroy_handler(
 						struct wlan_objmgr_vdev *vdev,
 						void *arg)

@@ -182,7 +182,7 @@ void osif_dp_mark_pkt_type(struct sk_buff *skb)
 	 * TX Packets in the HI_PRIO queue are assumed to be critical and
 	 * marked accordingly.
 	 */
-	if (skb->queue_mapping == TX_GET_QUEUE_IDX(HDD_LINUX_AC_HI_PRIO, 0))
+	if (skb->queue_mapping == TX_HI_PRIO_QUEUE_IDX)
 		osif_dp_mark_critical_pkt(skb);
 	else
 		osif_dp_mark_non_critical_pkt(skb);
@@ -218,7 +218,7 @@ static inline void osif_dp_napi_flush(struct napi_struct *napi)
 		napi->gro.rx_count = 0;
 	}
 }
-#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0))
+#else
 static inline void osif_dp_napi_flush(struct napi_struct *napi)
 {
 	if (napi->rx_count) {
@@ -226,10 +226,6 @@ static inline void osif_dp_napi_flush(struct napi_struct *napi)
 		qdf_init_list_head(&napi->rx_list);
 		napi->rx_count = 0;
 	}
-}
-#else
-static inline void osif_dp_napi_flush(struct napi_struct *napi)
-{
 }
 #endif /* KERNEL_VERSION(6, 15, 0)*/
 

@@ -429,6 +429,17 @@ void hal_rx_reo_ent_buf_paddr_get(hal_soc_handle_t hal_soc_hdl,
 }
 
 static inline
+uint16_t hal_rx_reo_ent_phy_ppdu_id_get(hal_soc_handle_t hal_soc_hdl,
+					hal_rxdma_desc_t rx_desc)
+{
+	struct reo_entrance_ring *reo_ent_ring =
+				(struct reo_entrance_ring *)rx_desc;
+
+	return HAL_RX_GET(reo_ent_ring, HAL_REO_ENTRANCE_RING,
+			  PHY_PPDU_ID);
+}
+
+static inline
 void hal_rx_mon_next_link_desc_get(hal_soc_handle_t hal_soc_hdl,
 				   void *rx_msdu_link_desc,
 				   struct hal_buf_info *buf_info)

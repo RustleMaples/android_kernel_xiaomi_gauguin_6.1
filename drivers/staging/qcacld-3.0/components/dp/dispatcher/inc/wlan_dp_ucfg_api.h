@@ -35,6 +35,7 @@
 #include <cdp_txrx_misc.h>
 #include "wlan_dp_objmgr.h"
 #include "wlan_qmi_public_struct.h"
+#include <cdp_txrx_stats_struct.h>
 
 #define DP_IGNORE_NUD_FAIL                      0
 #define DP_DISCONNECT_AFTER_NUD_FAIL            1
@@ -1321,6 +1322,39 @@ void ucfg_dp_rx_skip_fisa(uint32_t value)
 }
 #endif
 
+/**
+ * ucfg_dp_spm_dump_tx_aft() - Dump TX active flow table
+ * @psoc: Objmgr psoc handle
+ *
+ * Return: None
+ */
+void ucfg_dp_spm_dump_tx_aft(struct wlan_objmgr_psoc *psoc);
+
+/**
+ * ucfg_dp_stc_print_classified_table() - Print classified flow table
+ * @psoc: Objmgr psoc handle
+ *
+ * Return: NULL
+ */
+void ucfg_dp_stc_print_classified_table(struct wlan_objmgr_psoc *psoc);
+
+/**
+ * ucfg_dp_stc_print_sampling_table() - Print sampling flow table
+ * @psoc: Objmgr psoc handle
+ *
+ * Return: NULL
+ */
+void ucfg_dp_stc_print_sampling_table(struct wlan_objmgr_psoc *psoc);
+
+/**
+ * ucfg_dp_stc_print_active_traffic_map() - Print active traffic map
+ *					    for all the peers
+ * @psoc: Objmgr psoc handle
+ *
+ * Return: NULL
+ */
+void ucfg_dp_stc_print_active_traffic_map(struct wlan_objmgr_psoc *psoc);
+
 #ifdef DP_TRAFFIC_END_INDICATION
 /**
  * ucfg_dp_traffic_end_indication_get() - Get data end indication info
@@ -1606,6 +1640,15 @@ ucfg_dp_direct_link_handle_lpass_ssr_notif(struct wlan_objmgr_psoc *psoc)
 QDF_STATUS ucfg_dp_bus_suspend(ol_txrx_soc_handle soc, uint8_t pdev_id);
 
 /**
+ * ucfg_dp_fisa_suspend() - FISA suspend DP handler
+ * @soc: CDP SoC handle
+ * @pdev_id: DP PDEV ID
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS ucfg_dp_fisa_suspend(ol_txrx_soc_handle soc, uint8_t pdev_id);
+
+/**
  * ucfg_dp_bus_resume() - BUS resume DP handler
  * @soc: CDP SoC handle
  * @pdev_id: DP PDEV ID
@@ -1714,16 +1757,6 @@ QDF_STATUS ucfg_dp_haps_dump_stats(struct wlan_objmgr_psoc *psoc);
  */
 void ucfg_dp_haps_clear_stats(struct wlan_objmgr_psoc *psoc);
 
-/**
- * ucfg_dp_haps_set_fail_safe_timeout - set haps fail safe timer timeout
- * @dev: netdev
- * @is_default: is it default or user defined
- * @timeout: latency tolerance provided by user
- *
- * Return: none
- */
-void ucfg_dp_haps_set_fail_safe_timeout(qdf_netdev_t dev, bool is_default,
-					uint16_t timeout);
 /**
  * ucfg_dp_txrx_set_cpu_mask() - set CPU mask for RX threads
  * @soc: ol_txrx_soc_handle object
@@ -2071,6 +2104,30 @@ void
 ucfg_dp_rx_aggr_dis_req(struct wlan_objmgr_vdev *vdev,
 			enum ctrl_rx_aggr_client_id id, bool disable);
 
+#ifdef WLAN_FEATURE_TSF_UPLINK_DELAY
+/**
+ * ucfg_dp_dump_periodic_custom_stats_enable_req() - Request dump periodic
+ *						     custom stats enable/disable
+ * @vdev: vdev mapped to DP interface
+ * @enable: Enable or disable dump periodic custom stats
+ *
+ * Return: None
+ */
+void
+ucfg_dp_dump_periodic_custom_stats_enable_req(struct wlan_objmgr_vdev *vdev,
+					      bool enable);
+
+/**
+ * ucfg_dp_get_dump_periodic_custom_stats_enable() - Get dump periodic custom
+ *						     stats enable status
+ * @vdev: vdev mapped to DP interface
+ *
+ * Return: true if dump periodic custom stats is enabled, false otherwise
+ */
+bool
+ucfg_dp_get_dump_periodic_custom_stats_enable(struct wlan_objmgr_vdev *vdev);
+#endif
+
 #ifdef WLAN_DP_FEATURE_STC
 /**
  * ucfg_dp_flow_classify_result() - Indicate Flow classify result
@@ -2173,4 +2230,43 @@ int ucfg_dp_set_def_tidmap_prty(struct wlan_objmgr_vdev *vdev,
  * Return: void
  */
 void ucfg_dp_set_ipv4_addr(struct wlan_objmgr_vdev *vdev, uint8_t *ip_addr);
+
+#ifdef NDP_TX_BW_FLOW_CTRL
+/**
+ * ucfg_dp_is_ndp_bw_flow_ctrl_enabled() - Get NDP bw flow control
+ *  enable/disable info
+ * @psoc: Objmgr psoc handle
+ *
+ * Return: true if ndp bw flow control is enabled else falses
+ */
+bool ucfg_dp_is_ndp_bw_flow_ctrl_enabled(struct wlan_objmgr_psoc *psoc);
+#else
+static inline
+bool ucfg_dp_is_ndp_bw_flow_ctrl_enabled(struct wlan_objmgr_psoc *psoc)
+{
+	return false;
+}
+#endif
+
+/**
+ * ucfg_dp_qos_latency_stats_request() - latency stats request
+ * @vdev: vdev handle
+ * @req: request pointer
+ *
+ * Return: QDF_STATUS
+ *
+ */
+QDF_STATUS ucfg_dp_qos_latency_stats_request(struct wlan_objmgr_vdev *vdev,
+					     struct cdp_qos_latency_stats *req);
+
+/**
+ * ucfg_dp_qos_latency_get_stats() - Get QoS latency stats
+ * @vdev: vdev handle
+ * @stats: Latency stats pointer
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS
+ucfg_dp_qos_latency_get_stats(struct wlan_objmgr_vdev *vdev,
+			      struct cdp_qos_latency_stats_req *stats);
 #endif /* _WLAN_DP_UCFG_API_H_ */

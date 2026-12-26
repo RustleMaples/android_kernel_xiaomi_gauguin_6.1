@@ -1392,12 +1392,14 @@ void qdf_nbuf_unmap_nbytes_single_paddr_debug(qdf_device_t osdev,
 	qdf_nbuf_untrack_map(buf, func, line);
 	__qdf_record_nbuf_nbytes(__qdf_nbuf_get_end_offset(buf), dir, false);
 
-	if (qdf_skip_dma_map_unmap(osdev, buf, dir))
+	if (qdf_skip_dma_map_unmap(osdev, buf, dir)) {
 		dma_sync_single_for_cpu(osdev->dev, phy_addr,
 					nbytes, __qdf_dma_dir_to_os(dir));
-	else
+		if (QDF_DMA_FROM_DEVICE == dir || QDF_DMA_BIDIRECTIONAL == dir)
+			qdf_page_pool_dec_buf_count(buf);
+	} else {
 		__qdf_mem_unmap_nbytes_single(osdev, phy_addr, dir, nbytes);
-
+	}
 	qdf_net_buf_debug_update_unmap_node(buf, func, line);
 }
 
@@ -1502,6 +1504,9 @@ __qdf_nbuf_map_single(qdf_device_t osdev, qdf_nbuf_t buf, qdf_dma_dir_t dir)
 		dma_sync_single_for_device(osdev->dev, QDF_NBUF_CB_PADDR(buf),
 					   skb_end_pointer(buf) - buf->data,
 					   __qdf_dma_dir_to_os(dir));
+
+		if (QDF_DMA_FROM_DEVICE == dir || QDF_DMA_BIDIRECTIONAL == dir)
+			qdf_page_pool_inc_buf_count(buf);
 		return QDF_STATUS_SUCCESS;
 	}
 
@@ -1531,11 +1536,15 @@ void __qdf_nbuf_unmap_single(qdf_device_t osdev, qdf_nbuf_t buf,
 void __qdf_nbuf_unmap_single(qdf_device_t osdev, qdf_nbuf_t buf,
 					qdf_dma_dir_t dir)
 {
-	if (qdf_skip_dma_map_unmap(osdev, buf, dir))
-		return dma_sync_single_for_cpu(osdev->dev,
-					       QDF_NBUF_CB_PADDR(buf),
-					       skb_end_pointer(buf) - buf->data,
-					       __qdf_dma_dir_to_os(dir));
+	if (qdf_skip_dma_map_unmap(osdev, buf, dir)) {
+		dma_sync_single_for_cpu(osdev->dev,
+					QDF_NBUF_CB_PADDR(buf),
+					skb_end_pointer(buf) - buf->data,
+					__qdf_dma_dir_to_os(dir));
+		if (QDF_DMA_FROM_DEVICE == dir || QDF_DMA_BIDIRECTIONAL == dir)
+			qdf_page_pool_dec_buf_count(buf);
+		return;
+	}
 
 	if (QDF_NBUF_CB_PADDR(buf)) {
 		__qdf_record_nbuf_nbytes(
@@ -1665,7 +1674,7 @@ qdf_export_symbol(__qdf_nbuf_data_get_dhcp_subtype);
  * @data: Pointer to EAPOL packet data buffer
  *
  * We can distinguish M1/M3 from M2/M4 by the ack bit in the keyinfo field
- * The ralationship between the ack bit and EAPOL type is as follows:
+ * The relationship between the ack bit and EAPOL type is as follows:
  *
  *  EAPOL type  |   M1    M2   M3  M4
  * --------------------------------------
@@ -1910,10 +1919,20 @@ enum qdf_proto_subtype
 __qdf_nbuf_data_get_icmpv6_subtype(uint8_t *data)
 {
 	uint8_t subtype;
+	uint8_t mlqcheck = 0;
 	enum qdf_proto_subtype proto_subtype = QDF_PROTO_INVALID;
 
 	subtype = (uint8_t)(*(uint8_t *)
 			(data + ICMPV6_SUBTYPE_OFFSET));
+
+	if (subtype == QDF_NBUF_TRAC_ICMPV6_TYPE) {
+		mlqcheck = __qdf_nbuf_data_get_ipv6_proto(data);
+
+		if (mlqcheck == 0) {
+			subtype = (uint8_t)(*(uint8_t *)
+				   (data + ICMPV6_MLQ_OFFSET));
+		}
+	}
 
 	switch (subtype) {
 	case ICMPV6_REQUEST:
@@ -1933,6 +1952,9 @@ __qdf_nbuf_data_get_icmpv6_subtype(uint8_t *data)
 		break;
 	case ICMPV6_NA:
 		proto_subtype = QDF_PROTO_ICMPV6_NA;
+		break;
+	case ICMPV6_MLQ:
+		proto_subtype = QDF_PROTO_ICMPV6_MLQ;
 		break;
 	default:
 		break;
@@ -2012,6 +2034,16 @@ __qdf_nbuf_data_get_ipv6_proto(uint8_t *data)
 
 	proto_type = (uint8_t)(*(uint8_t *)(data +
 				QDF_NBUF_TRAC_IPV6_PROTO_TYPE_OFFSET));
+	return proto_type;
+}
+
+uint8_t
+__qdf_nbuf_data_get_ipv6_proto_mlq(uint8_t *data)
+{
+	uint8_t proto_type;
+
+	proto_type = (uint8_t)(*(uint8_t *)(data +
+				QDF_NBUF_TRAC_ICMPV6_MLQ_TYPE));
 	return proto_type;
 }
 
@@ -3361,7 +3393,7 @@ bool __qdf_nbuf_is_ipv4_v6_pure_tcp_ack(struct sk_buff *skb)
 				QDF_NBUF_PKT_IPV4_TCP_OPCODE_OFFSET));
 
 		if (ip_payload_len == tcp_hdr_len &&
-		    op_code == QDF_NBUF_PKT_TCPOP_ACK)
+		    op_code & QDF_NBUF_PKT_TCPOP_ACK)
 			is_tcp_ack = true;
 
 	} else if (qdf_nbuf_is_ipv6_tcp_pkt(skb)) {
@@ -3376,7 +3408,7 @@ bool __qdf_nbuf_is_ipv4_v6_pure_tcp_ack(struct sk_buff *skb)
 				QDF_NBUF_PKT_IPV6_TCP_OPCODE_OFFSET));
 
 		if (ip_payload_len == tcp_hdr_len &&
-		    op_code == QDF_NBUF_PKT_TCPOP_ACK)
+		    op_code & QDF_NBUF_PKT_TCPOP_ACK)
 			is_tcp_ack = true;
 	}
 
@@ -3606,61 +3638,76 @@ static void qdf_nbuf_track_memory_manager_create(void)
  */
 static void qdf_nbuf_track_memory_manager_destroy(void)
 {
-	QDF_NBUF_TRACK *node, *tmp;
+	QDF_NBUF_TRACK *local_free_list, *tmp;
+	uint32_t free_list_count;
+	uint32_t used_list_count;
+	uint32_t max_used;
+	uint32_t max_free;
+	uint32_t max_allocated;
+	bool print_max_used;
+	bool print_unused_trackers;
+	bool print_freelist_shrink;
 	unsigned long irq_flag;
 
 	spin_lock_irqsave(&qdf_net_buf_track_free_list_lock, irq_flag);
-	node = qdf_net_buf_track_free_list;
+	local_free_list = qdf_net_buf_track_free_list;
+	qdf_net_buf_track_free_list = NULL;
+	free_list_count = qdf_net_buf_track_free_list_count;
+	qdf_net_buf_track_free_list_count = 0;
+	used_list_count = qdf_net_buf_track_used_list_count;
+	max_used = qdf_net_buf_track_max_used;
+	max_free = qdf_net_buf_track_max_free;
+	max_allocated = qdf_net_buf_track_max_allocated;
+	print_max_used = max_used > FREEQ_POOLSIZE * 4;
+	print_unused_trackers = max_used < max_allocated;
+	print_freelist_shrink = free_list_count > FREEQ_POOLSIZE &&
+				free_list_count > 3 * max_used / 4;
+	spin_unlock_irqrestore(&qdf_net_buf_track_free_list_lock, irq_flag);
 
-	if (qdf_net_buf_track_max_used > FREEQ_POOLSIZE * 4)
+	if (print_max_used)
 		qdf_print("%s: unexpectedly large max_used count %d",
-			  __func__, qdf_net_buf_track_max_used);
+			  __func__, max_used);
 
-	if (qdf_net_buf_track_max_used < qdf_net_buf_track_max_allocated)
+	if (print_unused_trackers)
 		qdf_print("%s: %d unused trackers were allocated",
-			  __func__,
-			  qdf_net_buf_track_max_allocated -
-			  qdf_net_buf_track_max_used);
+			  __func__, max_allocated - max_used);
 
-	if (qdf_net_buf_track_free_list_count > FREEQ_POOLSIZE &&
-	    qdf_net_buf_track_free_list_count > 3*qdf_net_buf_track_max_used/4)
+	if (print_freelist_shrink)
 		qdf_print("%s: check freelist shrinking functionality",
 			  __func__);
 
 	QDF_TRACE(QDF_MODULE_ID_QDF, QDF_TRACE_LEVEL_INFO,
 		  "%s: %d residual freelist size",
-		  __func__, qdf_net_buf_track_free_list_count);
+		  __func__, free_list_count);
 
 	QDF_TRACE(QDF_MODULE_ID_QDF, QDF_TRACE_LEVEL_INFO,
 		  "%s: %d max freelist size observed",
-		  __func__, qdf_net_buf_track_max_free);
+		  __func__, max_free);
 
 	QDF_TRACE(QDF_MODULE_ID_QDF, QDF_TRACE_LEVEL_INFO,
 		  "%s: %d max buffers used observed",
-		  __func__, qdf_net_buf_track_max_used);
+		  __func__, max_used);
 
 	QDF_TRACE(QDF_MODULE_ID_QDF, QDF_TRACE_LEVEL_INFO,
 		  "%s: %d max buffers allocated observed",
-		  __func__, qdf_net_buf_track_max_allocated);
+		  __func__, max_allocated);
 
-	while (node) {
-		tmp = node;
-		node = node->p_next;
+	while (local_free_list) {
+		tmp = local_free_list;
+		local_free_list = local_free_list->p_next;
 		kmem_cache_free(nbuf_tracking_cache, tmp);
-		qdf_net_buf_track_free_list_count--;
+		free_list_count--;
 	}
 
-	if (qdf_net_buf_track_free_list_count != 0)
-		qdf_info("%d unfreed tracking memory lost in freelist",
-			 qdf_net_buf_track_free_list_count);
-
-	if (qdf_net_buf_track_used_list_count != 0)
-		qdf_info("%d unfreed tracking memory still in use",
-			 qdf_net_buf_track_used_list_count);
-
-	spin_unlock_irqrestore(&qdf_net_buf_track_free_list_lock, irq_flag);
 	kmem_cache_destroy(nbuf_tracking_cache);
-	qdf_net_buf_track_free_list = NULL;
+
+	if (free_list_count != 0)
+		qdf_info("%d unfreed tracking memory lost in freelist",
+			 free_list_count);
+
+	if (used_list_count != 0)
+		qdf_info("%d unfreed tracking memory still in use",
+			 used_list_count);
 }
 
 void qdf_net_buf_debug_init(void)
@@ -5016,7 +5063,6 @@ QDF_STATUS __qdf_nbuf_sw_tso_prepare_nbuf_list(qdf_device_t osdev,
 				      (skb_mac_header_len(new_skb) +
 				       skb_network_header_len(new_skb)));
 		}
-
 
 		/* if PSH and FIN flags are set in jumbo packet, set them for
 		 * the last segment.

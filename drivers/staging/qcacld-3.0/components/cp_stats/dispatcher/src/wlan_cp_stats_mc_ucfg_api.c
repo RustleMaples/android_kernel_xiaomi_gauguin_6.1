@@ -37,6 +37,7 @@
 #include <wlan_mlme_twt_public_struct.h>
 #endif
 #include <wlan_mlme_api.h>
+#include <wlan_reg_services_api.h>
 
 #ifdef WLAN_SUPPORT_TWT
 
@@ -461,6 +462,10 @@ QDF_STATUS ucfg_mc_cp_stats_inc_wake_lock_stats_by_protocol(
 		stats->icmpv6_count++;
 		stats->ipv6_mcast_na_stats++;
 		break;
+	case QDF_PROTO_ICMPV6_MLQ:
+		stats->icmpv6_count++;
+		stats->ipv6_mcast_mlq_stats++;
+		break;
 	default:
 		break;
 	}
@@ -581,6 +586,7 @@ static void vdev_iterator(struct wlan_objmgr_psoc *psoc, void *vdev, void *arg)
 	stats->ipv6_mcast_ra_stats += vdev_stats->ipv6_mcast_ra_stats;
 	stats->ipv6_mcast_ns_stats += vdev_stats->ipv6_mcast_ns_stats;
 	stats->ipv6_mcast_na_stats += vdev_stats->ipv6_mcast_na_stats;
+	stats->ipv6_mcast_mlq_stats += vdev_stats->ipv6_mcast_mlq_stats;
 	stats->icmpv4_count += vdev_stats->icmpv4_count;
 	stats->icmpv6_count += vdev_stats->icmpv6_count;
 	stats->rssi_breach_wake_up_count +=
@@ -698,6 +704,7 @@ QDF_STATUS ucfg_mc_cp_stats_write_wow_stats(
 			     "\tIPv6 multicast RA: %u\n"
 			     "\tIPv6 multicast NS: %u\n"
 			     "\tIPv6 multicast NA: %u\n"
+			     "\tIPv6 multicast MLQ: %u\n"
 			     "\tICMPv4: %u\n"
 			     "\tICMPv6: %u\n"
 			     "\tRSSI Breach: %u\n"
@@ -718,6 +725,7 @@ QDF_STATUS ucfg_mc_cp_stats_write_wow_stats(
 			     wow_stats.ipv6_mcast_ra_stats,
 			     wow_stats.ipv6_mcast_ns_stats,
 			     wow_stats.ipv6_mcast_na_stats,
+			     wow_stats.ipv6_mcast_mlq_stats,
 			     wow_stats.icmpv4_count,
 			     wow_stats.icmpv6_count,
 			     wow_stats.rssi_breach_wake_up_count,
@@ -738,17 +746,30 @@ QDF_STATUS ucfg_mc_cp_stats_send_stats_request(struct wlan_objmgr_vdev *vdev,
 					       enum stats_req_type type,
 					       struct request_info *info)
 {
-	QDF_STATUS status;
+	QDF_STATUS status = QDF_STATUS_E_INVAL;
+	bool pending = false;
+	struct wlan_objmgr_psoc *psoc = wlan_vdev_get_psoc(vdev);
 
-	status = ucfg_mc_cp_stats_set_pending_req(wlan_vdev_get_psoc(vdev),
-						  type, info);
+	if (!psoc) {
+		cp_stats_err("psoc is null");
+		return status;
+	}
+
+	status = ucfg_mc_cp_stats_set_pending_req(psoc, type, info);
 	if (QDF_IS_STATUS_ERROR(status)) {
 		cp_stats_err("ucfg_mc_cp_stats_set_pending_req pdev failed: %d",
 			     status);
 		return status;
 	}
 
-	return tgt_send_mc_cp_stats_req(wlan_vdev_get_psoc(vdev), type, info);
+	status = tgt_send_mc_cp_stats_req(psoc, type, info);
+	if (QDF_IS_STATUS_ERROR(status)) {
+		cp_stats_err("send cp stats req type %d failed %d",
+			     type, status);
+		ucfg_mc_cp_stats_reset_pending_req(psoc, type, info, &pending);
+	}
+
+	return status;
 }
 
 #ifdef WLAN_FEATURE_BIG_DATA_STATS
@@ -844,7 +865,7 @@ QDF_STATUS ucfg_mc_cp_stats_get_tx_power(struct wlan_objmgr_vdev *vdev,
 	mac_id = policy_mgr_mode_get_macid_by_vdev_id(psoc,
 						vdev->vdev_objmgr.vdev_id);
 	if (mac_id >= MAX_MAC) {
-		cp_stats_err("invalid mac_id %d", mac_id);
+		cp_stats_rl_err("invalid mac_id %d", mac_id);
 		return QDF_STATUS_E_INVAL;
 	}
 
@@ -1334,10 +1355,13 @@ wlan_cp_stats_update_channel_stats(struct per_channel_stats *channel_stats,
 	if (scanned_ch_width == CH_WIDTH_20MHZ) {
 		start_freq = ev_channel_stat->channel_freq;
 		end_freq = ev_channel_stat->channel_freq;
+	} else if (scanned_ch_width == CH_WIDTH_40MHZ &&
+		   wlan_reg_is_24ghz_ch_freq(ev_channel_stat->channel_freq)) {
+		start_freq = ev_channel_stat->channel_freq - 20;
+		end_freq = ev_channel_stat->channel_freq + 20;
 	} else {
-		range =
-		   wlan_reg_get_bonded_chan_entry(ev_channel_stat->channel_freq,
-						  scanned_ch_width, 0);
+		range = wlan_reg_get_bonded_chan_entry(ev_channel_stat->channel_freq,
+						       scanned_ch_width, 0);
 		if (!range) {
 			cp_stats_debug("range is NULL for freq %d, ch_width %d",
 				       ev_channel_stat->channel_freq,

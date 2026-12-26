@@ -1,6 +1,5 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
@@ -75,6 +74,9 @@
 # define ROAMCU_6GRSSIRANGE_MAX -50
 # define ROAMCU_6GRSSIRANGE_DEFAULT -70
 # define RoamIdle_InactiveTime_default 5
+# define RoamScan_Period_min 0
+# define RoamScan_Period_max 20
+# define RoamScan_Period_default 0
 #else
 # define RoamScan_ActiveCH_DwellTime_min 3
 # define RoamScan_ActiveCH_DwellTime_max 300
@@ -627,6 +629,40 @@
 	40, \
 	CFG_VALUE_OR_DEFAULT, \
 	"RSSI threshold offset for 2G to 5G roam")
+/**
+ * enum roam_bg_scan - Background roam scan from 2.4 GHz to 2.4 GHz/5 GHz/6 GHz
+ * @BG_ROAM_SCAN_ALLOW_ALL_BANDS: Allow background roam scan from 2.4 GHz to
+ * 2.4 GHz/5 GHz/6 GHz
+ * @BG_ROAM_SCAN_ALLOW_2G_TO_OTHER: Allow background roam scan from 2.4 GHz to
+ * 5 GHz/6 GHz, 2.4 GHz to 2.4 GHz is not allowed.
+ */
+enum roam_bg_scan {
+	BG_ROAM_SCAN_ALLOW_ALL_BANDS = 0,
+	BG_ROAM_SCAN_ALLOW_2G_TO_OTHER = 1,
+};
+
+/*
+ * <ini>
+ * bg_roam_scan_flag - Enable/Disable background roam scan from 2.4 GHz to
+ * 2.4 GHz
+ * @Min: 0 - BG_ROAM_SCAN_ALLOW_ALL_BANDS
+ * @Max: 1 - BG_ROAM_SCAN_ALLOW_2G_TO_OTHER
+ * @Default: BG_ROAM_SCAN_ALLOW_2G_TO_OTHER
+ *
+ * This ini is used to enable or disable roaming from 2.4 GHz band to 2.4 GHz
+ * band. When enabled, the firmware will consider 5 GHz/6 GHz band APs as
+ * roaming candidates when performing background roam scans while connected to
+ * a 2.4 GHz AP. When disabled, background roam scans will consider
+ * 2.4 GHz/5 GHz/6 GHz band APs as candidates.
+ *
+ * Supported Feature: Roaming
+ *
+ * </ini>
+ */
+#define CFG_LFR_BG_ROAM_SCAN_FLAG CFG_INI_BOOL( \
+	"bg_roam_scan_flag", \
+	BG_ROAM_SCAN_ALLOW_2G_TO_OTHER, \
+	"Enable/Disable background roam scan from 2G to 5G")
 
 /*
  * <ini>
@@ -2245,7 +2281,7 @@
 	"gDelayBeforeVdevStop", \
 	2, \
 	200, \
-	20, \
+	10, \
 	CFG_VALUE_OR_DEFAULT, \
 	"wait time for tx complete before vdev stop")
 /*
@@ -3428,6 +3464,42 @@
 		true, \
 		"To Enable/disable BTM offload for hotspot 2.0")
 
+#ifdef CONNECTION_ROAMING_CFG
+/*
+ * <ini>
+ * RoamScan_Period - To configure the periodic roam scan period (in secs)
+ * to firmware.
+ * @Min: 0
+ * @Max: 20
+ * @Default: 0
+ *
+ * After low RSSI roaming is triggered, the STA performs periodic partial
+ * scans every RoamScan_Period interval until either either roaming is
+ * successful or RSSI recovers above the threshold. When this value is 0,
+ * we use gEmptyScanRefreshPeriod value which is not periodic.
+ *
+ * Related: None
+ *
+ * Supported Feature: Roaming
+ *
+ * Usage: External
+ *
+ * </ini>
+ */
+#define CFG_ROAM_SCAN_PERIOD CFG_INI_UINT( \
+	"RoamScan_Period", \
+	RoamScan_Period_min, \
+	RoamScan_Period_max, \
+	RoamScan_Period_default, \
+	CFG_VALUE_OR_DEFAULT, \
+	"Roam Scan Period")
+
+#define CFG_CONNECTION_ROAMING_CFG \
+	CFG(CFG_ROAM_SCAN_PERIOD)
+#else
+#define CFG_CONNECTION_ROAMING_CFG
+#endif
+
 #define CFG_LFR_ALL \
 	CFG(CFG_LFR_MAWC_ROAM_ENABLED) \
 	CFG(CFG_LFR_MAWC_ROAM_TRAFFIC_THRESHOLD) \
@@ -3446,6 +3518,7 @@
 	CFG(CFG_LFR_ROAM_BG_SCAN_BAD_RSSI_THRESHOLD) \
 	CFG(CFG_LFR_ROAM_BG_SCAN_CLIENT_BITMAP) \
 	CFG(CFG_LFR_ROAM_BG_SCAN_BAD_RSSI_OFFSET_2G) \
+	CFG(CFG_LFR_BG_ROAM_SCAN_FLAG) \
 	CFG(CFG_ROAM_DATA_RSSI_THRESHOLD_TRIGGERS) \
 	CFG(CFG_ROAM_DATA_RSSI_THRESHOLD) \
 	CFG(CFG_RX_DATA_INACTIVITY_TIME) \
@@ -3533,6 +3606,7 @@
 	CFG(CFG_LFR_BEACONLOSS_TIMEOUT_ON_SLEEP) \
 	CFG(CFG_LFR3_ROAM_INFO_STATS_NUM) \
 	CFG(CFG_HS_20_BTM_OFFLOAD_DISABLE) \
-	CFG(CFG_LFR_AGGRESSIVE_NEIGHBOR_LOOKUP_RSSI_THRESHOLD)
+	CFG(CFG_LFR_AGGRESSIVE_NEIGHBOR_LOOKUP_RSSI_THRESHOLD) \
+	CFG_CONNECTION_ROAMING_CFG
 
 #endif /* CFG_MLME_LFR_H__ */

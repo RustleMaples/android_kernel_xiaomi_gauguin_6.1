@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2013-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -178,7 +178,7 @@
 #define WMA_PEER_CREATE_RESPONSE 0x08
 #define WMA_PEER_CREATE_RESPONSE_TIMEOUT SIR_PEER_CREATE_RESPONSE_TIMEOUT
 
-/* send connect respone after bss peer is deleted */
+/* send connect response after bss peer is deleted */
 #define WMA_DELETE_STA_CONNECT_RSP 0x09
 
 /* Peer create response for 11az PASN peer */
@@ -194,6 +194,8 @@
 
 #define WMA_TDLS_PEER_CREATE_RESPONSE 0x0f
 #define WMA_TDLS_PEER_DELETE_RESPONSE 0x10
+/* Delete peer response for existing ranging peer */
+#define WMA_DELETE_STA_EXISTING_PASN_PEER_RSP 0x11
 
 /* Peer create response for passthru (Wondertap) NEW peer */
 #define WMA_PASSTHRU_PEER_CREATE_RESPONSE 0x12
@@ -214,7 +216,7 @@
 
 /*
  * Setting the Tx Comp Timeout to 1 secs.
- * TODO: Need to Revist the Timing
+ * TODO: Need to Revisit the Timing
  */
 #define WMA_TX_FRAME_COMPLETE_TIMEOUT  1000
 #define WMA_TX_FRAME_BUFFER_NO_FREE    0
@@ -779,13 +781,11 @@ struct mac_ss_bw_info {
 /**
  * struct wma_ini_config - Structure to hold wma ini configuration
  * @max_no_of_peers: Max Number of supported
- * @exclude_selftx_from_cca_busy: Exclude self tx time from cca busy time flag.
  *
  * Placeholder for WMA ini parameters.
  */
 struct wma_ini_config {
 	uint8_t max_no_of_peers;
-	bool exclude_selftx_from_cca_busy;
 };
 
 /**
@@ -1132,7 +1132,13 @@ typedef struct {
 #ifdef DRIVER_PASSTHRU_MODE
 	wma_get_tsf_timer_cb get_tsf_cb;
 	void *get_tsf_cb_ctx;
+	/* Channel hop status callback and context */
+	wma_chan_hop_status_cb chan_hop_status_cb;
+	void *chan_hop_status_cb_ctx;
 #endif
+	A_INT32 wow_wakeup_reason;
+	uint8_t wow_wakeup_vdev_id;
+	bool wow_wakeup_reason_valid;
 } t_wma_handle, *tp_wma_handle;
 
 /**
@@ -1805,7 +1811,28 @@ void wma_peer_tbl_trans_add_entry(struct wlan_objmgr_peer *peer, bool is_create,
 static inline void
 wma_peer_tbl_trans_add_entry(struct wlan_objmgr_peer *peer, bool is_create,
 			     struct cdp_peer_setup_info *peer_info)
+{}
+#endif
+
+#if defined(WIFI_POS_CONVERGED) && defined(WLAN_FEATURE_RTT_11AZ_SUPPORT)
+/**
+ * wma_remove_existing_pasn_peer() - Remove existing PASN peer
+ * This API is called in association request to existing PASN peer case
+ * to delete the PASN peer and create a new peer.
+ * @psoc: Pointer to PSOC object
+ * @req:  Peer create request
+ * @is_del_rsp_supported: Is delete response supported
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS wma_remove_existing_pasn_peer(struct wlan_objmgr_psoc *psoc,
+					 struct cm_peer_create_req *req);
+#else
+static inline
+QDF_STATUS wma_remove_existing_pasn_peer(struct wlan_objmgr_psoc *psoc,
+					 struct cm_peer_create_req *req)
 {
+	return QDF_STATUS_E_NOSUPPORT;
 }
 #endif
 
@@ -2372,7 +2399,7 @@ int wma_chip_power_save_failure_detected_handler(void *handle,
 /**
  * wma_get_chain_rssi() - send wmi cmd to get chain rssi
  * @wma_handle: wma handler
- * @req_params: requset params
+ * @req_params: request params
  *
  * Return: Return QDF_STATUS
  */
@@ -2778,6 +2805,17 @@ wma_get_mlo_sap_emlsr(struct wmi_unified *wmi_handle)
 }
 #endif
 
+/**
+ * wma_peer_sta_kickout() - Kickout sta for sap
+ * @cpsoc: pointer to cdp ctrl psoc object
+ * @pdev_id: pdev id
+ * @macaddr: mac address
+ *
+ * Return: 0 if success, otherwise fail
+ */
+int wma_peer_sta_kickout(struct cdp_ctrl_objmgr_psoc *cpsoc,
+			 uint16_t pdev_id, uint8_t *macaddr);
+
 #ifdef DRIVER_PASSTHRU_MODE
 /**
  * wma_send_vdev_ch_hop_sched() - send vdev channel hopping schedule
@@ -2799,6 +2837,22 @@ QDF_STATUS wma_send_vdev_ch_hop_sched(struct vdev_ch_hop_sched_params *params);
 QDF_STATUS
 wma_passthru_get_tsf_timer(struct ocb_get_tsf_timer_param *req,
 			   wma_get_tsf_timer_cb cb, void *ctx);
+
+/*
+ * wma_vdev_get_chan_hop_status() - Send channel hop status request to firmware
+ * @req: Channel hop status request parameters
+ * @cb: Callback function to be invoked on receiving response
+ * @ctx: Context to be passed to callback
+ *
+ * This function sends a channel hop status request command to firmware
+ * and stores the callback information for later invocation when the
+ * response event is received.
+ *
+ * Return: QDF_STATUS_SUCCESS on success, error code on failure
+ */
+QDF_STATUS
+wma_vdev_get_chan_hop_status(struct vdev_chan_hop_status_req *req,
+			     wma_chan_hop_status_cb cb, void *ctx);
 #else
 static inline
 QDF_STATUS wma_send_vdev_ch_hop_sched(struct vdev_ch_hop_sched_params *params)
@@ -2806,5 +2860,16 @@ QDF_STATUS wma_send_vdev_ch_hop_sched(struct vdev_ch_hop_sched_params *params)
 	return QDF_STATUS_E_NOSUPPORT;
 }
 #endif
-#endif
 
+/**
+ * wma_get_sap_perf_tuning_enabled() - Get sap perf tuning service capability.
+ * @wmi_handle: wmi handler
+ *
+ * The API will return if fw support sap perf tuning feature or not.
+ *
+ * Return: true if support sap perf tuning feature otherwise false.
+ */
+bool
+wma_get_sap_perf_tuning_enabled(struct wmi_unified *wmi_handle);
+
+#endif

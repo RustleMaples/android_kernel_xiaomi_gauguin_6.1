@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -66,6 +66,7 @@
 #include "lim_prop_exts_utils.h"
 #include "dph_hash_table.h"
 #include "wma_types.h"
+#include "wma.h"
 #include "cds_regdomain.h"
 #include "cds_utils.h"
 #include "wlan_mlo_mgr_sta.h"
@@ -961,14 +962,12 @@ static void populate_dot11f_tdls_ht_vht_cap(struct mac_context *mac,
 				vht_cap_info->rx_supp_data_rate;
 			vhtCap->txMCSMap = vht_cap_info->tx_mcs_map;
 			vhtCap->txSupDataRate = vht_cap_info->tx_supp_data_rate;
-			if (nss == NSS_1x1_MODE) {
-				vhtCap->txMCSMap |= DISABLE_NSS2_MCS;
-				vhtCap->rxMCSMap |= DISABLE_NSS2_MCS;
-				vhtCap->txSupDataRate =
-					VHT_TX_HIGHEST_SUPPORTED_DATA_RATE_1_1;
-				vhtCap->rxHighSupDataRate =
-					VHT_RX_HIGHEST_SUPPORTED_DATA_RATE_1_1;
-			}
+			vhtCap->txMCSMap |= VHT_DISABLE_MCS_OVER_NSS(nss);
+			vhtCap->rxMCSMap |= VHT_DISABLE_MCS_OVER_NSS(nss);
+			vhtCap->txSupDataRate =
+				VHT_GET_DATARATE_FOR_NSS_AND_GI(nss, true);
+			vhtCap->rxHighSupDataRate =
+				VHT_GET_DATARATE_FOR_NSS_AND_GI(nss, true);
 		} else {
 			vhtCap->present = 0;
 		}
@@ -1101,6 +1100,26 @@ static void lim_tdls_set_he_chan_width(struct mac_context *mac,
 		heCap->chan_width_4 = 0;
 		heCap->chan_width_5 = 0;
 		heCap->chan_width_6 = 0;
+	} else if (wlan_reg_is_6ghz_chan_freq(session->curr_op_freq)) {
+		uint32_t fw_vht_ch_wd = wma_get_vht_ch_width();
+
+		/*
+		 * In 6 GHz, check if FW supports 160 MHz. If FW doesn't
+		 * advertise 160 MHz support, cap the TDLS peer HE caps
+		 * bandwidth to 80 MHz to avoid FW downgrading to 20 MHz.
+		 */
+		if (fw_vht_ch_wd < WNI_CFG_VHT_CHANNEL_WIDTH_160MHZ) {
+			pe_debug("FW max BW %d, capping TDLS HE caps to 80 MHz in 6 GHz",
+				 fw_vht_ch_wd);
+			heCap->chan_width_2 = 0;
+			heCap->chan_width_3 = 0;
+		}
+		/*
+		 * chan_width_4 (26-tone RU in 2.4 GHz) and chan_width_5
+		 * (26-tone RU in 5 GHz) are not applicable in 6 GHz band.
+		 */
+		heCap->chan_width_4 = 0;
+		heCap->chan_width_5 = 0;
 	}
 }
 
@@ -1599,7 +1618,7 @@ lim_ieee80211_pack_ehtcap_tdls(struct mac_context *mac,
 					NULL, pe_session);
 
 	lim_ieee80211_pack_ehtcap(eht_cap_ie, pe_session->eht_config,
-				  he_cap, is_band_2g);
+				  he_cap, is_band_2g, true);
 
 	*len = eht_cap_ie[1] + 2;
 	return eht_cap_ie;
@@ -2203,13 +2222,6 @@ QDF_STATUS lim_send_tdls_link_setup_req_frame(struct mac_context *mac,
 		 + sizeof(eth_890d_header)
 		 + PAYLOAD_TYPE_TDLS_SIZE + addIeLen + eht_cap_ie_len
 		 + mlo_ie_len;
-
-	if (nbytes > USHRT_MAX) {
-		pe_err("frame size %d exceeds max allocation limit", nbytes);
-		qdf_mem_free(eht_cap_ie);
-		qdf_mem_free(tdls_setup_req);
-		return QDF_STATUS_E_INVAL;
-	}
 
 	/* Ok-- try to allocate memory from MGMT PKT pool */
 	qdf_status = cds_packet_alloc((uint16_t)nbytes, (void **)&frame,
@@ -3077,7 +3089,7 @@ QDF_STATUS lim_send_tdls_link_setup_cnf_frame(struct mac_context *mac,
 	if (padLen != 0) {
 		/* QCOM VENDOR OUI = { 0x00, 0xA0, 0xC6, type = 0x0000 }; */
 		uint8_t *padVendorSpecific =
-			pFrame + header_offset + nPayload + addIeLen;
+			pFrame + header_offset + nPayload;
 		/* make QCOM_VENDOR_OUI, and type = 0x0000, and all the payload to be zero */
 		padVendorSpecific[0] = 221;
 		padVendorSpecific[1] = padLen - 2;
@@ -3090,7 +3102,7 @@ QDF_STATUS lim_send_tdls_link_setup_cnf_frame(struct mac_context *mac,
 		/* padding zero if more than 5 bytes are required */
 		if (padLen > MIN_VENDOR_SPECIFIC_IE_SIZE)
 			qdf_mem_zero(pFrame + header_offset + nPayload +
-				    addIeLen + MIN_VENDOR_SPECIFIC_IE_SIZE,
+				    MIN_VENDOR_SPECIFIC_IE_SIZE,
 				    padLen - MIN_VENDOR_SPECIFIC_IE_SIZE);
 	}
 #endif
@@ -3339,7 +3351,8 @@ lim_tdls_populate_eht_mcs(struct mac_context *mac_ctx, tpDphHashNode stads,
 {
 	lim_populate_eht_mcs_set(mac_ctx, &stads->supportedRates,
 				 &stads->eht_config, session_entry,
-				 session_entry->ch_width);
+				 session_entry->ch_width,
+				 wlan_reg_is_24ghz_ch_freq(session_entry->curr_op_freq));
 }
 #else
 static void
@@ -3630,18 +3643,35 @@ static void lim_tdls_update_hash_node_info(struct mac_context *mac,
 		 * not wide band supported
 		 */
 		if (!wide_band_peer ||
-		    wlan_reg_is_24ghz_ch_freq(pe_session->curr_op_freq)) {
+		    wlan_reg_is_24ghz_ch_freq(pe_session->curr_op_freq) ||
+		    wlan_reg_is_dfs_for_freq(mac->pdev,
+					     pe_session->curr_op_freq)) {
 			lim_tdls_fill_session_vht_width(pe_session, sta);
 		} else {
-			if (pVhtCaps->supportedChannelWidthSet >=
-			    VHT_CAP_NO_160M_SUPP)
-				sta->vhtSupportedChannelWidthSet =
-						WNI_CFG_VHT_CHANNEL_WIDTH_80MHZ;
+			uint8_t peer_vht_width;
 
-			if (wlan_reg_is_dfs_for_freq(mac->pdev,
-						    pe_session->curr_op_freq)) {
-				lim_tdls_fill_session_vht_width(pe_session,
-								sta);
+			peer_vht_width = pVhtCaps->supportedChannelWidthSet;
+			if (peer_vht_width > VHT_CAP_160_AND_80P80_SUPP) {
+				pe_debug("Invalid peer VHT width: %d, treating as 80MHz",
+					 peer_vht_width);
+				peer_vht_width = VHT_CAP_NO_160M_SUPP;
+			}
+
+			switch (pe_session->ch_width) {
+			case CH_WIDTH_80MHZ:
+			case CH_WIDTH_80P80MHZ:
+				sta->vhtSupportedChannelWidthSet =
+					WNI_CFG_VHT_CHANNEL_WIDTH_80MHZ;
+				break;
+			case CH_WIDTH_160MHZ:
+				if (peer_vht_width >= VHT_CAP_160_SUPP)
+					sta->vhtSupportedChannelWidthSet =
+					WNI_CFG_VHT_CHANNEL_WIDTH_160MHZ;
+				break;
+			default:
+				sta->vhtSupportedChannelWidthSet =
+					WNI_CFG_VHT_CHANNEL_WIDTH_20_40MHZ;
+				break;
 			}
 		}
 
@@ -3734,6 +3764,7 @@ static QDF_STATUS lim_tdls_setup_add_sta(struct mac_context *mac,
 {
 	tpDphHashNode sta = NULL;
 	struct wlan_objmgr_peer *peer;
+	enum wlan_peer_type peer_type;
 	QDF_STATUS status = QDF_STATUS_SUCCESS;
 	uint16_t aid = 0;
 	uint8_t peer_vdev_id;
@@ -3757,13 +3788,14 @@ static QDF_STATUS lim_tdls_setup_add_sta(struct mac_context *mac,
 					   WLAN_TDLS_NB_ID);
 	if (peer) {
 		peer_vdev_id = wlan_vdev_get_id(wlan_peer_get_vdev(peer));
+		peer_type = wlan_peer_get_peer_type(peer);
 		wlan_objmgr_peer_release_ref(peer, WLAN_TDLS_NB_ID);
 
 		if (pAddStaReq->tdls_oper == TDLS_OPER_ADD) {
-			pe_err("vdev:%d peer: " QDF_MAC_ADDR_FMT " already exist on vdev:%d, cannot add new entry",
+			pe_err("vdev:%d peer: " QDF_MAC_ADDR_FMT " peer_type:%d already exist on vdev:%d, cannot add new entry",
 			       pe_session->vdev_id,
 			       QDF_MAC_ADDR_REF(pAddStaReq->peermac.bytes),
-			       peer_vdev_id);
+			       peer_type, peer_vdev_id);
 			return QDF_STATUS_E_EXISTS;
 		}
 	}
@@ -4153,6 +4185,7 @@ QDF_STATUS lim_process_sme_tdls_add_sta_req(struct mac_context *mac,
 	struct tdls_add_sta_req *add_sta_req = msg;
 	struct pe_session *pe_session;
 	uint8_t session_id;
+	QDF_STATUS status;
 
 	pe_debug("vdev:%d TDLS Add STA Request Received",
 		 add_sta_req->session_id);
@@ -4191,11 +4224,15 @@ QDF_STATUS lim_process_sme_tdls_add_sta_req(struct mac_context *mac,
 
 
 	/* To start with, send add STA request to HAL */
-	if (QDF_STATUS_E_FAILURE == lim_tdls_setup_add_sta(mac, add_sta_req, pe_session)) {
-		pe_err("Add TDLS Station request failed");
+	status = lim_tdls_setup_add_sta(mac, add_sta_req, pe_session);
+	if (QDF_IS_STATUS_ERROR(status)) {
+		pe_err("vdev:%d Add TDLS Station request failed",
+		       pe_session->vdev_id);
 		goto lim_tdls_add_sta_error;
 	}
+
 	return QDF_STATUS_SUCCESS;
+
 lim_tdls_add_sta_error:
 	lim_send_sme_tdls_add_sta_rsp(mac,
 				      add_sta_req->session_id,

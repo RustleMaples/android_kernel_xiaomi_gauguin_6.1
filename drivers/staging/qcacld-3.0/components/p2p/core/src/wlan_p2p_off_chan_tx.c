@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2017-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -138,8 +138,7 @@ static QDF_STATUS p2p_vdev_check_valid(struct tx_action_context *tx_ctx)
 	    (tx_ctx->frame_info.public_action_type ==
 	     P2P_PUBLIC_ACTION_NOT_SUPPORT) &&
 	    (tx_ctx->frame_info.action_type == P2P_ACTION_NOT_SUPPORT) &&
-	    !(wlan_vdev_mlme_feat_cap_get(vdev, WLAN_VDEV_F_SON) &&
-	      !tx_ctx->off_chan)) {
+	    tx_ctx->off_chan) {
 		p2p_debug("drop action frame for SAP");
 		status = QDF_STATUS_E_FAILURE;
 	}
@@ -173,7 +172,7 @@ static QDF_STATUS p2p_vdev_check_valid(struct tx_action_context *tx_ctx)
 	if ((mode == QDF_STA_MODE &&
 	     tx_ctx->frame_info.sub_type == P2P_MGMT_PROBE_RSP &&
 	     (!(tx_ctx->opmode == QDF_P2P_DEVICE_MODE &&
-	      ucfg_p2p_is_sta_vdev_usage_allowed_for_p2p_dev(psoc)))) ||
+	      p2p_is_sta_vdev_usage_allowed_for_p2p_dev(psoc)))) ||
 	    ((mode == QDF_SAP_MODE || mode == QDF_P2P_GO_MODE) &&
 	     ((tx_ctx->frame_info.sub_type == P2P_MGMT_PROBE_RSP) ||
 	     (tx_ctx->frame_info.sub_type == P2P_MGMT_DISASSOC) ||
@@ -183,14 +182,13 @@ static QDF_STATUS p2p_vdev_check_valid(struct tx_action_context *tx_ctx)
 		status = QDF_STATUS_E_FAILURE;
 	}
 
-	/* drop ation frame for sap */
+	/* drop action frame for sap */
 	if ((mode == QDF_SAP_MODE) &&
 	    (tx_ctx->frame_info.sub_type == P2P_MGMT_ACTION) &&
 	    (tx_ctx->frame_info.public_action_type ==
 	     P2P_PUBLIC_ACTION_NOT_SUPPORT) &&
 	    (tx_ctx->frame_info.action_type == P2P_ACTION_NOT_SUPPORT) &&
-	    !(wlan_vdev_mlme_feat_cap_get(vdev, WLAN_VDEV_F_SON) &&
-	      !tx_ctx->off_chan)) {
+	    tx_ctx->off_chan) {
 		p2p_debug("drop action frame for SAP");
 		status = QDF_STATUS_E_FAILURE;
 	}
@@ -2964,7 +2962,7 @@ p2p_is_vdev_support_rand_mac_by_id(struct wlan_objmgr_psoc *soc,
  * @rnd_cookie: cookie to be returned
  *
  * This function will post msg to p2p core to set random mac addr rx filter.
- * It will wait the respone and return the result to caller.
+ * It will wait the response and return the result to caller.
  *
  * Return: true: set successfully
  *             false: failed
@@ -3156,7 +3154,7 @@ void p2p_rand_mac_tx(struct wlan_objmgr_pdev *pdev,
 	 */
 	is_vdev_up = QDF_IS_STATUS_SUCCESS(wlan_vdev_is_up(vdev));
 	is_p2p_dev_frame = (tx_action->opmode == QDF_P2P_DEVICE_MODE &&
-		 ucfg_p2p_is_sta_vdev_usage_allowed_for_p2p_dev(soc));
+		 p2p_is_sta_vdev_usage_allowed_for_p2p_dev(soc));
 	if ((!tx_action->no_ack || is_p2p_dev_frame) && tx_action->chan_freq &&
 	    tx_action->buf_len > MIN_MAC_HEADER_LEN &&
 	    p2p_is_vdev_support_rand_mac_by_id(soc, tx_action->vdev_id) &&

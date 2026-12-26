@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2017-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -44,7 +44,7 @@
 #define MAX_NO_OF_2_4_CHANNELS 14
 #define MAX_OFFCHAN_TIME_FOR_DNBS 150
 
-#ifdef FEATURE_WLAN_SUPPORT_USD
+#if defined(FEATURE_WLAN_SUPPORT_USD) || defined(FEATURE_WLAN_SUPPORT_P2P_R2)
 const struct nla_policy
 p2p_usd_chan_config_policy[QCA_WLAN_VENDOR_ATTR_USD_CHAN_CONFIG_MAX + 1] = {
 	[QCA_WLAN_VENDOR_ATTR_USD_CHAN_CONFIG_DEFAULT_FREQ] = {
@@ -99,11 +99,13 @@ p2p_usd_attr_policy[QCA_WLAN_VENDOR_ATTR_USD_MAX + 1] = {
 	},
 };
 
+#ifdef FEATURE_WLAN_SUPPORT_P2P_R2
 const struct nla_policy
 p2p_wfdr2_attr_policy[QCA_WLAN_VENDOR_ATTR_SET_P2P_MODE_MAX + 1] = {
 	[QCA_WLAN_VENDOR_ATTR_SET_P2P_MODE_CONFIG] = {.type = NLA_U8,},
 };
-#endif /* FEATURE_WLAN_SUPPORT_USD */
+#endif /* FEATURE_WLAN_SUPPORT_P2P_R2 */
+#endif /* FEATURE_WLAN_SUPPORT_USD || FEATURE_WLAN_SUPPORT_P2P_R2 */
 
 const struct nla_policy
 p2p_noa_attr_policy[QCA_WLAN_VENDOR_ATTR_P2P_SET_NOA_MAX + 1] = {
@@ -279,19 +281,11 @@ static void wlan_p2p_action_tx_cnf_callback(void *user_data,
 
 	osif_debug("send indication to %s interface", wdev->netdev->name);
 	is_success = tx_cnf->status ? false : true;
-#ifdef CFG80211_PROP_MULTI_LINK_SUPPORT
-	cfg80211_mgmt_tx_status(
-		wdev,
-		tx_cnf->action_cookie,
-		tx_cnf->buf, tx_cnf->buf_len,
-		is_success, -1, GFP_KERNEL);
-#else
 	cfg80211_mgmt_tx_status(
 		wdev,
 		tx_cnf->action_cookie,
 		tx_cnf->buf, tx_cnf->buf_len,
 		is_success, GFP_KERNEL);
-#endif
 fail:
 	wlan_objmgr_vdev_release_ref(vdev, WLAN_P2P_ID);
 }
@@ -656,7 +650,7 @@ int wlan_cfg80211_mgmt_tx_cancel(struct wlan_objmgr_vdev *vdev,
 		ucfg_p2p_mgmt_tx_cancel(psoc, vdev, cookie, opmode));
 }
 
-#ifdef FEATURE_WLAN_SUPPORT_USD
+#if defined(FEATURE_WLAN_SUPPORT_USD) || defined(FEATURE_WLAN_SUPPORT_P2P_R2)
 /**
  * osif_p2p_op_type_convert_qca_enum_to_p2p_enum() - this API convert
  * QCA_WLAN_VENDOR_USD_OP_TYPE_XX to P2P_USD_OP_TYPE_XX
@@ -947,6 +941,7 @@ mem_free:
 	return ret;
 }
 
+#ifdef FEATURE_WLAN_SUPPORT_P2P_R2
 /**
  * osif_p2p_mode_convert_qca_enum_to_p2p_enum() - This API converts
  * QCA_P2P_MODE_WFD_XX to P2P_MODE_WFD_XX
@@ -1007,7 +1002,8 @@ int osif_p2p_parse_wfd_params(struct hdd_adapter *adapter, const void *data,
 
 	return ret;
 }
-#endif /* FEATURE_WLAN_SUPPORT_USD */
+#endif /* FEATURE_WLAN_SUPPORT_P2P_R2 */
+#endif /* FEATURE_WLAN_SUPPORT_USD || FEATURE_WLAN_SUPPORT_P2P_R2 */
 
 /**
  * osif_p2p_set_noa_cancel_config() - Set NoA cancellation configuration

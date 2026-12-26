@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2016-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -128,6 +128,30 @@ static const uint8_t encrypt_map[11] = {
 	cdp_sec_type_aes_gcmp,
 	cdp_sec_type_aes_gcmp_256
 };
+
+#ifdef DP_TX_MON_BUF_RING_HISTORY
+/**
+ * dp_tx_mon_buf_ring_record_entry() - Record an entry into TX monitor buffer
+ *                                     ring history
+ * @soc: Datapath soc structure
+ * @hal_ring_hdl:
+ * @num_req: number of buffers requested for refill
+ * @num_refill: number of buffers refilled
+ *
+ * Return: None
+ */
+void
+dp_tx_mon_buf_ring_record_entry(struct dp_soc *soc,
+				hal_ring_handle_t hal_ring_hdl,
+				uint32_t num_req, uint32_t num_refill);
+#else
+static inline void
+dp_tx_mon_buf_ring_record_entry(struct dp_soc *soc,
+				hal_ring_handle_t hal_ring_hdl,
+				uint32_t num_req, uint32_t num_refill)
+{
+}
+#endif
 
 #ifndef WLAN_TX_PKT_CAPTURE_ENH
 static inline void
@@ -711,6 +735,10 @@ struct dp_mon_ops {
 				   struct dp_intr *int_ctx,
 				   uint32_t mac_id,
 				   uint32_t quota);
+	hal_ring_handle_t (*tx_mon_get_hal_ring)(struct dp_soc *soc,
+						 uint32_t mac_id,
+						 enum hal_ring_type ring_type);
+	void (*print_lpc_coc_stats)(struct dp_pdev *pdev);
 	void (*print_txmon_ring_stat)(struct dp_pdev *pdev);
 #endif
 	void (*mon_peer_tx_init)(struct dp_pdev *pdev, struct dp_peer *peer);
@@ -1153,6 +1181,8 @@ struct dp_mon_mac {
 	bool first_mpdu;
 	/* LPC lock */
 	qdf_spinlock_t lpc_lock;
+	/* LPC/COC mode stats */
+	struct cdp_mon_lpc_coc_stats lpc_coc_stats;
 #ifdef WLAN_LOCAL_PKT_CAPTURE_SUBFILTER
 	uint16_t peer_id;
 	uint16_t beacon_interval;
@@ -1360,6 +1390,7 @@ struct  dp_mon_pdev {
 	struct dp_mon_mac_link_info link_info[DP_MAX_MLO_LINKS];
 	uint32_t num_links;
 #endif
+	bool mon_dst_filter_reset;
 };
 
 struct  dp_mon_vdev {
@@ -2835,6 +2866,48 @@ uint32_t dp_tx_mon_process(struct dp_soc *soc, struct dp_intr *int_ctx,
 }
 
 static inline
+hal_ring_handle_t dp_tx_mon_get_hal_ring(struct dp_soc *soc, uint32_t mac_id,
+					 enum hal_ring_type ring_type)
+{
+	struct dp_mon_soc *mon_soc = soc->monitor_soc;
+	struct dp_mon_ops *monitor_ops;
+
+	if (!mon_soc) {
+		dp_mon_debug("monitor soc is NULL");
+		return NULL;
+	}
+
+	monitor_ops = mon_soc->mon_ops;
+	if (!monitor_ops || !monitor_ops->tx_mon_get_hal_ring) {
+		dp_mon_debug("callback not registered");
+		return NULL;
+	}
+
+	return monitor_ops->tx_mon_get_hal_ring(soc, mac_id, ring_type);
+}
+
+static inline
+void dp_print_lpc_coc_stats(struct dp_pdev *pdev)
+{
+	struct dp_soc *soc = pdev->soc;
+	struct dp_mon_soc *mon_soc = soc->monitor_soc;
+	struct dp_mon_ops *monitor_ops;
+
+	if (!mon_soc) {
+		dp_mon_debug("monitor soc is NULL");
+		return;
+	}
+
+	monitor_ops = mon_soc->mon_ops;
+	if (!monitor_ops || !monitor_ops->print_lpc_coc_stats) {
+		dp_mon_debug("callback not registered");
+		return;
+	}
+
+	return monitor_ops->print_lpc_coc_stats(pdev);
+}
+
+static inline
 uint32_t dp_tx_mon_buf_refill(struct dp_intr *int_ctx)
 {
 	struct dp_soc *soc = int_ctx->soc;
@@ -2910,6 +2983,13 @@ dp_tx_mon_process(struct dp_soc *soc, struct dp_intr *int_ctx,
 		  uint32_t mac_id, uint32_t quota)
 {
 	return 0;
+}
+
+static inline
+hal_ring_handle_t dp_tx_mon_get_hal_ring(struct dp_soc *soc, uint32_t mac_id,
+					 enum hal_ring_type ring_type)
+{
+	return NULL;
 }
 
 static inline
@@ -3509,25 +3589,6 @@ static inline QDF_STATUS dp_monitor_config_enh_tx_capture(struct dp_pdev *pdev,
 	}
 
 	return monitor_ops->mon_config_enh_tx_capture(pdev, val, mac_id);
-}
-
-/**
- * dp_mon_enh_tx_capt_wrapper() - configure tx capture wrapper
- * @pdev: Datapath PDEV handle
- * @val: mode
- *
- * Return: status
- */
-static inline QDF_STATUS
-dp_mon_enh_tx_capt_wrapper(struct dp_pdev *pdev, cdp_config_param_type val)
-{
-	struct dp_mon_pdev *mon_pdev = pdev->monitor_pdev;
-
-	mon_pdev->mon_version = val.cdp_monitor_version;
-
-	return dp_monitor_config_enh_tx_capture(pdev,
-						val.cdp_pdev_param_en_tx_cap,
-						0);
 }
 
 /**
@@ -5260,6 +5321,26 @@ void dp_mon_register_tx_pkt_enh_ops_1_0(struct dp_mon_ops *mon_ops);
 QDF_STATUS dp_local_pkt_capture_tx_config(struct dp_pdev *pdev);
 
 /*
+ * dp_is_local_pkt_capture_allowed() - Check if local packet capture mode
+ * is supported/enabled in the current con_mode
+ * @soc: DP SOC handle
+ *
+ * Return: True if local packet capture feature is enabled and
+ * device is in mission mode, else false
+ */
+static inline bool
+dp_is_local_pkt_capture_allowed(struct dp_soc *soc)
+{
+	if (wlan_cfg_get_local_pkt_capture(soc->wlan_cfg_ctx) &&
+	    soc->cdp_soc.ol_ops->get_con_mode &&
+	    soc->cdp_soc.ol_ops->get_con_mode() ==
+		QDF_GLOBAL_MISSION_MODE)
+		return true;
+
+	return false;
+}
+
+/*
  * dp_mon_mode_local_pkt_capture() - Check if in LPC mode
  * @soc: DP SOC handle
  *
@@ -5278,10 +5359,7 @@ dp_mon_mode_local_pkt_capture(struct dp_soc *soc)
 	 * monitor interface add driver will consider current mode
 	 * as STA+MON mode, LPC otherwise.
 	 */
-	if (wlan_cfg_get_local_pkt_capture(soc->wlan_cfg_ctx) &&
-	    (soc->cdp_soc.ol_ops->get_con_mode &&
-	     soc->cdp_soc.ol_ops->get_con_mode() ==
-	     QDF_GLOBAL_MISSION_MODE) &&
+	if (dp_is_local_pkt_capture_allowed(soc) &&
 	    !(soc->mon_flags & QDF_MONITOR_FLAG_OTHER_BSS))
 		return true;
 
@@ -5292,6 +5370,12 @@ static inline
 QDF_STATUS dp_local_pkt_capture_tx_config(struct dp_pdev *pdev)
 {
 	return QDF_STATUS_SUCCESS;
+}
+
+static inline bool
+dp_is_local_pkt_capture_allowed(struct dp_soc *soc)
+{
+	return false;
 }
 
 static inline bool
@@ -5319,6 +5403,21 @@ dp_mon_rx_ppdu_status_reset(struct dp_mon_mac *mon_mac)
 	mon_mac->ppdu_info.com_info.num_users = 0;
 	qdf_mem_zero(&mon_mac->ppdu_info.rx_status,
 		     sizeof(mon_mac->ppdu_info.rx_status));
+}
+
+/**
+ * dp_set_monitor_version() - Set monitor version
+ * @pdev: pointer to dp pdev
+ * @version: monitor version
+ *
+ * Return: none
+ */
+static inline void
+dp_set_monitor_version(struct dp_pdev *pdev, uint8_t version) {
+	if (!pdev || !pdev->monitor_pdev)
+		return;
+
+	pdev->monitor_pdev->mon_version = version;
 }
 
 #else

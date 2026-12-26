@@ -166,6 +166,13 @@ int wma_rx_service_ready_ext2_event(void *handle, uint8_t *ev, uint32_t len);
 
 QDF_STATUS wma_wait_for_ready_event(WMA_HANDLE handle);
 
+/**
+ * wma_is_wmi_init_cmd_sent() - check if WMI init command has been sent
+ *
+ * Return: true if WMI init command was sent to firmware, false otherwise
+ */
+bool wma_is_wmi_init_cmd_sent(void);
+
 int wma_cli_get_command(int vdev_id, int param_id, int vpdev);
 int wma_cli_set_command(int vdev_id, int param_id, uint32_t sval, int vpdev);
 int wma_cli_set2_command(int vdev_id, int param_id, uint32_t sval1,
@@ -318,7 +325,7 @@ void wma_process_pdev_hw_mode_trans_ind(void *wma,
  * @wma_handle:                  pointer to wma handle.
  * @cts2self_for_p2p_go:         value needs to set to firmware.
  *
- * At the time of driver startup, inform about ini parma to FW that
+ * At the time of driver startup, inform about ini param to FW that
  * if legacy client connects to P2P GO, stop using NOA for P2P GO.
  *
  * Return: QDF_STATUS.
@@ -455,9 +462,9 @@ QDF_STATUS wma_set_tx_power_per_mcs(WMA_HANDLE handle,
 /**
  * wma_send_coex_config_cmd() - Send coex config params
  * @wma_handle: wma handle
- * @coex_cfg_params: struct to coex cofig params
+ * @coex_cfg_params: struct to coex config params
  *
- * This function sends WMI command to send coex cofig params
+ * This function sends WMI command to send coex config params
  *
  * Return: QDF_STATUS
  */
@@ -587,14 +594,18 @@ QDF_STATUS wma_enable_active_apf_mode(WMA_HANDLE handle, tAniDHCPInd *ta_dhcp_in
  */
 QDF_STATUS wma_disable_active_apf_mode(WMA_HANDLE handle, tAniDHCPInd *ta_dhcp_ind);
 #else
-QDF_STATUS wma_enable_active_apf_mode(WMA_HANDLE handle, tAniDHCPInd *ta_dhcp_ind)
+static inline
+QDF_STATUS wma_enable_active_apf_mode(WMA_HANDLE handle,
+				      tAniDHCPInd *ta_dhcp_ind)
 {
-	return QDF_STATUS_SUCCESS;
+	return QDF_STATUS_E_NOSUPPORT;
 }
 
-QDF_STATUS wma_disable_active_apf_mode(WMA_HANDLE handle, tAniDHCPInd *ta_dhcp_ind)
+static inline
+QDF_STATUS wma_disable_active_apf_mode(WMA_HANDLE handle,
+				       tAniDHCPInd *ta_dhcp_ind)
 {
-	return QDF_STATUS_SUCCESS;
+	return QDF_STATUS_E_NOSUPPORT;
 }
 #endif
 
@@ -735,7 +746,7 @@ wma_mlme_vdev_notify_down_complete(struct vdev_mlme_obj *vdev_mlme,
  *
  * API handle vdev stop during start req
  *
- * Return: SUCCESS alsways
+ * Return: SUCCESS always
  */
 QDF_STATUS wma_ap_mlme_vdev_stop_start_send(struct vdev_mlme_obj *vdev_mlme,
 					    enum vdev_cmd_type type,
@@ -791,6 +802,15 @@ wma_send_multi_pdev_vdev_set_params(enum mlme_dev_setparam param_type,
  */
 QDF_STATUS
 wma_validate_txrx_chain_mask(uint32_t paramid, uint32_t paramvalue);
+
+/**
+ * wma_get_txrx_default_chain_mask - get default chain mask
+ * @psoc: psoc
+ *
+ * Return: default chain mask
+ */
+
+uint8_t wma_get_txrx_default_chain_mask(struct wlan_objmgr_psoc *psoc);
 
 /**
  * wma_vdev_set_data_tx_callback() - Set dp vdev tx callback
@@ -995,6 +1015,19 @@ static inline bool wma_is_epm_supported_fw(WMA_HANDLE handle)
 }
 #endif
 
+/**
+ * wma_is_both_psd_eirp_support_present_for_sp() - FW can handle
+ * PSD and EIRP together or not
+ *
+ * @param: reg tpc power
+ * @value: true if FW can handle PSD and EIRP together or not
+ *
+ * Return: None
+ */
+void
+wma_is_both_psd_eirp_support_present_for_sp(struct reg_tpc_power_info *param,
+					    bool *value);
+
 #ifdef FEATURE_WLAN_APF
 /**
  * wma_get_fw_active_apf_mode() - convert active_apf_mode to WMI
@@ -1012,17 +1045,4 @@ wma_get_fw_active_apf_mode(enum active_apf_mode mode)
 	return WMI_HOST_ACTIVE_APF_DISABLED;
 }
 #endif /* FEATURE_WLAN_APF */
-
-/**
- * wma_is_both_psd_eirp_support_present_for_sp() - FW can handle
- * PSD and EIRP together or not
- *
- * @param: reg tpc power
- * @value: true if FW can handle PSD and EIRP together or not
- *
- * Return: None
- */
-void
-wma_is_both_psd_eirp_support_present_for_sp(struct reg_tpc_power_info *param,
-					    bool *value);
 #endif /* WMA_API_H */

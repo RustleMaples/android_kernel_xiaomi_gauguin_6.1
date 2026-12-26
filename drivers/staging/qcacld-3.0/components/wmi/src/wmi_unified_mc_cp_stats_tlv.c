@@ -35,9 +35,7 @@ extract_per_chain_rssi_stats_tlv(wmi_unified_t wmi_handle, void *evt_buf,
 			       uint32_t index,
 			       struct wmi_host_per_chain_rssi_stats *rssi_stats)
 {
-	uint8_t *data;
 	wmi_rssi_stats *fw_rssi_stats;
-	wmi_per_chain_rssi_stats *rssi_event;
 	WMI_UPDATE_STATS_EVENTID_param_tlvs *param_buf;
 
 	if (!evt_buf) {
@@ -46,15 +44,14 @@ extract_per_chain_rssi_stats_tlv(wmi_unified_t wmi_handle, void *evt_buf,
 	}
 
 	param_buf = (WMI_UPDATE_STATS_EVENTID_param_tlvs *) evt_buf;
-	rssi_event = param_buf->chain_stats;
 
-	if (index >= rssi_event->num_per_chain_rssi_stats) {
-		wmi_err("Invalid index: %u", index);
+	if (!param_buf->rssi_stats || index >= param_buf->num_rssi_stats) {
+		wmi_err("Invalid index: %u num_rssi_stats: %u",
+			index, param_buf->num_rssi_stats);
 		return QDF_STATUS_E_INVAL;
 	}
 
-	data = ((uint8_t *)(&rssi_event[1])) + WMI_TLV_HDR_SIZE;
-	fw_rssi_stats = &((wmi_rssi_stats *)data)[index];
+	fw_rssi_stats = &param_buf->rssi_stats[index];
 	if (fw_rssi_stats->vdev_id >= WLAN_UMAC_PDEV_MAX_VDEVS)
 		return QDF_STATUS_E_INVAL;
 
@@ -469,6 +466,10 @@ extract_peer_stats_info_tlv(wmi_unified_t wmi_handle, void *evt_buf,
 			    uint32_t index,
 			    wmi_host_peer_stats_info *peer_stats_info)
 {
+	uint32_t tx_packets;
+	uint64_t tx_retries;
+	int i;
+
 	WMI_PEER_STATS_INFO_EVENTID_param_tlvs *param_buf;
 	wmi_peer_stats_info_event_fixed_param *ev_param;
 
@@ -477,10 +478,7 @@ extract_peer_stats_info_tlv(wmi_unified_t wmi_handle, void *evt_buf,
 
 	if (index < ev_param->num_peers) {
 		wmi_peer_stats_info *ev = &param_buf->peer_stats_info[index];
-		int i;
-
 		dump_peer_stats_info(ev);
-
 		WMI_MAC_ADDR_TO_CHAR_ARRAY(&ev->peer_macaddr,
 					   peer_stats_info->peer_macaddr.bytes);
 		peer_stats_info->tx_packets = ev->tx_packets.low_32;
@@ -493,6 +491,25 @@ extract_peer_stats_info_tlv(wmi_unified_t wmi_handle, void *evt_buf,
 		peer_stats_info->rx_bytes += ev->rx_bytes.low_32;
 		peer_stats_info->tx_retries = ev->tx_retries;
 		peer_stats_info->tx_failed = ev->tx_failed;
+
+		/* calculate the ratio and round the result */
+		tx_packets = peer_stats_info->tx_packets;
+		wmi_debug("tx_packets %d, tx_retries %d",
+			  tx_packets, peer_stats_info->tx_retries);
+		if (tx_packets && peer_stats_info->tx_retries) {
+			tx_retries =
+				100 * (uint64_t)peer_stats_info->tx_retries +
+				(uint64_t)(tx_packets >> 1);
+			peer_stats_info->tx_retries_ratio =
+				(uint32_t)qdf_do_div(tx_retries, tx_packets);
+		} else {
+			peer_stats_info->tx_retries_ratio = 0;
+		}
+
+		/* Hard code to 0 for now,
+		 * it can be extended once firmware supports.
+		 */
+		peer_stats_info->tx_failed_retrylimit = 0;
 		peer_stats_info->tx_succeed = ev->tx_succeed;
 		peer_stats_info->peer_rssi = ev->peer_rssi;
 		peer_stats_info->last_tx_bitrate_kbps =

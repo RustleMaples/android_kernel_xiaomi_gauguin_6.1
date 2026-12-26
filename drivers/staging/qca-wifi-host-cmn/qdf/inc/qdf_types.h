@@ -907,7 +907,8 @@ enum QDF_GLOBAL_MODE {
 
 /**
  * typedef tQDF_MCC_TO_SCC_SWITCH_MODE - MCC to SCC switch mode.
- * @QDF_MCC_TO_SCC_SWITCH_DISABLE: Disable switch
+ * @QDF_MCC_TO_SCC_SWITCH_DISABLE: Disable SCC switch. Should be used only if
+ * the target supports STA + SAP MCC. Currently, there is no support for MCC.
  * @QDF_MCC_TO_SCC_SWITCH_FORCE_WITHOUT_DISCONNECTION: Force switch without
  * restart of SAP
  * @QDF_MCC_TO_SCC_SWITCH_WITH_FAVORITE_CHANNEL: Switch using fav channel(s)
@@ -1124,6 +1125,7 @@ struct qdf_mac_addr {
  * @QDF_PROTO_ICMPV6_RA: icmpv6 ra packet
  * @QDF_PROTO_ICMPV6_NS: icmpv6 ns packet
  * @QDF_PROTO_ICMPV6_NA: icmpv6 na packet
+ * @QDF_PROTO_ICMPV6_MLQ: icmpv6 Multicast Listener Query packet
  * @QDF_PROTO_IPV4_UDP: ipv4 udp
  * @QDF_PROTO_IPV4_TCP: ipv4 tcp
  * @QDF_PROTO_IPV6_UDP: ipv6 udp
@@ -1189,6 +1191,7 @@ enum qdf_proto_subtype {
 	QDF_PROTO_ICMPV6_RA,
 	QDF_PROTO_ICMPV6_NS,
 	QDF_PROTO_ICMPV6_NA,
+	QDF_PROTO_ICMPV6_MLQ,
 	QDF_PROTO_IPV4_UDP,
 	QDF_PROTO_IPV4_TCP,
 	QDF_PROTO_IPV6_UDP,
@@ -1696,6 +1699,7 @@ enum qdf_suspend_type {
  * @QDF_ENABLE_IRQ_FAILURE: Failed to enable IRQs
  * @QDF_VDEV_LINK_MISMATCH: Vdev link info mismatch
  * @QDF_DP_PEER_ID_DUPLICATE_USE: DP peer ID duplicate used
+ * @QDF_DP_INVALID_PEER_MAP: DP Invalid peer map
  */
 enum qdf_hang_reason {
 	QDF_REASON_UNSPECIFIED,
@@ -1744,6 +1748,7 @@ enum qdf_hang_reason {
 	QDF_ENABLE_IRQ_FAILURE,
 	QDF_VDEV_LINK_MISMATCH,
 	QDF_DP_PEER_ID_DUPLICATE_USE,
+	QDF_DP_INVALID_PEER_MAP,
 };
 
 /**
@@ -1927,6 +1932,7 @@ enum qdf_iommu_attr {
  *  pages
  * @QDF_DP_TX_DIRECT_LINK_BUF_TYPE: DP tx direct link buffer pages
  * @QDF_DP_RX_DIRECT_LINK_CE_BUF_TYPE: DP RX direct link CE dest ring buf pages
+ * @QDF_DP_RX_IPA_MAP_REFCNT_TYPE: DP RX IPA IOMMU refcnt for page pool buffers
  * @QDF_DP_DESC_TYPE_MAX: DP max desc type
  */
 enum qdf_dp_desc_type {
@@ -1948,6 +1954,7 @@ enum qdf_dp_desc_type {
 	QDF_DP_TX_DIRECT_LINK_BUF_TYPE,
 	QDF_DP_RX_DIRECT_LINK_CE_BUF_TYPE,
 #endif
+	QDF_DP_RX_IPA_MAP_REFCNT_TYPE,
 	QDF_DP_DESC_TYPE_MAX
 };
 

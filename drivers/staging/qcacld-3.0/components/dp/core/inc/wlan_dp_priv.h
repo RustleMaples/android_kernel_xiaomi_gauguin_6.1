@@ -48,10 +48,15 @@
 
 #define NUM_TX_RX_HISTOGRAM_MASK (NUM_TX_RX_HISTOGRAM - 1)
 
+#ifdef WLAN_DP_FEATURE_STC
+#define WLAN_DP_POLICY_SPM_TPUT_THRESH TPUT_LEVEL_HIGH
+#define WLAN_DP_POLICY_SPM_DISABLE_BIT 1
+#endif
+
 #if defined(WLAN_FEATURE_DP_BUS_BANDWIDTH) && defined(FEATURE_RUNTIME_PM)
 /**
  * struct dp_rtpm_tput_policy_context - RTPM throughput policy context
- * @rtpm_lock: lock use for QDF rutime PM prevent/allow APIs
+ * @rtpm_lock: lock use for QDF runtime PM prevent/allow APIs
  * @high_tput_vote: atomic variable to keep track of voting
  */
 struct dp_rtpm_tput_policy_context {
@@ -123,14 +128,20 @@ struct dp_rtpm_tput_policy_context {
  * @lro_enable: Enable/Disable lro
  * @gro_enable: Enable/Disable gro
  * @is_rx_fisa_enabled: flag to enable/disable FISA Rx
+ * @is_fisa_aggr_enabled: flag to check FISA aggregation enable/disable
  * @is_rx_fisa_lru_del_enabled: flag to enable/disable FST entry delete
  * @is_direct_link_enabled: indicates whether direct link is enabled or not
  * @wlm_rx_aggr_control: Control Rx aggregation based on WLM state
  * @is_load_balance_enabled: indicates whether load balance is enabled or not
+ * @lb_cpumask_override: load balance CPU mask override bitmask
  * @is_flow_balance_enabled: indicates whether flow balance is enabled or not
  * @stc_enable: indicates whether STC feature is enabled or not
+ * @stc_rtpm_control: Indicates whether STC should control RTPM suspend
  * @dp_irq_affinity_mask: DP IRQ affinity mask (0 for disable)
+ * @dp_rx_thread_affinity_mask: DP rx thread affinity mask (o for disable)
+ * @is_ndp_bw_flow_ctrl_enabled: Indicates whether NDP bw flow ctrl is enabled
  * @haps_config: Store the HAPS power save config
+ *  or not
  */
 struct wlan_dp_psoc_cfg {
 	bool tx_orphan_enable;
@@ -193,7 +204,6 @@ struct wlan_dp_psoc_cfg {
 	uint16_t pkt_bundle_size;
 #endif
 	uint32_t dp_proto_event_bitmap;
-	uint32_t fisa_enable;
 
 	int icmp_req_to_fw_mark_interval;
 
@@ -201,6 +211,7 @@ struct wlan_dp_psoc_cfg {
 	bool gro_enable;
 #ifdef WLAN_SUPPORT_RX_FISA
 	bool is_rx_fisa_enabled;
+	bool is_fisa_aggr_enabled;
 	bool is_rx_fisa_lru_del_enabled;
 #endif
 #ifdef FEATURE_DIRECT_LINK
@@ -209,14 +220,21 @@ struct wlan_dp_psoc_cfg {
 	bool wlm_rx_aggr_control;
 #ifdef WLAN_DP_LOAD_BALANCE_SUPPORT
 	bool is_load_balance_enabled;
+	uint32_t lb_cpumask_override;
 #endif
 #ifdef WLAN_DP_FLOW_BALANCE_SUPPORT
 	bool is_flow_balance_enabled;
 #endif
 #ifdef WLAN_DP_FEATURE_STC
 	bool stc_enable;
+	bool stc_rtpm_control;
 #endif
 	uint32_t dp_irq_affinity_mask;
+	uint32_t dp_rx_thread_affinity_mask;
+#ifdef NDP_TX_BW_FLOW_CTRL
+	bool is_ndp_bw_flow_ctrl_enabled;
+#endif
+
 #ifdef WLAN_HAPS_ENABLE
 	uint32_t haps_config;
 #endif
@@ -416,6 +434,7 @@ struct fisa_pkt_hist {
  * @flow_id_toeplitz: toeplitz hash value
  * @flow_id: Flow index, equivalent to hash value truncated to FST size
  * @stats: Stats tracking for this flow
+ * @peer_id: Peer ID
  * @is_ipv4_addr_entry: Flag indicating whether flow is IPv4 address tuple
  * @is_valid: Flag indicating whether flow is valid
  * @is_populated: Flag indicating whether flow is populated
@@ -425,7 +444,7 @@ struct fisa_pkt_hist {
  * @cumulative_l4_checksum: Cumulative L4 checksum
  * @adjusted_cumulative_ip_length: Cumulative IP length
  * @cur_aggr: Current aggregate length of flow
- * @napi_flush_cumulative_l4_checksum: Cumulative L4 chekcsum for current
+ * @napi_flush_cumulative_l4_checksum: Cumulative L4 checksum for current
  *				       NAPI flush
  * @napi_flush_cumulative_ip_length: Cumulative IP length
  * @last_skb: The last skb aggregated in the FISA flow
@@ -467,8 +486,8 @@ struct fisa_pkt_hist {
  * @track_flow_stats: flag to indicate if this flow is to be tracked
  * @selected_to_sample: flag to indicate flow has been selected to sample
  * @classified: flag to indicate flow has been classified
- * @peer_id: Peer ID
  * @c_flow_id: STC classified flow table ID
+ * @inactivity_timeout: inactivity timeout to be tested for STC interested flows
  */
 struct dp_fisa_rx_sw_ft {
 	void *hw_fse;
@@ -476,6 +495,7 @@ struct dp_fisa_rx_sw_ft {
 	uint32_t flow_id_toeplitz;
 	uint32_t flow_id;
 	struct cdp_flow_stats stats;
+	uint16_t peer_id;
 	uint8_t is_ipv4_addr_entry;
 	uint8_t is_valid;
 	uint8_t is_populated;
@@ -515,8 +535,8 @@ struct dp_fisa_rx_sw_ft {
 	uint32_t cmem_offset;
 	uint32_t metadata;
 	uint32_t reo_dest_indication;
-	qdf_time_t flow_init_ts;
-	qdf_time_t last_accessed_ts;
+	uint64_t flow_init_ts;
+	uint64_t last_accessed_ts;
 #ifdef WLAN_SUPPORT_RX_FISA_HIST
 	struct fisa_pkt_hist pkt_hist;
 #endif
@@ -533,8 +553,8 @@ struct dp_fisa_rx_sw_ft {
 	uint8_t track_flow_stats;
 	uint8_t selected_to_sample;
 	uint8_t classified;
-	uint16_t peer_id;
 	uint16_t c_flow_id;
+	uint64_t inactivity_timeout;
 };
 
 #define DP_RX_GET_SW_FT_ENTRY_SIZE sizeof(struct dp_fisa_rx_sw_ft)
@@ -588,6 +608,8 @@ struct fse_cache_flush_history {
  * @rx_toeplitz_hash_key: hash key
  * @rx_pkt_tlv_size: RX packet TLV size
  * @add_tcp_flow_to_fst: Add tcp flow to the FST table
+ * @fisa_initialized: flag to check FISA initialization status
+ * @is_fisa_aggr_enabled: flag to check FISA aggregation enable/disable
  */
 struct dp_rx_fst {
 	uint8_t *base;
@@ -627,6 +649,8 @@ struct dp_rx_fst {
 	uint8_t *rx_toeplitz_hash_key;
 	uint16_t rx_pkt_tlv_size;
 	bool add_tcp_flow_to_fst;
+	bool fisa_initialized;
+	bool is_fisa_aggr_enabled;
 };
 
 /**
@@ -691,10 +715,13 @@ struct dp_rx_fst {
  * @hlp_list_lock: Lock to protect hlp link_list operation
  * @hlp_list: List of HLP peers for HLP response handling
  * @disable_rx_aggr: Disable Rx aggregation
+ * @dump_periodic_custom_stats: Flag to indicate if the DP internal stats
+ *				should be dumped periodically.
  * @spm_intf_ctx: SPM interface context
  * @opm_stats_work: OPM stats work
  * @ipv4_addr: IPv4 address
  * @haps_ctx: HAPS context
+ * @dhcp_ltxid: Last DHCP tx packet transaction id
  */
 struct wlan_dp_intf {
 	struct wlan_dp_psoc_context *dp_ctx;
@@ -779,6 +806,9 @@ struct wlan_dp_intf {
 #ifdef WLAN_FEATURE_DYNAMIC_RX_AGGREGATION
 	bool disable_rx_aggr[CTRL_RX_AGGR_ID_MAX];
 #endif
+#ifdef WLAN_FEATURE_TSF_UPLINK_DELAY
+	bool dump_periodic_custom_stats;
+#endif
 #if defined(WLAN_FEATURE_SAWFISH) || defined(WLAN_DP_FEATURE_STC)
 	struct wlan_dp_spm_intf_context *spm_intf_ctx;
 #endif
@@ -789,6 +819,7 @@ struct wlan_dp_intf {
 #ifdef WLAN_HAPS_ENABLE
 	struct dp_haps haps_ctx;
 #endif
+	uint32_t dhcp_ltxid;
 };
 
 #define WLAN_DP_LINK_MAGIC 0x5F44505F4C494E4B	/* "_DP_LINK" in ASCII */
@@ -937,8 +968,11 @@ struct wlan_dp_stc;
  * @dp_stc: STC context
  * @spm_ctx: Servicy policy manager context
  * @gl_flow_recs: Global Tx flow table for all dp_interfaces
+ * @o_flow_rec_freelist: Flow records freelist
+ * @flow_list_lock: Flow list operation lock
  * @rsrc_mgr_ctx: DP resource manager context reference
  * @monitor_flag: Monitor interface flags configured when add Mon interface
+ * @rx_thread_cpu_mask: current affinity mask for RX threads
  */
 struct wlan_dp_psoc_context {
 	struct wlan_objmgr_psoc *psoc;
@@ -1025,7 +1059,6 @@ struct wlan_dp_psoc_context {
 	struct dp_rx_fst *rx_fst;
 	uint64_t fst_cmem_base;
 	bool fst_in_cmem;
-	uint8_t fisa_enable;
 	uint8_t fisa_lru_del_enable;
 	bool fisa_dynamic_aggr_size_support;
 	/*
@@ -1058,9 +1091,12 @@ struct wlan_dp_psoc_context {
 #if defined(WLAN_FEATURE_SAWFISH) || defined(WLAN_DP_FEATURE_STC)
 	struct wlan_dp_spm_context *spm_ctx;
 	struct wlan_dp_spm_flow_info *gl_flow_recs;
+	qdf_list_t o_flow_rec_freelist;
+	qdf_spinlock_t flow_list_lock;
 #endif
 	struct wlan_dp_resource_mgr_ctx *rsrc_mgr_ctx;
 	uint32_t monitor_flag;
+	qdf_cpu_mask rx_thread_cpu_mask;
 };
 
 /**

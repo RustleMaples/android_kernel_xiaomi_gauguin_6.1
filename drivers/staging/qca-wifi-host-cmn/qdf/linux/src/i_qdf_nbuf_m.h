@@ -78,6 +78,7 @@
  * @u.rx.dev.priv_cb_m.to_ds: to DS bit in RX packet
  * @u.rx.dev.priv_cb_m.logical_link_id: link id of RX packet
  * @u.rx.dev.priv_cb_m.audio_smmu_map: audio smmu map
+ * @u.rx.dev.priv_cb_m.ipa_smmu_map_caller: ipa smmu map caller
  * @u.rx.dev.priv_cb_m.reserved1: reserved bits
  * @u.rx.dev.priv_cb_m.dp_ext: Union of tcp and ext structs
  * @u.rx.dev.priv_cb_m.dp_ext.tcp: TCP structs
@@ -85,6 +86,8 @@
  * @u.rx.dev.priv_cb_m.dp_ext.tcp.tcp_ack_num: TCP ACK number
  * @u.rx.dev.priv_cb_m.dp_ext.ext: Extension struct for other usage
  * @u.rx.dev.priv_cb_m.dp_ext.ext.mpdu_seq: wifi MPDU sequence number
+ * @u.rx.dev.priv_cb_m.dp_ext.ext.pp_track_id: RX page pool track id for
+ *                                             tracking buffers
  * @u.rx.dev.priv_cb_m.dp: Union of wifi3 and wifi2 structs
  * @u.rx.dev.priv_cb_m.dp.wifi3: wifi3 data
  * @u.rx.dev.priv_cb_m.dp.wifi3.msdu_len: length of RX packet
@@ -113,7 +116,7 @@
  * @u.rx.flag_chfrag_cont: middle or part of MSDU in an AMSDU
  * @u.rx.flag_chfrag_end: last MSDU in an AMSDU
  * @u.rx.flag_retry: flag to indicate MSDU is retried
- * @u.rx.flag_da_mcbc: flag to indicate mulicast or broadcast packets
+ * @u.rx.flag_da_mcbc: flag to indicate multicast or broadcast packets
  * @u.rx.flag_da_valid: flag to indicate DA is valid for RX packet
  * @u.rx.flag_sa_valid: flag to indicate SA is valid for RX packet
  * @u.rx.flag_is_frag: flag to indicate skb has frag list
@@ -152,10 +155,13 @@
  *                                                   dma map
  * @u.tx.dev.priv_cb_m.dma_option.dma_option.reserved: reserved bits for future
  *                                                     use
- * @u.tx.dev.priv_cb_m.flag_notify_comp: reserved
- * @u.tx.dev.priv_cb_m.flag_ts_valid: flag to indicate field
- * u.tx.pa_ts.ts_value is available, it must be cleared before fragment mapping
- * @u.tx.dev.priv_cb_m.rsvd: reserved
+ * @flag_notify_comp: flag for tx completion notification
+ * @band: band in which the tx packet is sent
+ * @flag_ts_valid: flag to indicate field
+ * @u.tx.pa_ts.ts_value is available, it must be cleared before fragment mapping
+ * @peer_bw: peer bandwidth
+ * @txpt_idx_value: Tx msdu flow pointer start idx
+ * @txpt_idx_valid: Is txpt_idx_value is valid
  * @u.tx.dev.priv_cb_m.reserved: reserved
  *
  * @u.tx.ftype: mcast2ucast, TSO, SG, MESH
@@ -231,7 +237,8 @@ struct qdf_nbuf_cb {
 						 logical_link_id:4,
 						 band:3,
 						 audio_smmu_map:1,
-						 reserved1:6;
+						 ipa_smmu_map_caller:3,
+						 reserved1:3;
 					union {
 						struct {
 							uint32_t tcp_seq_num;
@@ -241,7 +248,8 @@ struct qdf_nbuf_cb {
 							uint32_t mpdu_seq:12,
 								 rx_flow_id:8,
 								 track_flow:1,
-								 reserved:11;
+								 pp_track_id:4,
+								 reserved:7;
 							uint32_t rx_flow_mdata;
 						} ext;
 					} dp_ext;
@@ -315,7 +323,7 @@ struct qdf_nbuf_cb {
 					uint8_t flag_notify_comp:1,
 						band:3,
 						flag_ts_valid:1,
-						rsvd:3;
+						peer_bw:3;
 					uint8_t peer_search_idx_value;
 					uint8_t peer_search_idx_valid:1,
 						reserved:7;
@@ -617,6 +625,10 @@ QDF_COMPILE_TIME_ASSERT(qdf_nbuf_cb_size,
 	(((struct qdf_nbuf_cb *)((skb)->cb))->u.tx.dev.priv_cb_m. \
 	band)
 
+#define QDF_NBUF_CB_TX_PEER_BW(skb) \
+	(((struct qdf_nbuf_cb *)((skb)->cb))->u.tx.dev.priv_cb_m. \
+	 peer_bw)
+
 #define QDF_NBUF_CB_PEER_SEARCH_IDX_VALID(skb) \
 	(((struct qdf_nbuf_cb *)((skb)->cb))->u.tx.dev.priv_cb_m.peer_search_idx_valid)
 #define QDF_NBUF_CB_PEER_SEARCH_IDX_VALUE(skb) \
@@ -675,11 +687,21 @@ QDF_COMPILE_TIME_ASSERT(qdf_nbuf_cb_size,
 
 #define  QDF_NBUF_CB_RX_PACKET_IPA_SMMU_MAP_CALLER(skb) \
 	 (((struct qdf_nbuf_cb *)((skb)->cb))->u.rx.dev.priv_cb_m. \
-	reserved1)
+	ipa_smmu_map_caller)
 
 #define QDF_NBUF_CB_RX_AUDIO_SMMU_MAP(skb) \
 	(((struct qdf_nbuf_cb *)((skb)->cb))->u.rx.dev.priv_cb_m. \
 	audio_smmu_map)
+
+#define QDF_NBUF_CB_RX_PP_TRACK_ID(skb) \
+	(((struct qdf_nbuf_cb *)((skb)->cb))->u.rx.dev.priv_cb_m. \
+	dp_ext.ext.pp_track_id)
+
+#define __qdf_nbuf_rx_pp_track_id_get(skb) \
+	QDF_NBUF_CB_RX_PP_TRACK_ID(skb)
+
+#define __qdf_nbuf_rx_pp_track_id_set(skb, rx_pp_track_id) \
+	(QDF_NBUF_CB_RX_PP_TRACK_ID(skb) = (rx_pp_track_id))
 
 #define __qdf_nbuf_ipa_owned_get(skb) \
 	QDF_NBUF_CB_TX_IPA_OWNED(skb)
@@ -752,6 +774,9 @@ static inline QDF_STATUS __qdf_nbuf_map_nbytes_single(
 	    __qdf_is_pp_nbuf(buf) && QDF_NBUF_CB_PADDR(buf)) {
 		dma_sync_single_for_device(osdev->dev, QDF_NBUF_CB_PADDR(buf),
 					   nbytes, __qdf_dma_dir_to_os(dir));
+
+		if (QDF_DMA_FROM_DEVICE == dir || QDF_DMA_BIDIRECTIONAL == dir)
+			qdf_page_pool_inc_buf_count(buf);
 		return QDF_STATUS_SUCCESS;
 	}
 
@@ -795,10 +820,14 @@ __qdf_nbuf_unmap_nbytes_single(qdf_device_t osdev, struct sk_buff *buf,
 	 */
 	if (((dir == QDF_DMA_TO_DEVICE && osdev->no_dma_map) ||
 	     dir == QDF_DMA_FROM_DEVICE || dir == QDF_DMA_BIDIRECTIONAL) &&
-	    __qdf_is_pp_nbuf(buf) && QDF_NBUF_CB_PADDR(buf))
-		return dma_sync_single_for_cpu(osdev->dev, paddr, nbytes,
-					       __qdf_dma_dir_to_os(dir));
+	    __qdf_is_pp_nbuf(buf) && QDF_NBUF_CB_PADDR(buf)) {
 
+		dma_sync_single_for_cpu(osdev->dev, paddr, nbytes,
+					__qdf_dma_dir_to_os(dir));
+		if (QDF_DMA_FROM_DEVICE == dir || QDF_DMA_BIDIRECTIONAL == dir)
+			qdf_page_pool_dec_buf_count(buf);
+		return;
+	}
 	if (qdf_likely(paddr)) {
 		__qdf_record_nbuf_nbytes(
 			__qdf_nbuf_get_end_offset(buf), dir, false);

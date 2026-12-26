@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -82,6 +82,10 @@ struct wlan_mlo_link_switch_cnf {
  * @MLO_LINK_SWITCH_REASON_HOST_FORCE: Link switch reason is because of host
  * force active/inactive
  * @MLO_LINK_SWITCH_REASON_T2LM: Link switch reason is because of T2LM
+ * @MLO_LINK_SWITCH_REASON_HOST_FORCE_FOLLOWUP: follow up link switch after
+ * host force active/inactive
+ * @MLO_LINK_SWITCH_REASON_HOST_ADD_LINK: only be used by host to trigger
+ * link switch logic for link addition.
  * @MLO_LINK_SWITCH_REASON_MAX: Link switch reason max
  */
 enum wlan_mlo_link_switch_reason {
@@ -90,6 +94,8 @@ enum wlan_mlo_link_switch_reason {
 	MLO_LINK_SWITCH_REASON_C2_CHANGE   = 3,
 	MLO_LINK_SWITCH_REASON_HOST_FORCE  = 4,
 	MLO_LINK_SWITCH_REASON_T2LM        = 5,
+	MLO_LINK_SWITCH_REASON_HOST_FORCE_FOLLOWUP = 7,
+	MLO_LINK_SWITCH_REASON_HOST_ADD_LINK = 65534,
 	MLO_LINK_SWITCH_REASON_MAX,
 };
 
@@ -106,6 +112,8 @@ enum wlan_mlo_link_switch_reason {
  * @MLO_LINK_SWITCH_STATE_ABORT_TRANS: Do not allow any further state
  *                                     transition, only allowed to move to
  *                                     MLO_LINK_SWITCH_STATE_IDLE state.
+ *
+ * Note: Add the new state to mlo_mgr_link_switch_req_state_string().
  */
 enum mlo_link_switch_req_state {
 	MLO_LINK_SWITCH_STATE_IDLE,
@@ -207,13 +215,15 @@ void mlo_mgr_update_link_info_reset(struct wlan_objmgr_psoc *psoc,
  * @link_id: Link id of the AP MLD link
  * @ap_link_addr: AP link addresses
  * @channel: wlan channel information of the link
+ * @cb_mode: callback mode based on freq
  *
  * Update AP link information for each link of AP MLD
  * Return: void
  */
 void mlo_mgr_update_ap_link_info(struct wlan_objmgr_vdev *vdev, uint8_t link_id,
 				 uint8_t *ap_link_addr,
-				 struct wlan_channel channel);
+				 struct wlan_channel channel,
+				 uint8_t cb_mode);
 
 /**
  * mlo_mgr_get_ap_link_info() - Get the pointer of link info matching
@@ -532,6 +542,15 @@ mlo_mgr_link_switch_get_curr_state(struct wlan_mlo_dev_context *mlo_dev_ctx);
 bool mlo_mgr_is_link_switch_in_progress(struct wlan_objmgr_vdev *vdev);
 
 /**
+ * mlo_mgr_is_link_switch_in_progress_by_psoc() - Check link switch
+ * is in progress in any vdev of psoc
+ * @psoc: psoc object
+ *
+ * Return: true if any vdev in psoc is doing link switch
+ */
+bool mlo_mgr_is_link_switch_in_progress_by_psoc(struct wlan_objmgr_psoc *psoc);
+
+/**
  * mlo_mgr_link_switch_notification() - Notify MLO manager on start
  * of link switch
  * @vdev: VDEV object manager
@@ -567,6 +586,15 @@ bool mlo_mgr_is_link_switch_on_assoc_vdev(struct wlan_objmgr_vdev *vdev);
  */
 struct wlan_objmgr_vdev *
 mlo_mgr_link_switch_get_assoc_vdev(struct wlan_objmgr_vdev *vdev);
+
+/**
+ * mlo_mgr_get_link_switch_last_link_id() - Get last link id of link
+ * switching VDEV
+ * @vdev: VDEV object manager.
+ *
+ * Return: uint8_t last link id of link switching vdev
+ */
+uint8_t mlo_mgr_get_link_switch_last_link_id(struct wlan_objmgr_vdev *vdev);
 
 /**
  * mlo_mgr_ser_link_switch_cmd() - The API will serialize link switch
@@ -701,6 +729,20 @@ mlo_mgr_link_switch_defer_disconnect_req(struct wlan_objmgr_vdev *vdev,
 					 enum wlan_reason_code reason);
 
 /**
+ * mlo_mgr_link_switch_connect_done_notify() - Notify connect complete
+ * to link switch
+ * @vdev: vdev object
+ * @resp: connect response data
+ *
+ * Indicate vdev connect complete to mlo mgr.
+ *
+ * Return: void
+ */
+void
+mlo_mgr_link_switch_connect_done_notify(struct wlan_objmgr_vdev *vdev,
+					struct wlan_cm_connect_resp *resp);
+
+/**
  * mlo_mgr_link_switch_init() - API to initialize link switch
  * @psoc: PSOC object manager
  * @ml_dev: MLO dev context
@@ -730,6 +772,49 @@ mlo_mgr_is_link_switch_supported(struct wlan_objmgr_vdev *vdev)
 	return true;
 }
 
+/**
+ * mlo_mgr_is_link_add_link_switch() - API to get link switch for
+ * link add or not
+ * @vdev: vdev object
+ *
+ * Return: true for link add link switch
+ */
+bool mlo_mgr_is_link_add_link_switch(struct wlan_objmgr_vdev *vdev);
+
+/**
+ * mlo_mgr_update_link_state_delete_flag() - API to set or clear
+ * link delete flag in link info
+ * @mlo_dev_ctx: MLO dev context
+ * @link_id: link id
+ * @set: set link delete flag
+ *
+ * Return: true for success
+ */
+bool
+mlo_mgr_update_link_state_delete_flag(
+			struct wlan_mlo_dev_context *mlo_dev_ctx,
+			uint8_t link_id,
+			bool set);
+
+/**
+ * mlo_link_recfg_link_switch_timeout() - API to handle link switch
+ * timeout in link recfg process
+ * @psoc: soc object
+ * @mlo_dev_ctx: MLO dev context
+ *
+ * Return: void
+ */
+void mlo_link_recfg_link_switch_timeout(
+		struct wlan_objmgr_psoc *psoc,
+		struct wlan_mlo_dev_context *mlo_dev_ctx);
+
+/*
+ * mlo_mgr_is_mlo_vdev_active() - This API checks if the vdev is active vdev
+ * @vdev: pointer to vdev object
+ *
+ * Return: True if vdev is active; false otherwise
+ */
+bool mlo_mgr_is_mlo_vdev_active(struct wlan_objmgr_vdev *vdev);
 #else
 static inline QDF_STATUS
 mlo_mgr_link_reject_set_mac_addr_resp(struct wlan_objmgr_vdev *vdev,
@@ -831,6 +916,12 @@ mlo_mgr_is_link_switch_in_progress(struct wlan_objmgr_vdev *vdev)
 	return false;
 }
 
+static inline bool
+mlo_mgr_is_link_switch_in_progress_by_psoc(struct wlan_objmgr_psoc *psoc)
+{
+	return false;
+}
+
 static inline QDF_STATUS
 mlo_mgr_link_switch_notification(struct wlan_objmgr_vdev *vdev,
 				 struct wlan_mlo_link_switch_req *lswitch_req,
@@ -849,6 +940,12 @@ static inline struct wlan_objmgr_vdev *
 mlo_mgr_link_switch_get_assoc_vdev(struct wlan_objmgr_vdev *vdev)
 {
 	return NULL;
+}
+
+static inline
+uint8_t mlo_mgr_get_link_switch_last_link_id(struct wlan_objmgr_vdev *vdev)
+{
+	return WLAN_INVALID_LINK_ID;
 }
 
 static inline QDF_STATUS
@@ -888,6 +985,12 @@ static inline QDF_STATUS
 mlo_mgr_link_switch_complete(struct wlan_objmgr_vdev *vdev)
 {
 	return QDF_STATUS_E_NOSUPPORT;
+}
+
+static inline void
+mlo_mgr_link_switch_connect_done_notify(struct wlan_objmgr_vdev *vdev,
+					struct wlan_cm_connect_resp *resp)
+{
 }
 
 static inline QDF_STATUS
@@ -939,6 +1042,33 @@ void mlo_mgr_update_link_status_code(struct wlan_objmgr_vdev *vdev,
 				     uint8_t link_id,
 				     enum wlan_status_code status_code)
 {
+}
+
+static inline bool
+mlo_mgr_is_link_add_link_switch(struct wlan_objmgr_vdev *vdev)
+{
+	return false;
+}
+
+static inline bool
+mlo_mgr_update_link_state_delete_flag(
+			struct wlan_mlo_dev_context *mlo_dev_ctx,
+			uint8_t link_id,
+			bool set)
+{
+	return true;
+}
+
+static inline void mlo_link_recfg_link_switch_timeout(
+		struct wlan_objmgr_psoc *psoc,
+		struct wlan_mlo_dev_context *mlo_dev_ctx)
+{
+}
+
+static inline bool
+mlo_mgr_is_mlo_vdev_active(struct wlan_objmgr_vdev *vdev)
+{
+	return false;
 }
 #endif
 #endif

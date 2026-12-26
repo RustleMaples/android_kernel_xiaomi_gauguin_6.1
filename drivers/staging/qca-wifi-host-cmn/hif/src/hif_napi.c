@@ -525,13 +525,18 @@ inline struct qca_napi_data *hif_napi_get_all(struct hif_opaque_softc *hif_ctx)
 qdf_napi_struct *hif_get_dp_rx_napi(struct hif_opaque_softc *hif,
 				    uint8_t grp_id)
 {
-	struct hif_softc *scn = HIF_GET_SOFTC(hif);
-	struct HIF_CE_state *hif_state = HIF_GET_CE_STATE(scn);
+	struct hif_softc *scn;
+	struct HIF_CE_state *hif_state;
 	struct hif_exec_context *hif_ext_group;
 	struct hif_napi_exec_context *ctx;
 
-	if (unlikely(!hif))
+	if (unlikely(!hif)) {
 		QDF_ASSERT(hif); /* WARN */
+		return NULL;
+	}
+
+	scn = HIF_GET_SOFTC(hif);
+	hif_state = HIF_GET_CE_STATE(scn);
 
 	if (qdf_unlikely(grp_id >= hif_state->hif_num_extgroup))
 		return NULL;
@@ -847,7 +852,8 @@ inline void hif_napi_enable_irq(struct hif_opaque_softc *hif, int id)
 	hif_irq_enable(scn, NAPI_ID2PIPE(id));
 }
 
-#if defined(QCA_WIFI_WCN6450) && defined(HIF_LATENCY_PROFILE_ENABLE)
+#if (defined(QCA_WIFI_WCN6450) || defined(HELIUMPLUS)) && \
+	defined(HIF_LATENCY_PROFILE_ENABLE)
 /*
  * hif_napi_latency_profile_start() - update the schedule start timestamp
  *
@@ -958,7 +964,7 @@ hif_print_napi_latency_stats(struct qca_napi_info *napii, int ce_id)
 }
 #endif
 
-#ifdef QCA_WIFI_WCN6450
+#if defined(QCA_WIFI_WCN6450) || defined(HELIUMPLUS)
 #ifdef WLAN_FEATURE_RX_SOFTIRQ_TIME_LIMIT
 /**
  * hif_napi_update_service_start_time() - Update NAPI poll start time
@@ -1157,7 +1163,7 @@ static inline void
 hif_napi_fill_poll_time_histogram(struct qca_napi_info *napi_info)
 {
 }
-#endif
+#endif /* defined(QCA_WIFI_WCN6450) || defined(HELIUMPLUS) */
 
 /**
  * hif_napi_schedule() - schedules napi, updates stats

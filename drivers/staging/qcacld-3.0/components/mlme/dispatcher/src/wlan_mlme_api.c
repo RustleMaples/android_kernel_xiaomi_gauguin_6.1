@@ -35,6 +35,7 @@
 #include "wlan_psoc_mlme_api.h"
 #include "wlan_action_oui_main.h"
 #include "target_if.h"
+#include "target_if_mlme.h"
 #include "wlan_vdev_mgr_tgt_if_tx_api.h"
 #include "wmi_unified_vdev_api.h"
 #include "wlan_mlme_api.h"
@@ -148,6 +149,66 @@ QDF_STATUS wlan_mlme_set_ht_cap_info(struct wlan_objmgr_psoc *psoc,
 
 	return QDF_STATUS_SUCCESS;
 }
+
+QDF_STATUS wlan_mlme_get_ht_rx_stbc_orig(struct wlan_objmgr_psoc *psoc,
+					 bool *value)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return QDF_STATUS_E_FAILURE;
+
+	*value = mlme_obj->cfg.ht_caps.rx_stbc_orig;
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS wlan_mlme_set_ht_rx_stbc_orig(struct wlan_objmgr_psoc *psoc,
+					 bool value)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return QDF_STATUS_E_FAILURE;
+
+	mlme_obj->cfg.ht_caps.rx_stbc_orig = value;
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS
+wlan_mlme_disable_ht_dynamic_smps(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return QDF_STATUS_E_FAILURE;
+
+	mlme_legacy_debug("Disable HT D-SMPS");
+	mlme_obj->cfg.ht_caps.ht_cap_info.mimo_power_save = SMPS_MODE_DISABLED;
+
+	return QDF_STATUS_SUCCESS;
+}
+
+#ifdef WLAN_FEATURE_11AX
+QDF_STATUS
+wlan_mlme_disable_he_dynamic_smps(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return QDF_STATUS_E_FAILURE;
+
+	mlme_legacy_debug("Disable HE D-SMPS");
+	mlme_obj->cfg.he_caps.dot11_he_cap.he_dynamic_smps = 0;
+
+	return QDF_STATUS_SUCCESS;
+}
+#endif
 
 QDF_STATUS wlan_mlme_get_max_amsdu_num(struct wlan_objmgr_psoc *psoc,
 				       uint8_t *value)
@@ -994,17 +1055,7 @@ QDF_STATUS wlan_mlme_cfg_get_enable_ul_ofdm(struct wlan_objmgr_psoc *psoc,
 	return QDF_STATUS_SUCCESS;
 }
 
-/* mlme_get_min_rate_cap() - get minimum capability for HE-MCS between
- *                           ini value and fw capability.
- *
- * Rx HE-MCS Map and Tx HE-MCS Map subfields format where 2-bit indicates
- * 0 indicates support for HE-MCS 0-7 for n spatial streams
- * 1 indicates support for HE-MCS 0-9 for n spatial streams
- * 2 indicates support for HE-MCS 0-11 for n spatial streams
- * 3 indicates that n spatial streams is not supported for HE PPDUs
- *
- */
-static uint16_t mlme_get_min_rate_cap(uint16_t val1, uint16_t val2)
+uint16_t wlan_mlme_get_min_he_mcs_map(uint16_t val1, uint16_t val2)
 {
 	uint16_t ret = 0, i;
 
@@ -1021,7 +1072,8 @@ static uint16_t mlme_get_min_rate_cap(uint16_t val1, uint16_t val2)
 }
 
 QDF_STATUS mlme_update_tgt_he_caps_in_cfg(struct wlan_objmgr_psoc *psoc,
-					  struct wma_tgt_cfg *wma_cfg)
+					  struct wma_tgt_cfg *wma_cfg,
+					  uint8_t num_rf_chains)
 {
 	uint8_t chan_width;
 	QDF_STATUS status = QDF_STATUS_SUCCESS;
@@ -1030,10 +1082,12 @@ QDF_STATUS mlme_update_tgt_he_caps_in_cfg(struct wlan_objmgr_psoc *psoc,
 	uint8_t value, twt_req, twt_resp;
 	uint16_t tx_mcs_map = 0;
 	uint16_t rx_mcs_map = 0;
-	uint8_t nss;
+	uint8_t vht_enable_mimo;
 
 	if (!mlme_obj)
 		return QDF_STATUS_E_FAILURE;
+
+	vht_enable_mimo = mlme_obj->cfg.vht_caps.vht_cap_info.enable_mimo;
 
 	mlme_obj->cfg.he_caps.dot11_he_cap.present = 1;
 	mlme_obj->cfg.he_caps.dot11_he_cap.htc_he = he_cap->htc_he;
@@ -1128,8 +1182,15 @@ QDF_STATUS mlme_update_tgt_he_caps_in_cfg(struct wlan_objmgr_psoc *psoc,
 					he_cap->ul_2x996_tone_ru_supp;
 	mlme_obj->cfg.he_caps.dot11_he_cap.om_ctrl_ul_mu_data_dis_rx =
 					he_cap->om_ctrl_ul_mu_data_dis_rx;
+	/*
+	 * HE SMPS follows HT SMPS configuration (gEnableHtSMPS).
+	 * If HT SMPS is disabled, HE SMPS is also disabled for consistency.
+	 */
 	mlme_obj->cfg.he_caps.dot11_he_cap.he_dynamic_smps =
-					he_cap->he_dynamic_smps;
+		mlme_obj->cfg.ht_caps.enable_smps ? he_cap->he_dynamic_smps : 0;
+	mlme_debug("smps tgt he %d final %d", he_cap->he_dynamic_smps,
+		   mlme_obj->cfg.he_caps.dot11_he_cap.he_dynamic_smps);
+
 	mlme_obj->cfg.he_caps.dot11_he_cap.punctured_sounding_supp =
 					he_cap->punctured_sounding_supp;
 	mlme_obj->cfg.he_caps.dot11_he_cap.ht_vht_trg_frm_rx_supp =
@@ -1309,36 +1370,35 @@ QDF_STATUS mlme_update_tgt_he_caps_in_cfg(struct wlan_objmgr_psoc *psoc,
 	mlme_obj->cfg.he_caps.dot11_he_cap.rx_full_bw_su_he_mu_non_cmpr_sigb =
 				he_cap->rx_full_bw_su_he_mu_non_cmpr_sigb;
 
-	tx_mcs_map = mlme_get_min_rate_cap(
+	tx_mcs_map = wlan_mlme_get_min_he_mcs_map(
 		mlme_obj->cfg.he_caps.dot11_he_cap.tx_he_mcs_map_lt_80,
 		he_cap->tx_he_mcs_map_lt_80);
-	rx_mcs_map = mlme_get_min_rate_cap(
+	rx_mcs_map = wlan_mlme_get_min_he_mcs_map(
 		mlme_obj->cfg.he_caps.dot11_he_cap.rx_he_mcs_map_lt_80,
 		he_cap->rx_he_mcs_map_lt_80);
-	if (!mlme_obj->cfg.vht_caps.vht_cap_info.enable2x2) {
-		nss = 2;
-		tx_mcs_map = HE_SET_MCS_4_NSS(tx_mcs_map, HE_MCS_DISABLE, nss);
-		rx_mcs_map = HE_SET_MCS_4_NSS(rx_mcs_map, HE_MCS_DISABLE, nss);
-	}
 
+	tx_mcs_map |= HE_DISABLE_MCS_OVER_NSS(QDF_MIN(vht_enable_mimo + 1,
+						      num_rf_chains));
+	rx_mcs_map |= HE_DISABLE_MCS_OVER_NSS(QDF_MIN(vht_enable_mimo + 1,
+						      num_rf_chains));
 	if (cfg_in_range(CFG_HE_RX_MCS_MAP_LT_80, rx_mcs_map))
 		mlme_obj->cfg.he_caps.dot11_he_cap.rx_he_mcs_map_lt_80 =
 			rx_mcs_map;
 	if (cfg_in_range(CFG_HE_TX_MCS_MAP_LT_80, tx_mcs_map))
 		mlme_obj->cfg.he_caps.dot11_he_cap.tx_he_mcs_map_lt_80 =
 			tx_mcs_map;
-	tx_mcs_map = mlme_get_min_rate_cap(
+
+	tx_mcs_map = wlan_mlme_get_min_he_mcs_map(
 	   *((uint16_t *)mlme_obj->cfg.he_caps.dot11_he_cap.tx_he_mcs_map_160),
 	   *((uint16_t *)he_cap->tx_he_mcs_map_160));
-	rx_mcs_map = mlme_get_min_rate_cap(
+	rx_mcs_map = wlan_mlme_get_min_he_mcs_map(
 	   *((uint16_t *)mlme_obj->cfg.he_caps.dot11_he_cap.rx_he_mcs_map_160),
 	   *((uint16_t *)he_cap->rx_he_mcs_map_160));
 
-	if (!mlme_obj->cfg.vht_caps.vht_cap_info.enable2x2) {
-		nss = 2;
-		tx_mcs_map = HE_SET_MCS_4_NSS(tx_mcs_map, HE_MCS_DISABLE, nss);
-		rx_mcs_map = HE_SET_MCS_4_NSS(rx_mcs_map, HE_MCS_DISABLE, nss);
-	}
+	tx_mcs_map |= HE_DISABLE_MCS_OVER_NSS(QDF_MIN(vht_enable_mimo + 1,
+						      num_rf_chains));
+	rx_mcs_map |= HE_DISABLE_MCS_OVER_NSS(QDF_MIN(vht_enable_mimo + 1,
+						      num_rf_chains));
 
 	if (cfg_in_range(CFG_HE_RX_MCS_MAP_160, rx_mcs_map))
 		qdf_mem_copy(mlme_obj->cfg.he_caps.dot11_he_cap.
@@ -1407,7 +1467,7 @@ QDF_STATUS mlme_update_tgt_eht_caps_in_cfg(struct wlan_objmgr_psoc *psoc,
 	bool eht_capab;
 	struct mac_context *mac_ctx = cds_get_context(QDF_MODULE_ID_PE);
 
-	if (!mlme_obj)
+	if (!mlme_obj || !mac_ctx)
 		return QDF_STATUS_E_FAILURE;
 
 	wlan_psoc_mlme_get_11be_capab(psoc, &eht_capab);
@@ -1651,7 +1711,6 @@ enum phy_ch_width wlan_mlme_get_max_bw(void)
 	else
 		return CH_WIDTH_40MHZ;
 }
-
 #else
 enum phy_ch_width wlan_mlme_get_max_bw(void)
 {
@@ -1684,6 +1743,7 @@ enum phy_ch_width wlan_mlme_get_max_curr_bw(struct wlan_objmgr_pdev *pdev,
 
 	return ch_params.ch_width;
 }
+
 
 QDF_STATUS wlan_mlme_get_sta_ch_width(struct wlan_objmgr_vdev *vdev,
 				      enum phy_ch_width *ch_width,
@@ -1975,7 +2035,93 @@ bool wlan_mlme_get_sta_same_link_mld_addr(struct wlan_objmgr_psoc *psoc)
 
 	return mlme_obj->cfg.sta.mlo_same_link_mld_address;
 }
+
+QDF_STATUS
+wlan_mlme_set_ext_mld_cap_supp(struct wlan_objmgr_psoc *psoc,
+			       bool value)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return QDF_STATUS_E_FAILURE;
+
+	mlme_obj->cfg.sta.ext_mld_cap_supp = value;
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS
+wlan_mlme_set_exclude_ext_mld_cap(struct wlan_objmgr_psoc *psoc,
+				  bool value)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return QDF_STATUS_E_FAILURE;
+
+	mlme_obj->cfg.sta.exclude_ext_mld_cap = value;
+
+	return QDF_STATUS_SUCCESS;
+}
+
+bool
+wlan_mlme_get_ext_mld_cap_supp(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return false;
+
+	return mlme_obj->cfg.sta.ext_mld_cap_supp;
+}
+
+bool
+wlan_mlme_get_exclude_ext_mld_cap(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return false;
+
+	mlme_debug("Exclude ext mld cap: %d",
+		   mlme_obj->cfg.sta.exclude_ext_mld_cap);
+
+	return mlme_obj->cfg.sta.exclude_ext_mld_cap;
+}
 #endif
+
+QDF_STATUS wlan_mlme_update_dual_sap_sta_cap(struct wlan_objmgr_psoc *psoc)
+{
+	struct target_psoc_info *tgt_hdl;
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+	uint16_t dual_sap_sta_value, dual_sap_value;
+
+	tgt_hdl = wlan_psoc_get_tgt_if_handle(psoc);
+	if (!tgt_hdl) {
+		mlme_debug("target psoc info is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return QDF_STATUS_E_FAILURE;
+
+	dual_sap_value =
+	target_psoc_get_max_ml_sap_num_bss(tgt_hdl) == 2 ? true : false;
+
+	dual_sap_sta_value = dual_sap_value &&
+			wlan_mlme_is_dual_sap_sta_enabled(psoc);
+	mlme_obj->cfg.sap_cfg.is_dual_sap_sta_enable = dual_sap_sta_value;
+
+	mlme_debug("Dual SAP supported intersect value : %d",
+		   dual_sap_sta_value);
+
+	return QDF_STATUS_SUCCESS;
+}
 
 QDF_STATUS wlan_mlme_get_num_11b_tx_chains(struct wlan_objmgr_psoc *psoc,
 					   uint16_t *value)
@@ -2013,6 +2159,22 @@ QDF_STATUS wlan_mlme_get_num_11ag_tx_chains(struct wlan_objmgr_psoc *psoc,
 	return QDF_STATUS_SUCCESS;
 }
 
+uint8_t wlan_mlme_get_num_max_sap_bss(struct wlan_objmgr_psoc *psoc)
+{
+	struct target_psoc_info *tgt_hdl;
+	uint8_t num_max_sap_bss;
+
+	tgt_hdl = wlan_psoc_get_tgt_if_handle(psoc);
+	if (!tgt_hdl) {
+		mlme_debug("target psoc info is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	num_max_sap_bss =
+		target_psoc_get_max_ml_sap_num_bss(tgt_hdl);
+
+	return num_max_sap_bss;
+}
 
 static
 bool wlan_mlme_configure_chain_mask_supported(struct wlan_objmgr_psoc *psoc)
@@ -2020,9 +2182,8 @@ bool wlan_mlme_configure_chain_mask_supported(struct wlan_objmgr_psoc *psoc)
 	struct wma_caps_per_phy non_dbs_phy_cap = {0};
 	struct wlan_mlme_psoc_ext_obj *mlme_obj = mlme_get_psoc_ext_obj(psoc);
 	QDF_STATUS status;
-	bool as_enabled, enable_bt_chain_sep, enable2x2;
-	uint8_t dual_mac_feature;
-	bool hw_dbs_2x2_cap;
+	bool hw_dbs_2x2_cap, as_enabled, enable_bt_chain_sep;
+	uint8_t enable_mimo, dual_mac_feature;
 
 	if (!mlme_obj)
 		return false;
@@ -2049,13 +2210,13 @@ bool wlan_mlme_configure_chain_mask_supported(struct wlan_objmgr_psoc *psoc)
 	ucfg_policy_mgr_get_dual_mac_feature(psoc, &dual_mac_feature);
 
 	hw_dbs_2x2_cap = policy_mgr_is_hw_dbs_2x2_capable(psoc);
-	enable2x2 = mlme_obj->cfg.vht_caps.vht_cap_info.enable2x2;
+	enable_mimo = mlme_obj->cfg.vht_caps.vht_cap_info.enable_mimo;
 
-	if ((enable2x2 && !enable_bt_chain_sep) || as_enabled ||
-	   (!hw_dbs_2x2_cap && (dual_mac_feature != DISABLE_DBS_CXN_AND_SCAN) &&
-	    enable2x2)) {
-		mlme_legacy_debug("Cannot configure chainmask enable_bt_chain_sep %d as_enabled %d enable2x2 %d hw_dbs_2x2_cap %d dual_mac_feature %d",
-				  enable_bt_chain_sep, as_enabled, enable2x2,
+	if ((enable_mimo && !enable_bt_chain_sep) || as_enabled ||
+	    (!hw_dbs_2x2_cap && enable_mimo &&
+	     (dual_mac_feature != DISABLE_DBS_CXN_AND_SCAN))) {
+		mlme_legacy_debug("Cannot configure chainmask enable_bt_chain_sep %d as_enabled %d enable_mimo %d hw_dbs_2x2_cap %d dual_mac_feature %d",
+				  enable_bt_chain_sep, as_enabled, enable_mimo,
 				  hw_dbs_2x2_cap, dual_mac_feature);
 		return false;
 	}
@@ -2074,17 +2235,45 @@ bool wlan_mlme_is_chain_mask_supported(struct wlan_objmgr_psoc *psoc)
 	if (!wlan_mlme_configure_chain_mask_supported(psoc))
 		return false;
 
-	/* If user has configured 1x1 from INI */
+	/* If user has configured 1x1 */
 	if (mlme_obj->cfg.chainmask_cfg.txchainmask1x1 != 3 ||
 	    mlme_obj->cfg.chainmask_cfg.rxchainmask1x1 != 3) {
 		mlme_legacy_debug("txchainmask1x1 %d rxchainmask1x1 %d",
 				  mlme_obj->cfg.chainmask_cfg.txchainmask1x1,
 				  mlme_obj->cfg.chainmask_cfg.rxchainmask1x1);
-		return false;
 	}
 
 	return true;
 
+}
+
+QDF_STATUS wlan_mlme_set_chain_mask(struct wlan_objmgr_psoc *psoc,
+				    uint8_t tx_mask, uint8_t rx_mask)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj = mlme_get_psoc_ext_obj(psoc);
+
+	if (!mlme_obj)
+		return QDF_STATUS_E_INVAL;
+
+	mlme_obj->cfg.chainmask_cfg.txchainmask1x1 = tx_mask;
+	mlme_obj->cfg.chainmask_cfg.rxchainmask1x1 = rx_mask;
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS wlan_mlme_get_chain_mask(struct wlan_objmgr_psoc *psoc,
+				    uint8_t *tx_mask, uint8_t *rx_mask)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj = mlme_get_psoc_ext_obj(psoc);
+
+	if (!mlme_obj)
+		return QDF_STATUS_E_INVAL;
+	if (tx_mask)
+		*tx_mask = mlme_obj->cfg.chainmask_cfg.txchainmask1x1;
+	if (rx_mask)
+		*rx_mask = mlme_obj->cfg.chainmask_cfg.rxchainmask1x1;
+
+	return QDF_STATUS_SUCCESS;
 }
 
 #define MAX_PDEV_CHAIN_MASK_PARAMS 6
@@ -3745,6 +3934,16 @@ QDF_STATUS wlan_mlme_set_enable_bcast_probe_rsp(struct wlan_objmgr_psoc *psoc,
 	return QDF_STATUS_SUCCESS;
 }
 
+bool wlan_mlme_get_enable_bcast_probe_rsp(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj = mlme_get_psoc_ext_obj(psoc);
+
+	if (!mlme_obj)
+		return false;
+
+	return mlme_obj->cfg.oce.enable_bcast_probe_rsp;
+}
+
 QDF_STATUS
 wlan_mlme_get_sta_miracast_mcc_rest_time(struct wlan_objmgr_psoc *psoc,
 					 uint32_t *value)
@@ -4113,8 +4312,6 @@ wlan_mlme_set_rf_test_mode_enabled(struct wlan_objmgr_psoc *psoc, bool value)
 	return QDF_STATUS_SUCCESS;
 }
 
-#define RF_MODE_FORCE_PWR_TYPE_MIN -1
-#define RF_MODE_FORCE_PWR_TYPE_MAX 2
 QDF_STATUS
 wlan_mlme_set_rf_mode_force_pwr_type(struct wlan_objmgr_psoc *psoc,
 				     int8_t value)
@@ -4349,6 +4546,42 @@ wlan_mlme_set_t2lm_negotiation_supported(struct wlan_objmgr_psoc *psoc,
 	return QDF_STATUS_SUCCESS;
 }
 
+#ifdef CFG80211_SETUP_LINK_RECONFIG_SUPPORT
+bool
+wlan_mlme_is_link_recfg_support(struct wlan_objmgr_psoc *psoc)
+{
+	return target_if_get_fw_link_reconfig_support(psoc) &&
+		wlan_mlme_get_link_recfg_support(psoc);
+}
+#endif
+
+bool
+wlan_mlme_get_link_recfg_support(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return false;
+
+	return mlme_obj->cfg.gen.link_recfg_support;
+}
+
+QDF_STATUS
+wlan_mlme_set_link_recfg_support(struct wlan_objmgr_psoc *psoc,
+				 bool value)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return QDF_STATUS_E_FAILURE;
+
+	mlme_obj->cfg.gen.link_recfg_support = value;
+
+	return QDF_STATUS_SUCCESS;
+}
+
 uint8_t
 wlan_mlme_get_eht_mld_id(struct wlan_objmgr_psoc *psoc)
 {
@@ -4375,6 +4608,67 @@ wlan_mlme_set_eht_mld_id(struct wlan_objmgr_psoc *psoc,
 
 	return QDF_STATUS_SUCCESS;
 }
+
+QDF_STATUS
+wlan_mlme_update_mlo_recfg_info(struct wlan_objmgr_psoc *psoc,
+				uint8_t vdev_id,
+				struct wlan_link_recfg_info *recfg_info)
+{
+	struct wlan_objmgr_vdev *vdev;
+	struct wlan_mlo_dev_context *mlo_dev_ctx;
+	struct wlan_mlo_link_recfg_bitmap *link_recfg_bm;
+	uint8_t i;
+
+	vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc, vdev_id,
+						    WLAN_MLME_OBJMGR_ID);
+
+	if (!vdev) {
+		mlme_err("get vdev failed");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	mlo_dev_ctx = vdev->mlo_dev_ctx;
+	if (!mlo_dev_ctx) {
+		mlme_err("get vdev mlo dev ctx failed");
+		wlan_objmgr_vdev_release_ref(vdev, WLAN_MLME_OBJMGR_ID);
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	if (!mlo_dev_ctx->link_recfg_ctx) {
+		mlme_err("get Link reconfig ctx failed");
+		wlan_objmgr_vdev_release_ref(vdev, WLAN_MLME_OBJMGR_ID);
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	link_recfg_bm = &mlo_dev_ctx->link_recfg_ctx->link_recfg_bm;
+
+	for (i = 0; i < recfg_info->num_frame; i++) {
+		link_recfg_bm->add_link_bitmap[i] =
+				recfg_info->add_link_bm[i];
+		link_recfg_bm->delete_link_bitmap[i] =
+				recfg_info->delete_link_bm[i];
+		mlme_debug("frame: %d, add link bm: %d, delete link bm: %d",
+			   i, recfg_info->add_link_bm[i],
+			   recfg_info->delete_link_bm[i]);
+	}
+	link_recfg_bm->num_frames = recfg_info->num_frame;
+	wlan_objmgr_vdev_release_ref(vdev, WLAN_MLME_OBJMGR_ID);
+
+	return QDF_STATUS_SUCCESS;
+}
+
+bool
+wlan_mlme_is_dual_sap_sta_enabled(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return 0;
+
+	return mlme_obj->cfg.sap_cfg.is_dual_sap_sta_enable;
+}
+
 #endif
 
 QDF_STATUS
@@ -4504,6 +4798,20 @@ wlan_mlme_cfg_get_vht_rx_stbc(struct wlan_objmgr_psoc *psoc, bool *value)
 		return QDF_STATUS_E_FAILURE;
 
 	*value = mlme_obj->cfg.vht_caps.vht_cap_info.rx_stbc;
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS
+wlan_mlme_cfg_get_vht_rx_stbc_orig(struct wlan_objmgr_psoc *psoc, bool *value)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return QDF_STATUS_E_FAILURE;
+
+	*value = mlme_obj->cfg.vht_caps.rx_stbc_orig;
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -4786,6 +5094,23 @@ wlan_mlme_get_indoor_support_for_nan(struct wlan_objmgr_psoc *psoc,
 }
 
 QDF_STATUS
+wlan_mlme_get_support_for_nan_dfs_channel(struct wlan_objmgr_psoc *psoc,
+					  bool *value)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj) {
+		mlme_legacy_err("Failed to get MLME Obj");
+		return QDF_STATUS_E_INVAL;
+	}
+
+	*value = mlme_obj->cfg.reg.enable_nan_on_dfs_channels;
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS
 wlan_mlme_get_srd_master_mode_for_vdev(struct wlan_objmgr_psoc *psoc,
 				       enum QDF_OPMODE vdev_opmode,
 				       bool *value)
@@ -4885,7 +5210,7 @@ wlan_mlme_cfg_set_dynamic_nss_chains_support(struct wlan_objmgr_psoc *psoc,
 }
 
 QDF_STATUS
-wlan_mlme_get_vht_enable2x2(struct wlan_objmgr_psoc *psoc, bool *value)
+wlan_mlme_get_vht_mimo_cap(struct wlan_objmgr_psoc *psoc, uint8_t *value)
 {
 	struct wlan_mlme_psoc_ext_obj *mlme_obj;
 
@@ -4893,7 +5218,7 @@ wlan_mlme_get_vht_enable2x2(struct wlan_objmgr_psoc *psoc, bool *value)
 	if (!mlme_obj)
 		return QDF_STATUS_E_FAILURE;
 
-	*value = mlme_obj->cfg.vht_caps.vht_cap_info.enable2x2;
+	*value = mlme_obj->cfg.vht_caps.vht_cap_info.enable_mimo;
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -4913,7 +5238,7 @@ wlan_mlme_get_force_sap_enabled(struct wlan_objmgr_psoc *psoc, bool *value)
 }
 
 QDF_STATUS
-wlan_mlme_set_vht_enable2x2(struct wlan_objmgr_psoc *psoc, bool value)
+wlan_mlme_set_vht_mimo_cap(struct wlan_objmgr_psoc *psoc, uint8_t value)
 {
 	struct wlan_mlme_psoc_ext_obj *mlme_obj;
 
@@ -4921,7 +5246,10 @@ wlan_mlme_set_vht_enable2x2(struct wlan_objmgr_psoc *psoc, bool value)
 	if (!mlme_obj)
 		return QDF_STATUS_E_FAILURE;
 
-	mlme_obj->cfg.vht_caps.vht_cap_info.enable2x2 = value;
+	if (!cfg_in_range(CFG_VHT_MIMO_CAP_FEATURE, value))
+		value = QDF_MIN(value, WLAN_MAX_VDEV_NSS - 1);
+
+	mlme_obj->cfg.vht_caps.vht_cap_info.enable_mimo = value;
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -4996,11 +5324,13 @@ wlan_mlme_get_vendor_vht_for_24ghz(struct wlan_objmgr_psoc *psoc, bool *value)
 	return QDF_STATUS_SUCCESS;
 }
 
-QDF_STATUS
-mlme_update_vht_cap(struct wlan_objmgr_psoc *psoc, struct wma_tgt_vht_cap *cfg)
+QDF_STATUS mlme_update_vht_cap(struct wlan_objmgr_psoc *psoc,
+			       struct wma_tgt_vht_cap *cfg,
+			       uint32_t num_rf_chains)
 {
 	struct wlan_mlme_psoc_ext_obj *mlme_obj;
 	struct mlme_vht_capabilities_info *vht_cap_info;
+	uint8_t idx, max_nss;
 	uint32_t value = 0;
 	bool hw_rx_ldpc_enabled;
 
@@ -5019,23 +5349,39 @@ mlme_update_vht_cap(struct wlan_objmgr_psoc *psoc, struct wma_tgt_vht_cap *cfg)
 		vht_cap_info->ampdu_len = cfg->vht_max_mpdu;
 	if (vht_cap_info->ampdu_len >= 1)
 		mlme_obj->cfg.ht_caps.ht_cap_info.maximal_amsdu_size = 1;
+
+	/*
+	 * Intersect INI with FW support for MIMO support, the INI
+	 * interpretation is in CFG_VHT_MIMO_CAP_FEATURE.
+	 */
+	max_nss = QDF_MIN(vht_cap_info->enable_mimo + 1, num_rf_chains);
+
+	/*
+	 * Prepare the MCS set for Tx/Rx till the supported NSS with atleast
+	 * 1NSS support.
+	 */
 	value = (CFG_VHT_BASIC_MCS_SET_STADEF & VHT_MCS_1x1) |
-		vht_cap_info->basic_mcs_set;
-	if (vht_cap_info->enable2x2)
-		value = (value & VHT_MCS_2x2) | (vht_cap_info->rx_mcs2x2 << 2);
+		vht_cap_info->basic_mcs_set | VHT_DISABLE_MCS_OVER_NSS(max_nss);
+	if (vht_cap_info->enable_mimo)
+		for (idx = NSS_2x2_MODE; idx <= max_nss; idx++)
+			VHT_SET_MCS_FOR_NSS(value, vht_cap_info->rx_mcs2x2,
+					    idx);
 	vht_cap_info->basic_mcs_set = value;
 
 	value = (CFG_VHT_RX_MCS_MAP_STADEF & VHT_MCS_1x1) |
-		 vht_cap_info->rx_mcs;
-
-	if (vht_cap_info->enable2x2)
-		value = (value & VHT_MCS_2x2) | (vht_cap_info->rx_mcs2x2 << 2);
+		vht_cap_info->rx_mcs | VHT_DISABLE_MCS_OVER_NSS(max_nss);
+	if (vht_cap_info->enable_mimo)
+		for (idx = NSS_2x2_MODE; idx <= max_nss; idx++)
+			VHT_SET_MCS_FOR_NSS(value, vht_cap_info->rx_mcs2x2,
+					    idx);
 	vht_cap_info->rx_mcs_map = value;
 
 	value = (CFG_VHT_TX_MCS_MAP_STADEF & VHT_MCS_1x1) |
-		 vht_cap_info->tx_mcs;
-	if (vht_cap_info->enable2x2)
-		value = (value & VHT_MCS_2x2) | (vht_cap_info->tx_mcs2x2 << 2);
+		vht_cap_info->tx_mcs | VHT_DISABLE_MCS_OVER_NSS(max_nss);
+	if (vht_cap_info->enable_mimo)
+		for (idx = NSS_2x2_MODE; idx <= max_nss; idx++)
+			VHT_SET_MCS_FOR_NSS(value, vht_cap_info->tx_mcs2x2,
+					    idx);
 	vht_cap_info->tx_mcs_map = value;
 
 	 /* Set HW RX LDPC capability */
@@ -5047,17 +5393,24 @@ mlme_update_vht_cap(struct wlan_objmgr_psoc *psoc, struct wma_tgt_vht_cap *cfg)
 	if (vht_cap_info->short_gi_80mhz && !cfg->vht_short_gi_80)
 		vht_cap_info->short_gi_80mhz = cfg->vht_short_gi_80;
 
-	/* Set VHT TX/RX STBC cap */
-	if (vht_cap_info->enable2x2) {
+	/* Set VHT TX STBC cap */
+	if (vht_cap_info->enable_mimo) {
 		if (vht_cap_info->tx_stbc && !cfg->vht_tx_stbc)
 			vht_cap_info->tx_stbc = cfg->vht_tx_stbc;
-
-		if (vht_cap_info->rx_stbc && !cfg->vht_rx_stbc)
-			vht_cap_info->rx_stbc = cfg->vht_rx_stbc;
 	} else {
 		vht_cap_info->tx_stbc = 0;
-		vht_cap_info->rx_stbc = 0;
 	}
+
+	/* Set VHT RX STBC cap based on gEnableRXSTBC ini and f/w caps */
+	if (vht_cap_info->rx_stbc && !cfg->vht_rx_stbc)
+		vht_cap_info->rx_stbc = cfg->vht_rx_stbc;
+
+	/*
+	 * Snapshot the resolved RX STBC capability as the immutable
+	 * baseline, since vht_cap_info->rx_stbc itself gets overwritten
+	 * by runtime rx_stbc toggles (hdd_set_rx_stbc()).
+	 */
+	mlme_obj->cfg.vht_caps.rx_stbc_orig = vht_cap_info->rx_stbc;
 
 	/* Set VHT SU Beamformer cap */
 	if (vht_cap_info->su_bformer && !cfg->vht_su_bformer)
@@ -5116,7 +5469,7 @@ QDF_STATUS mlme_update_nss_vht_cap(struct wlan_objmgr_psoc *psoc)
 
 	temp = vht_cap_info->basic_mcs_set;
 	temp = (temp & 0xFFFC) | vht_cap_info->rx_mcs;
-	if (vht_cap_info->enable2x2)
+	if (vht_cap_info->enable_mimo)
 		temp = (temp & 0xFFF3) | (vht_cap_info->rx_mcs2x2 << 2);
 	else
 		temp |= 0x000C;
@@ -5125,7 +5478,7 @@ QDF_STATUS mlme_update_nss_vht_cap(struct wlan_objmgr_psoc *psoc)
 
 	temp = vht_cap_info->rx_mcs_map;
 	temp = (temp & 0xFFFC) | vht_cap_info->rx_mcs;
-	if (vht_cap_info->enable2x2)
+	if (vht_cap_info->enable_mimo)
 		temp = (temp & 0xFFF3) | (vht_cap_info->rx_mcs2x2 << 2);
 	else
 		temp |= 0x000C;
@@ -5134,7 +5487,7 @@ QDF_STATUS mlme_update_nss_vht_cap(struct wlan_objmgr_psoc *psoc)
 
 	temp = vht_cap_info->tx_mcs_map;
 	temp = (temp & 0xFFFC) | vht_cap_info->tx_mcs;
-	if (vht_cap_info->enable2x2)
+	if (vht_cap_info->enable_mimo)
 		temp = (temp & 0xFFF3) | (vht_cap_info->tx_mcs2x2 << 2);
 	else
 		temp |= 0x000C;
@@ -5728,6 +6081,10 @@ char *mlme_get_roam_fail_reason_str(enum wlan_roam_failure_reason_code result)
 		return "REASSOC TO SAME AP";
 	case ROAM_FAIL_REASON_MLD_EXTRA_SCAN_REQUIRED:
 		return "MLD EXTRA SCAN REQUIRED";
+	case ROAM_FAIL_REASON_TTLM_REQUIRED:
+		return "TTLM triggered instead of Roam";
+	case ROAM_FAIL_REASON_LINKRECONFIG_REQUIRED:
+		return "Linkreconfig triggered instead of Roam";
 	default:
 		return "UNKNOWN";
 	}
@@ -7596,7 +7953,7 @@ void wlan_mlme_set_safe_mode_enable(struct wlan_objmgr_psoc *psoc,
 	mlme_obj->cfg.gen.safe_mode_enable = safe_mode_enable;
 }
 
-uint32_t wlan_mlme_get_6g_ap_power_type(struct wlan_objmgr_vdev *vdev)
+uint32_t wlan_mlme_get_curr_6g_power_type(struct wlan_objmgr_vdev *vdev)
 {
 	struct vdev_mlme_obj *mlme_obj;
 
@@ -7971,7 +8328,7 @@ void wlan_mlme_get_feature_info(struct wlan_objmgr_psoc *psoc,
 	wlan_mlme_get_sap_max_peers(psoc, &sap_max_num_clients);
 	mlme_feature_set->sap_max_num_clients = sap_max_num_clients;
 	mlme_feature_set->vendor_req_1_version =
-					WMI_HOST_VENDOR1_REQ1_VERSION_4_10;
+					WMI_HOST_VENDOR1_REQ1_VERSION_4_50;
 	roam_triggers = wlan_mlme_get_roaming_triggers(psoc);
 
 	wlan_mlme_get_bss_load_enabled(psoc, &is_bss_load_enabled);
@@ -8004,9 +8361,9 @@ void wlan_mlme_get_feature_info(struct wlan_objmgr_psoc *psoc,
 	mlme_feature_set->roaming_ctrl_get_cu = true;
 
 	mlme_feature_set->vendor_req_2_version =
-					WMI_HOST_VENDOR1_REQ2_VERSION_3_50;
+					WMI_HOST_VENDOR1_REQ2_VERSION_3_61;
 	wlan_mlme_set_iface_combinations(psoc, mlme_feature_set);
-	wlan_mlme_get_vht_enable2x2(psoc, &mlme_feature_set->enable2x2);
+	wlan_mlme_get_vht_mimo_cap(psoc, &mlme_feature_set->enable_mimo);
 }
 #endif
 
@@ -8059,6 +8416,12 @@ void wlan_mlme_set_puncture(struct wlan_channel *des_chan,
 }
 #endif
 
+void wlan_mlme_update_ch_width_from_ap(struct mlme_legacy_priv *mlme_priv,
+				       bool value)
+{
+	mlme_priv->connect_info.assoc_chan_info.update_from_ap = value;
+}
+
 static QDF_STATUS wlan_mlme_update_ch_width(struct wlan_objmgr_vdev *vdev,
 					    uint8_t vdev_id,
 					    enum phy_ch_width ch_width,
@@ -8071,6 +8434,11 @@ static QDF_STATUS wlan_mlme_update_ch_width(struct wlan_objmgr_vdev *vdev,
 	struct ch_params ch_params = {0};
 	struct wlan_objmgr_pdev *pdev;
 	QDF_STATUS status;
+	struct mlme_legacy_priv *mlme_priv;
+
+	mlme_priv = wlan_vdev_mlme_get_ext_hdl(vdev);
+	if (!mlme_priv)
+		return QDF_STATUS_E_INVAL;
 
 	des_chan = wlan_vdev_mlme_get_des_chan(vdev);
 	if (!des_chan)
@@ -8106,6 +8474,8 @@ static QDF_STATUS wlan_mlme_update_ch_width(struct wlan_objmgr_vdev *vdev,
 		return QDF_STATUS_E_INVAL;
 	}
 
+	wlan_mlme_update_ch_width_from_ap(mlme_priv, false);
+
 	qdf_mem_copy(bss_chan, des_chan, sizeof(struct wlan_channel));
 
 	mlme_legacy_debug("vdev id %d freq %d seg0 %d seg1 %d ch_width %d mhz seg0 %d mhz seg1 %d",
@@ -8113,6 +8483,24 @@ static QDF_STATUS wlan_mlme_update_ch_width(struct wlan_objmgr_vdev *vdev,
 			  ch_params.center_freq_seg1, ch_params.ch_width,
 			  ch_params.mhz_freq_seg0, ch_params.mhz_freq_seg1);
 
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS
+wlan_mlme_update_cur_ch_width(struct wlan_objmgr_vdev *vdev,
+			      enum phy_ch_width ch_width,
+			      bool value)
+{
+	struct mlme_legacy_priv *mlme_priv;
+
+	mlme_priv = wlan_vdev_mlme_get_ext_hdl(vdev);
+	if (!mlme_priv) {
+		mlme_err("vdev legacy private object is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	mlme_priv->connect_info.assoc_chan_info.cur_ch_width = ch_width;
+	wlan_mlme_update_ch_width_from_ap(mlme_priv, value);
 	return QDF_STATUS_SUCCESS;
 }
 
@@ -8339,7 +8727,7 @@ wlan_mlme_send_ch_width_update_with_notify(struct wlan_objmgr_psoc *psoc,
 {
 	QDF_STATUS status;
 	wmi_host_channel_width wmi_chan_width;
-	enum phy_ch_width associated_ch_width, omn_ie_ch_width;
+	enum phy_ch_width associated_ch_width, cur_ch_width;
 	struct wlan_channel *des_chan;
 	struct mlme_legacy_priv *mlme_priv;
 	qdf_freq_t sec_2g_freq = 0;
@@ -8352,21 +8740,22 @@ wlan_mlme_send_ch_width_update_with_notify(struct wlan_objmgr_psoc *psoc,
 	if (!des_chan)
 		return QDF_STATUS_E_INVAL;
 
-	omn_ie_ch_width =
-		mlme_priv->connect_info.assoc_chan_info.omn_ie_ch_width;
-	if (omn_ie_ch_width != CH_WIDTH_INVALID && ch_width > omn_ie_ch_width) {
-		mlme_debug("vdev %d: Invalid new chwidth:%d, omn_ie_cw:%d",
-			   vdev_id, ch_width, omn_ie_ch_width);
-		return QDF_STATUS_E_INVAL;
-	}
-
-	associated_ch_width =
-		mlme_priv->connect_info.assoc_chan_info.assoc_ch_width;
-	if (associated_ch_width == CH_WIDTH_INVALID ||
-	    ch_width > associated_ch_width) {
-		mlme_debug("vdev %d: Invalid new chwidth:%d, assoc ch_width:%d",
-			   vdev_id, ch_width, associated_ch_width);
-		return QDF_STATUS_E_INVAL;
+	cur_ch_width = mlme_priv->connect_info.assoc_chan_info.cur_ch_width;
+	if (cur_ch_width != CH_WIDTH_INVALID) {
+		if (ch_width > cur_ch_width) {
+			mlme_debug("vdev %d: Invalid new chwidth:%d, cur_ch_width:%d",
+				   vdev_id, ch_width, cur_ch_width);
+			return QDF_STATUS_E_INVAL;
+		}
+	} else {
+		associated_ch_width =
+			mlme_priv->connect_info.assoc_chan_info.assoc_ch_width;
+		if (associated_ch_width == CH_WIDTH_INVALID ||
+		    ch_width > associated_ch_width) {
+			mlme_debug("vdev %d: Invalid new chwidth:%d, assoc ch_width:%d",
+				   vdev_id, ch_width, associated_ch_width);
+			return QDF_STATUS_E_INVAL;
+		}
 	}
 
 	if (wlan_reg_is_24ghz_ch_freq(des_chan->ch_freq)) {
@@ -8502,6 +8891,23 @@ wlan_mlme_stats_get_periodic_display_time(struct wlan_objmgr_psoc *psoc,
 
 	*periodic_display_time =
 		mlme_obj->cfg.stats.stats_periodic_display_time;
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS
+wlan_mlme_stats_get_chain_signal_in_signal_row(struct wlan_objmgr_psoc *psoc,
+					       bool *val)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj) {
+		*val = cfg_default(CFG_STATS_CHAIN_SIGNAL_IN_SIGNAL_ROW);
+		return QDF_STATUS_E_INVAL;
+	}
+
+	*val = mlme_obj->cfg.stats.stats_chain_signal_in_signal_row;
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -8958,7 +9364,7 @@ void wlan_mlme_reset_sta_keepalive_period(struct wlan_objmgr_psoc *psoc,
 	       return;
        }
        mlme_obj->cfg.sta.sta_keep_alive_period =
-		cfg_default(CFG_INFRA_STA_KEEP_ALIVE_PERIOD);
+		cfg_get(psoc, CFG_INFRA_STA_KEEP_ALIVE_PERIOD);
        mlme_priv = wlan_vdev_mlme_get_ext_hdl(vdev);
        if (!mlme_priv) {
                mlme_err("vdev legacy private object is NULL");
@@ -8966,7 +9372,7 @@ void wlan_mlme_reset_sta_keepalive_period(struct wlan_objmgr_psoc *psoc,
        }
 
        mlme_priv->keep_alive_period =
-                       cfg_default(CFG_INFRA_STA_KEEP_ALIVE_PERIOD);
+			cfg_get(psoc, CFG_INFRA_STA_KEEP_ALIVE_PERIOD);
 }
 
 QDF_STATUS
@@ -9035,9 +9441,44 @@ wlan_mlme_get_p2p_device_mac_addr(struct wlan_objmgr_vdev *vdev,
 }
 
 QDF_STATUS
+wlan_mlme_get_supported_wifi_generations_info(struct wlan_objmgr_psoc *psoc,
+					      uint8_t *supp, uint8_t *cert)
+{
+	struct target_psoc_info *tgt_hdl;
+
+	tgt_hdl = wlan_psoc_get_tgt_if_handle(psoc);
+	if (!tgt_hdl) {
+		mlme_err("target psoc info is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	*supp = target_psoc_get_supp_wifi_gen_info(tgt_hdl);
+	*cert = target_psoc_get_cert_wifi_gen_info(tgt_hdl);
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS
 wlan_mlme_clear_peer_private_object_data(struct wlan_objmgr_peer *peer)
 {
 	return mlme_clear_peer_private_object_data(peer);
+}
+
+QDF_STATUS
+wlan_mlme_get_fw_optimized_power_cap(struct wlan_objmgr_psoc *psoc,
+				     bool *cap)
+{
+	struct target_psoc_info *tgt_hdl;
+
+	tgt_hdl = wlan_psoc_get_tgt_if_handle(psoc);
+	if (!tgt_hdl) {
+		mlme_err("target psoc info is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	*cap = target_psoc_get_fw_optimize_power_cap(tgt_hdl);
+
+	return QDF_STATUS_SUCCESS;
 }
 
 uint32_t
@@ -9053,6 +9494,354 @@ wlan_mlme_get_beacon_interval(struct wlan_objmgr_vdev *vdev)
 				      WLAN_MLME_CFG_BEACON_INTERVAL,
 				      &bcn_interval);
 	return bcn_interval;
+}
+
+uint16_t wlan_mlme_get_sap_he_rx_mcs_map_160(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return cfg_get(psoc, CFG_SAP_HE_RX_MCS_MAP_160);
+
+	return mlme_obj->cfg.sap_cfg.sap_he_rx_mcs_map_160;
+}
+
+#ifdef CONNECTION_ROAMING_CFG
+void wlan_mlme_reinit_real_time_roam_parms(struct wlan_objmgr_vdev *vdev)
+{
+	struct wlan_objmgr_psoc *psoc;
+	struct rso_config *rso_cfg;
+	struct rso_cfg_params *cfg_params;
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	psoc = wlan_vdev_get_psoc(vdev);
+	if (!psoc)
+		return;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return;
+
+	rso_cfg = wlan_cm_get_rso_config(vdev);
+	if (!rso_cfg)
+		return;
+
+	cfg_params = &rso_cfg->cfg_param;
+	mlme_obj->cfg.roam_scoring.band_2g_weightage =
+			cfg_get(psoc, CFG_SCORING_2G_BAND_WEIGHTAGE);
+	mlme_obj->cfg.roam_scoring.band_5g_weightage =
+			cfg_get(psoc, CFG_SCORING_5G_BAND_WEIGHTAGE);
+	mlme_obj->cfg.roam_scoring.band_6g_weightage =
+			cfg_get(psoc, CFG_SCORING_6G_BAND_WEIGHTAGE);
+	mlme_obj->cfg.lfr.roam_rescan_rssi_diff =
+			cfg_get(psoc, CFG_LFR_ROAM_RESCAN_RSSI_DIFF);
+	mlme_obj->cfg.lfr.roam_periodic_scan_interval =
+			cfg_get(psoc, CFG_ROAM_SCAN_PERIOD);
+	mlme_obj->cfg.roam_scoring.roam_score_delta =
+			cfg_get(psoc, CFG_ROAM_SCORE_DELTA);
+	mlme_obj->cfg.roam_scoring.roam_aggre_score_delta =
+			cfg_get(psoc, CFG_AGGRESSIVE_ROAM_SCORE_DELTA);
+	mlme_obj->cfg.lfr.roam_aggre_scan_step_rssi =
+			cfg_get(psoc, CFG_ROAM_AGGRESSIVE_SCAN_STEP_RSSI);
+	cfg_params->roam_periodic_scan_interval =
+			cfg_get(psoc, CFG_ROAM_SCAN_PERIOD);
+	cfg_params->roam_score_delta =
+			cfg_get(psoc, CFG_ROAM_SCORE_DELTA);
+	mlme_obj->cfg.roam_scoring.min_roam_score_delta =
+			(cfg_get(psoc, CFG_ROAM_COMMON_MIN_ROAM_DELTA) *
+			 (cfg_max(CFG_CAND_MIN_ROAM_SCORE_DELTA)/100));
+	mlme_obj->cfg.roam_scoring.aggre_min_roam_score_delta =
+			cfg_get(psoc, CFG_ROAM_COMMON_AGGRESIVE_MIN_ROAM_DELTA);
+	cfg_params->min_roam_score_delta =
+			(cfg_get(psoc, CFG_ROAM_COMMON_MIN_ROAM_DELTA) *
+				 (cfg_max(CFG_CAND_MIN_ROAM_SCORE_DELTA)/100));
+	mlme_obj->cfg.lfr.reconnect_disallow_period =
+			DEFAULT_RECONNECT_DISALLOW_PERIOD;
+	cfg_params->reconnect_disallow_period =
+			DEFAULT_RECONNECT_DISALLOW_PERIOD;
+	cfg_params->band_2g_weightage =
+			cfg_get(psoc, CFG_SCORING_2G_BAND_WEIGHTAGE);
+	cfg_params->band_5g_weightage =
+			cfg_get(psoc, CFG_SCORING_5G_BAND_WEIGHTAGE);
+	cfg_params->band_6g_weightage =
+			cfg_get(psoc, CFG_SCORING_6G_BAND_WEIGHTAGE);
+	rso_cfg->roam_band_bitmask = REG_BAND_MASK_ALL;
+}
+#else
+void wlan_mlme_reinit_real_time_roam_parms(struct wlan_objmgr_vdev *vdev)
+{
+}
+#endif
+
+#ifdef CONFIG_BAND_6GHZ
+QDF_STATUS
+wlan_mlme_get_c2c_support(struct wlan_objmgr_psoc *psoc, bool *value)
+{
+	return mlme_get_c2c_support(psoc, value);
+}
+#endif
+
+#define MIRACAST_OPT_MAX_TIME 20000
+QDF_STATUS wlan_mlme_start_miracast_opt(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_debug("enter");
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return QDF_STATUS_E_INVAL;
+
+	qdf_timer_mod(&mlme_obj->miracast_opt_timer, MIRACAST_OPT_MAX_TIME);
+	qdf_wake_lock_timeout_acquire(&mlme_obj->miracast_opt_wakelock,
+				      MIRACAST_OPT_MAX_TIME);
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS wlan_mlme_stop_miracast_opt(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_debug("enter");
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj)
+		return QDF_STATUS_E_INVAL;
+
+	qdf_timer_sync_cancel(&mlme_obj->miracast_opt_timer);
+	qdf_wake_lock_release(&mlme_obj->miracast_opt_wakelock,
+			      WIFI_POWER_EVENT_WAKELOCK_MIRACAST_OPT);
+
+	return QDF_STATUS_SUCCESS;
+}
+
+static void wlan_mlme_miracast_opt_timer_handler(void *arg)
+{
+	mlme_debug("enter");
+
+	wma_cli_set_command(0, wmi_pdev_param_power_collapse_enable, 1,
+			    PDEV_CMD);
+}
+
+QDF_STATUS
+wlan_mlme_init_miracast_opt(struct wlan_mlme_psoc_ext_obj *mlme_obj)
+{
+	mlme_debug("enter");
+	qdf_timer_init(NULL, &mlme_obj->miracast_opt_timer,
+		       wlan_mlme_miracast_opt_timer_handler, (void *)mlme_obj,
+		       QDF_TIMER_TYPE_SW);
+
+	qdf_wake_lock_create(&mlme_obj->miracast_opt_wakelock, "miracast_opt");
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS
+wlan_mlme_deinit_miracast_opt(struct wlan_mlme_psoc_ext_obj *mlme_obj)
+{
+	mlme_debug("enter");
+	qdf_timer_stop(&mlme_obj->miracast_opt_timer);
+	qdf_timer_free(&mlme_obj->miracast_opt_timer);
+	qdf_wake_lock_destroy(&mlme_obj->miracast_opt_wakelock);
+
+	return QDF_STATUS_SUCCESS;
+}
+
+#ifdef WLAN_FEATURE_MLO_SAP_LINK_REMOVAL
+QDF_STATUS wlan_mlme_send_mlo_sap_link_removal_cmd(struct wlan_objmgr_vdev *vdev,
+						   const uint8_t *ie,
+						   size_t elem_len)
+{
+	QDF_STATUS status;
+	struct mlme_legacy_priv *mlme_priv;
+
+	mlme_priv = wlan_vdev_mlme_get_ext_hdl(vdev);
+	if (!mlme_priv) {
+		mlme_err("vdev legacy private object is NULL");
+		return QDF_STATUS_E_INVAL;
+	}
+
+	mlme_priv->ml_reconfig_ie = qdf_mem_malloc(elem_len);
+	if (!mlme_priv->ml_reconfig_ie)
+		return QDF_STATUS_E_NOMEM;
+
+	qdf_mem_copy(mlme_priv->ml_reconfig_ie, ie, elem_len);
+
+	status = wlan_vdev_mlme_sm_deliver_evt(vdev, WLAN_VDEV_SM_EV_REMOVAL,
+					       elem_len,
+					       mlme_priv->ml_reconfig_ie);
+	if (QDF_IS_STATUS_ERROR(status))
+		mlme_err("vdev SM fail to deliver");
+
+	qdf_mem_free(mlme_priv->ml_reconfig_ie);
+	mlme_priv->ml_reconfig_ie = NULL;
+	return status;
+}
+#endif
+
+uint32_t
+wlan_mlme_get_edca_txop_duration_ms(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj) {
+		mlme_legacy_err("No psoc object");
+		return cfg_get(psoc, CFG_EDCA_TXOP_LIMIT);
+	}
+
+	mlme_debug("txop limit ms = %u",
+		   mlme_obj->cfg.gen.edca_txop_limit);
+
+	return mlme_obj->cfg.gen.edca_txop_limit;
+}
+
+enum cck_mode_index wlan_get_mode_index_from_mode(enum QDF_OPMODE opmode)
+{
+	switch (opmode) {
+	case QDF_STA_MODE:
+		return STA_CCK_IDX;
+	case QDF_SAP_MODE:
+		return SAP_CCK_IDX;
+	case QDF_P2P_CLIENT_MODE:
+		return P2P_CLI_CCK_IDX;
+	case QDF_P2P_GO_MODE:
+		return P2P_GO_CCK_IDX;
+	/* Todo update for XPAN SAP */
+	default:
+		return MAX_CCK_IDX;
+	}
+}
+
+bool
+wlan_get_rx_tx_cck_5g_support_for_mode(struct wlan_objmgr_psoc *psoc,
+				       enum QDF_OPMODE opmode, bool *rx_value,
+				       bool *tx_value)
+{
+	enum cck_mode_index cck_mode_index;
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+	struct wlan_mlme_cfg *mlme_cfg;
+	uint8_t cck_support, cck_rx_tx_per_mode = 0;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj) {
+		mlme_err("Failed to get MLME Obj");
+		return false;
+	}
+	mlme_cfg = &mlme_obj->cfg;
+
+	cck_support = mlme_cfg->rates.cck_rx_tx_support_mode;
+	cck_mode_index = wlan_get_mode_index_from_mode(opmode);
+
+	if (cck_mode_index >= MAX_CCK_IDX)
+		return false;
+
+	cck_rx_tx_per_mode = QDF_GET_BITS(cck_support,
+					  cck_mode_index * NUM_CCK_BITS,
+					  NUM_CCK_BITS);
+
+	*tx_value = cck_rx_tx_per_mode & BIT(CCK_TX_BIT);
+	*rx_value = cck_rx_tx_per_mode & BIT(CCK_RX_BIT);
+
+	return (*tx_value || *rx_value);
+}
+
+QDF_STATUS wlan_mlme_update_mcc_cck_support(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_psoc_obj;
+	struct wlan_mlme_cfg *mlme_cfg;
+	uint32_t fw_cck_support = 0, i;
+	uint8_t host_cck_support = 0, per_mode_cck_support = 0;
+
+	mlme_psoc_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_psoc_obj) {
+		mlme_err("Failed to get MLME Obj");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	mlme_cfg = &mlme_psoc_obj->cfg;
+
+	fw_cck_support = wlan_get_fw_cck_cap(psoc);
+	host_cck_support = mlme_cfg->rates.cck_rx_tx_support_mode;
+	for (i = 0; i < MAX_CCK_IDX; i++) {
+		host_cck_support = QDF_GET_BITS(
+				mlme_psoc_obj->cfg.rates.cck_rx_tx_support_mode,
+				i * NUM_CCK_BITS,
+				NUM_CCK_BITS);
+
+		per_mode_cck_support = host_cck_support & fw_cck_support;
+
+		QDF_SET_BITS(mlme_psoc_obj->cfg.rates.cck_rx_tx_support_mode,
+			     i * NUM_CCK_BITS,
+			     per_mode_cck_support,
+			     NUM_CCK_BITS);
+	}
+
+	return QDF_STATUS_SUCCESS;
+}
+
+uint32_t wlan_get_fw_cck_cap(struct wlan_objmgr_psoc *psoc)
+{
+	return target_if_fw_cck_support(psoc);
+}
+
+uint32_t
+wlan_mlme_get_high_band_roaming_threshold_time_ms(
+				struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj) {
+		mlme_legacy_err("No psoc object");
+		return cfg_get(psoc, CFG_HIGH_BAND_ROAMING_THRESHOLD_TIME_MS);
+	}
+
+	if (mlme_obj->cfg.lfr.roam_scan_hi_rssi_delay <
+	    mlme_obj->cfg.sta.high_band_roaming_threshold_time_ms) {
+	      mlme_debug("Capping high band threshold time %u to roam_scan_hi_rssi_delay %u",
+			 mlme_obj->cfg.sta.high_band_roaming_threshold_time_ms,
+			 mlme_obj->cfg.lfr.roam_scan_hi_rssi_delay);
+		return mlme_obj->cfg.lfr.roam_scan_hi_rssi_delay;
+	}
+
+	mlme_debug("high_band_roaming_threshold_time_ms %u",
+		   mlme_obj->cfg.sta.high_band_roaming_threshold_time_ms);
+	return mlme_obj->cfg.sta.high_band_roaming_threshold_time_ms;
+}
+
+uint32_t
+wlan_mlme_get_high_band_roaming_data_threshold(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj) {
+		mlme_legacy_err("No psoc object");
+		return cfg_get(psoc, CFG_HIGH_BAND_ROAMING_DATA_THRESHOLD);
+	}
+
+	mlme_debug("high_band_roaming_data_threshold %u",
+		   mlme_obj->cfg.sta.high_band_roaming_data_threshold);
+
+	return mlme_obj->cfg.sta.high_band_roaming_data_threshold;
+}
+
+bool
+wlan_mlme_get_enable_high_band_roaming(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj) {
+		mlme_legacy_err("No psoc object");
+		return cfg_get(psoc, CFG_ENABLE_HIGH_BAND_ROAMING);
+	}
+
+	mlme_debug("enable_high_band_roaming %u",
+		   mlme_obj->cfg.sta.enable_high_band_roaming);
+
+	return mlme_obj->cfg.sta.enable_high_band_roaming;
 }
 
 bool wlan_mlme_get_p2p_go_cancel_one_shot_noa(struct wlan_objmgr_psoc *psoc)
@@ -9105,4 +9894,78 @@ QDF_STATUS wlan_mlme_set_p2p_gc_keep_awake_during_noa(struct wlan_objmgr_psoc *p
 	mlme_debug("Set P2P GC keep-awake during NoA: %d", value);
 
 	return QDF_STATUS_SUCCESS;
+}
+
+bool
+wlan_mlme_get_sap_perf_tuning_enabled(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj) {
+		mlme_legacy_err("No psoc object");
+		return cfg_get(psoc, CFG_SAP_PERF_TUNING_ENABLE);
+	}
+
+	mlme_debug("sap_perf_tuning_enable %d",
+		   mlme_obj->cfg.gen.sap_perf_tuning_enable);
+
+	return mlme_obj->cfg.gen.sap_perf_tuning_enable;
+}
+
+QDF_STATUS
+wlan_mlme_set_sap_perf_tuning_enabled(struct wlan_objmgr_psoc *psoc,
+				      bool sap_perf_tuning_enable)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj) {
+		mlme_legacy_err("No psoc object");
+		return QDF_STATUS_E_INVAL;
+	}
+	mlme_obj->cfg.gen.sap_perf_tuning_enable = sap_perf_tuning_enable;
+
+	return QDF_STATUS_SUCCESS;
+}
+
+uint32_t
+wlan_mlme_get_sap_perf_data_threshold(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj) {
+		mlme_legacy_err("No psoc object");
+		return cfg_get(psoc, CFG_SAP_PERF_DATA_THRESHOLD);
+	}
+
+	mlme_debug("sap_perf_data_threshold %u",
+		   mlme_obj->cfg.gen.sap_perf_data_threshold);
+
+	return mlme_obj->cfg.gen.sap_perf_data_threshold;
+}
+
+uint32_t
+wlan_mlme_get_sap_traffic_monitoring_time_s(struct wlan_objmgr_psoc *psoc)
+{
+	struct wlan_mlme_psoc_ext_obj *mlme_obj;
+
+	mlme_obj = mlme_get_psoc_ext_obj(psoc);
+	if (!mlme_obj) {
+		mlme_legacy_err("No psoc object");
+		return cfg_get(psoc, CFG_SAP_TRAFFIC_MONITORING_TIME_S);
+	}
+
+	mlme_debug("sap_traffic_monitoring_time_s %u",
+		   mlme_obj->cfg.gen.sap_traffic_monitoring_time_s);
+
+	return mlme_obj->cfg.gen.sap_traffic_monitoring_time_s;
+}
+
+bool
+wlan_mlme_get_sap_perf_tuning_serv_cap(struct wlan_objmgr_psoc *psoc)
+{
+	return wma_get_sap_perf_tuning_enabled(
+		get_wmi_unified_hdl_from_psoc(psoc));
 }

@@ -90,7 +90,7 @@ enum qca_wlan_ddr_bwm_thermal_level {
 	HDD_DDR_BWM_THERMAL_LEVEL_EMERGENCY = 5,
 };
 
-/**
+/*
  * hdd_ddr_bw_mitigation_register() - Register the new cooling device
  * (THERMAL_MONITOR_DDR_BWM) for platform-specific DDR BW mitigation support.
  * @hdd_ctx: Pointer to Hdd context

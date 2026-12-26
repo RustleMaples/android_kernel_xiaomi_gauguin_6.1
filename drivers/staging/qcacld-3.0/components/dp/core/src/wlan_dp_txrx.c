@@ -579,7 +579,7 @@ void wlan_dp_pkt_add_timestamp(struct wlan_dp_intf *dp_intf,
 
 		dp_ops = &dp_intf->dp_ctx->dp_ops;
 		dp_ops->dp_get_tsf_time(dp_intf->dev,
-					qdf_get_log_timestamp(),
+					qdf_get_log_timestamp_usecs(),
 					&tsf_time);
 		qdf_add_dp_pkt_timestamp(nbuf, index, tsf_time);
 	}
@@ -645,6 +645,7 @@ dp_start_xmit(struct wlan_dp_link *dp_link, qdf_nbuf_t nbuf)
 			++dp_intf->dp_stats.dhcp_stats.dhcp_req_count;
 			is_dhcp = true;
 		}
+		dp_intf->dhcp_ltxid = qdf_nbuf_get_dhcp_transaction_id(nbuf);
 	} else if ((pkt_type == QDF_NBUF_CB_PACKET_TYPE_ICMP) ||
 		   (pkt_type == QDF_NBUF_CB_PACKET_TYPE_ICMPv6)) {
 		dp_mark_icmp_req_to_fw(dp_ctx, nbuf);
@@ -917,7 +918,7 @@ void dp_sta_notify_tx_comp_cb(qdf_nbuf_t nbuf, void *ctx, uint16_t flag)
 	struct wlan_dp_intf *dp_intf = dp_link->dp_intf;
 	enum qdf_proto_subtype subtype;
 	struct qdf_mac_addr *dest_mac_addr;
-	QDF_STATUS status;
+	struct wlan_objmgr_vdev *vdev;
 
 	if (is_dp_intf_valid(dp_intf))
 		return;
@@ -926,6 +927,10 @@ void dp_sta_notify_tx_comp_cb(qdf_nbuf_t nbuf, void *ctx, uint16_t flag)
 
 	switch (QDF_NBUF_CB_GET_PACKET_TYPE(nbuf)) {
 	case QDF_NBUF_CB_PACKET_TYPE_ARP:
+		if (!(qdf_nbuf_data_is_arp_req(nbuf) &&
+		      dp_intf->track_arp_ip == qdf_nbuf_get_arp_tgt_ip(nbuf)))
+			break;
+
 		if (flag & BIT(QDF_TX_RX_STATUS_DOWNLOAD_SUCC))
 			++dp_intf->dp_stats.arp_stats.
 				tx_host_fw_sent;
@@ -953,10 +958,10 @@ void dp_sta_notify_tx_comp_cb(qdf_nbuf_t nbuf, void *ctx, uint16_t flag)
 	}
 
 	/* Since it is TDLS call took TDLS vdev ref*/
-	status = wlan_objmgr_vdev_try_get_ref(dp_link->vdev, WLAN_TDLS_SB_ID);
-	if (QDF_IS_STATUS_SUCCESS(status)) {
-		wlan_tdls_update_tx_pkt_cnt(dp_link->vdev, dest_mac_addr);
-		wlan_objmgr_vdev_release_ref(dp_link->vdev, WLAN_TDLS_SB_ID);
+	vdev = dp_objmgr_get_vdev_by_user(dp_link, WLAN_TDLS_SB_ID);
+	if (vdev) {
+		wlan_tdls_update_tx_pkt_cnt(vdev, dest_mac_addr);
+		dp_objmgr_put_vdev_by_user(vdev, WLAN_TDLS_SB_ID);
 	}
 }
 
@@ -1119,6 +1124,50 @@ static void dp_resolve_rx_ol_mode(struct wlan_dp_psoc_context *dp_ctx)
 }
 
 #ifdef WLAN_FEATURE_DYNAMIC_RX_AGGREGATION
+#ifdef QCA_WIFI_3_0_ADRASTEA
+/**
+ * wlan_dp_gro_rx_ctx_id_remap() - Remap a CE-pipe based Rx context id to a
+ *  bounded value
+ * @rx_ctx_id: Rx context id as set by hif_get_rx_ctx_id() in the CE Rx
+ *  completion path (QDF_NBUF_CB_RX_CTX_ID())
+ *
+ * On Helium (CE based) targets such as Adrastea, the Rx context id is
+ * derived from the CE pipe's NAPI id (NAPI_PIPE2ID(ce_id) = ce_id + 1),
+ * which can be as large as the CE pipe count. The GRO control arrays
+ * gro_flushed[]/gro_force_flush[] are instead sized by DP_MAX_RX_THREADS
+ * (WLAN_CFG_NUM_REO_DEST_RING), a converged/wifi3.0 REO-ring concept
+ * unrelated to CE pipe count and much smaller. Only CE1, CE9 and CE10
+ * carry RX data on these targets; remap their NAPI-derived ids
+ * (2, 10, 11) to a small, dense index so callers indexing those arrays
+ * don't go out of bounds. This remap is local to this file: the value
+ * stashed in QDF_NBUF_CB_RX_CTX_ID(nbuf) itself is left untouched, since
+ * other consumers (e.g. hif_get_napi()) expect the original NAPI id.
+ *
+ * Return: Rx context id in [0, 2]
+ */
+static uint8_t wlan_dp_gro_rx_ctx_id_remap(uint8_t rx_ctx_id)
+{
+	switch (rx_ctx_id) {
+	case 2:  /* CE1: target->host HTT */
+		return 0;
+	case 10: /* CE9: target->host HTT */
+		return 1;
+	case 11: /* CE10: target->host HTT */
+		return 2;
+	default:
+		dp_err_rl("Invalid rx_ctx_id %u, remapping to 0", rx_ctx_id);
+		return 0;
+	}
+}
+#else
+static inline uint8_t wlan_dp_gro_rx_ctx_id_remap(uint8_t rx_ctx_id)
+{
+	return rx_ctx_id;
+}
+#endif /* QCA_WIFI_3_0_ADRASTEA */
+#endif /* WLAN_FEATURE_DYNAMIC_RX_AGGREGATION */
+
+#ifdef WLAN_FEATURE_DYNAMIC_RX_AGGREGATION
 /**
  * dp_gro_rx_bh_disable() - GRO RX/flush function.
  * @dp_intf: DP interface pointer
@@ -1140,7 +1189,8 @@ static QDF_STATUS dp_gro_rx_bh_disable(struct wlan_dp_intf *dp_intf,
 	QDF_STATUS status = QDF_STATUS_SUCCESS;
 	struct wlan_dp_psoc_context *dp_ctx = dp_intf->dp_ctx;
 	uint32_t rx_aggregation;
-	uint8_t rx_ctx_id = QDF_NBUF_CB_RX_CTX_ID(nbuf);
+	uint8_t rx_ctx_id =
+		wlan_dp_gro_rx_ctx_id_remap(QDF_NBUF_CB_RX_CTX_ID(nbuf));
 	uint8_t low_tput_force_flush = 0;
 	int32_t gro_disallowed;
 
@@ -1668,7 +1718,8 @@ QDF_STATUS wlan_dp_rx_deliver_to_stack(struct wlan_dp_intf *dp_intf,
 	int status = QDF_STATUS_E_FAILURE;
 	bool nbuf_receive_offload_ok = false;
 	enum dp_nbuf_push_type push_type;
-	uint8_t rx_ctx_id = QDF_NBUF_CB_RX_CTX_ID(nbuf);
+	uint8_t rx_ctx_id =
+		wlan_dp_gro_rx_ctx_id_remap(QDF_NBUF_CB_RX_CTX_ID(nbuf));
 	ol_txrx_soc_handle soc = cds_get_context(QDF_MODULE_ID_SOC);
 	int32_t gro_disallowed;
 
@@ -1677,14 +1728,14 @@ QDF_STATUS wlan_dp_rx_deliver_to_stack(struct wlan_dp_intf *dp_intf,
 		nbuf_receive_offload_ok = true;
 
 	gro_disallowed = qdf_atomic_read(&dp_intf->gro_disallowed);
-	if (gro_disallowed == 0 &&
-	    dp_intf->gro_flushed[rx_ctx_id] != 0) {
+	if (gro_disallowed == 0 && (dp_intf->gro_flushed[rx_ctx_id] != 0 ||
+				    !nbuf_receive_offload_ok)) {
 		if (qdf_likely(soc))
 			wlan_dp_set_fisa_disallowed_for_intf(soc, dp_intf,
 							     rx_ctx_id, 0);
 		dp_intf->gro_flushed[rx_ctx_id] = 0;
-	} else if (gro_disallowed &&
-		   dp_intf->gro_flushed[rx_ctx_id] == 0) {
+	} else if (gro_disallowed && (dp_intf->gro_flushed[rx_ctx_id] == 0 ||
+				      !nbuf_receive_offload_ok)) {
 		if (qdf_likely(soc))
 			wlan_dp_set_fisa_disallowed_for_intf(soc, dp_intf,
 							     rx_ctx_id, 1);
@@ -1878,7 +1929,7 @@ QDF_STATUS dp_rx_packet_cbk(void *dp_link_context,
 	bool is_eapol, send_over_nl;
 	bool is_dhcp, is_ip_mcast;
 	struct dp_tx_rx_stats *stats;
-	QDF_STATUS status;
+	struct wlan_objmgr_vdev *vdev;
 	uint8_t pkt_type;
 
 	/* Sanity check on inputs */
@@ -1973,7 +2024,8 @@ QDF_STATUS dp_rx_packet_cbk(void *dp_link_context,
 		dp_event_eapol_log(nbuf, QDF_RX);
 		qdf_dp_trace_log_pkt(dp_link->link_id, nbuf, QDF_RX,
 				     QDF_TRACE_DEFAULT_PDEV_ID,
-				     dp_intf->device_mode);
+				     dp_intf->device_mode,
+				     dp_intf->dhcp_ltxid);
 
 		DPTRACE(qdf_dp_trace(nbuf,
 				     QDF_DP_TRACE_RX_PACKET_PTR_RECORD,
@@ -1990,13 +2042,11 @@ QDF_STATUS dp_rx_packet_cbk(void *dp_link_context,
 		mac_addr = (struct qdf_mac_addr *)(qdf_nbuf_data(nbuf) +
 						   QDF_NBUF_SRC_MAC_OFFSET);
 
-		status = wlan_objmgr_vdev_try_get_ref(dp_link->vdev,
-						      WLAN_TDLS_SB_ID);
-		if (QDF_IS_STATUS_SUCCESS(status)) {
-			wlan_tdls_update_rx_pkt_cnt(dp_link->vdev, mac_addr,
+		vdev = dp_objmgr_get_vdev_by_user(dp_link, WLAN_TDLS_SB_ID);
+		if (vdev) {
+			wlan_tdls_update_rx_pkt_cnt(vdev, mac_addr,
 						    dest_mac_addr);
-			wlan_objmgr_vdev_release_ref(dp_link->vdev,
-						     WLAN_TDLS_SB_ID);
+			dp_objmgr_put_vdev_by_user(vdev, WLAN_TDLS_SB_ID);
 		}
 
 		if (dp_rx_pkt_tracepoints_enabled())
@@ -2146,7 +2196,8 @@ QDF_STATUS dp_rx_packet_cbk_passthru(void *dp_link_context, qdf_nbuf_t rx_nbuf)
 
 		qdf_dp_trace_log_pkt(dp_link->link_id, nbuf, QDF_RX,
 				     QDF_TRACE_DEFAULT_PDEV_ID,
-				     dp_intf->device_mode);
+				     dp_intf->device_mode,
+				     dp_intf->dhcp_ltxid);
 
 		DPTRACE(qdf_dp_trace(nbuf,
 				     QDF_DP_TRACE_RX_PACKET_PTR_RECORD,

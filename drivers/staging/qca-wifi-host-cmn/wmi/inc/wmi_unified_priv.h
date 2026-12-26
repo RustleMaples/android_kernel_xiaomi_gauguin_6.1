@@ -417,9 +417,7 @@ struct wmi_wq_dbg_info {
 };
 
 struct wmi_ops {
-#if defined(CONN_MGR_ADV_FEATURE) && \
-	    (defined(WLAN_FEATURE_HOST_ROAM) || \
-		     defined(WLAN_FEATURE_ROAM_OFFLOAD))
+#if (defined(WLAN_FEATURE_HOST_ROAM) || defined(WLAN_FEATURE_ROAM_OFFLOAD))
 QDF_STATUS
 (*extract_roam_event)(wmi_unified_t wmi_handle, void *evt_buf, uint32_t len,
 		      struct roam_offload_roam_event *roam_event);
@@ -669,6 +667,10 @@ QDF_STATUS (*send_set_ap_ps_param_cmd)(wmi_unified_t wmi_handle,
 QDF_STATUS (*send_set_sta_ps_param_cmd)(wmi_unified_t wmi_handle,
 					   struct sta_ps_params *param);
 
+QDF_STATUS
+(*send_set_tm_param_cmd)(wmi_unified_t wmi_handle,
+			 struct traffic_monitoring_params *param);
+
 QDF_STATUS (*send_crash_inject_cmd)(wmi_unified_t wmi_handle,
 			 struct crash_inject *param);
 
@@ -751,10 +753,10 @@ QDF_STATUS (*send_set_p2pgo_oppps_req_cmd)(wmi_unified_t wmi_handle,
 
 QDF_STATUS (*send_set_p2pgo_noa_req_cmd)(wmi_unified_t wmi_handle,
 			struct p2p_ps_params *noa);
-#ifdef FEATURE_WLAN_SUPPORT_USD
+#if defined(FEATURE_WLAN_SUPPORT_USD) || defined(FEATURE_WLAN_SUPPORT_P2P_R2)
 QDF_STATUS (*send_p2p_usd_req_cmd)(wmi_unified_t wmi_handle,
 				   struct p2p_usd_attr_params *param);
-#endif /* FEATURE_WLAN_SUPPORT_USD */
+#endif /* FEATURE_WLAN_SUPPORT_USD || FEATURE_WLAN_SUPPORT_P2P_R2 */
 
 #ifdef FEATURE_P2P_LISTEN_OFFLOAD
 QDF_STATUS (*send_p2p_lo_start_cmd)(wmi_unified_t wmi_handle,
@@ -1235,10 +1237,8 @@ QDF_STATUS (*send_roam_set_param_cmd)(wmi_unified_t wmi_handle,
 				      struct vdev_set_params *roam_param);
 #endif
 
-#ifdef WLAN_POLICY_MGR_ENABLE
 QDF_STATUS (*send_pdev_set_dual_mac_config_cmd)(wmi_unified_t wmi_handle,
 		struct policy_mgr_dual_mac_config *msg);
-#endif
 
 QDF_STATUS (*send_set_led_flashing_cmd)(wmi_unified_t wmi_handle,
 				struct flashing_req_params *flashing);
@@ -1379,6 +1379,15 @@ QDF_STATUS (*send_apf_read_work_memory_cmd)(wmi_unified_t wmi_handle,
 QDF_STATUS (*extract_apf_read_memory_resp_event)(wmi_unified_t wmi_handle,
 			void *evt_buf,
 			struct wmi_apf_read_memory_resp_event_params *resp);
+QDF_STATUS
+(*send_set_apf_supported_offload_bitmap_cmd)(wmi_unified_t wmi_handle,
+					     uint8_t vdev_id,
+					     uint32_t offload_bitmap);
+
+QDF_STATUS
+(*send_set_apf_mode_bitmap_cmd)(wmi_unified_t wmi_handle,
+				uint8_t vdev_id,
+				uint32_t apf_mode);
 #endif /* FEATURE_WLAN_APF */
 
 QDF_STATUS (*send_pdev_get_tpc_config_cmd)(wmi_unified_t wmi_handle,
@@ -2466,6 +2475,10 @@ QDF_STATUS (*extract_reg_chan_list_ext_update_event)(wmi_unified_t wmi_handle,
 						     struct cur_regulatory_info
 						     *reg_info,
 						     uint32_t len);
+#ifdef CONFIG_REG_CLIENT
+QDF_STATUS (*extract_reg_c2c_detect_event)(uint8_t *evt_buf,
+					   bool *indoor_ap_found);
+#endif
 #ifdef CONFIG_AFC_SUPPORT
 QDF_STATUS
 (*extract_afc_event)(wmi_unified_t wmi_handle,
@@ -2577,6 +2590,9 @@ QDF_STATUS (*send_ndp_end_req_cmd)(wmi_unified_t wmi_handle,
 				struct nan_datapath_end_req *req);
 QDF_STATUS (*send_terminate_all_ndps_req_cmd)(wmi_unified_t wmi_handle,
 					      uint32_t vdev_id);
+QDF_STATUS
+(*send_ndp_update_config_cmd)(wmi_unified_t wmi_handle,
+			      struct nan_datapath_update_config *req);
 
 QDF_STATUS (*extract_ndp_initiator_rsp)(wmi_unified_t wmi_handle,
 		uint8_t *data, struct nan_datapath_initiator_rsp *rsp);
@@ -3185,6 +3201,11 @@ QDF_STATUS
 (*extract_cfr_phase_param)(wmi_unified_t wmi_handle,
 			   void *evt_buf,
 			   struct wmi_cfr_phase_delta_param *param);
+
+QDF_STATUS
+(*extract_cfr_capture_filter_resp)(wmi_unified_t wmi_handle,
+				   void *evt_buf,
+				   struct cfr_capture_filter_param *param);
 #ifdef WLAN_RCC_ENHANCED_AOA_SUPPORT
 QDF_STATUS
 (*extract_cfr_enh_phase_data)(wmi_unified_t wmi_handle,
@@ -3313,6 +3334,22 @@ QDF_STATUS
 QDF_STATUS
 (*send_mlo_link_switch_req_cnf_cmd)(wmi_unified_t wmi_handle,
 				    struct wlan_mlo_link_switch_cnf *params);
+
+QDF_STATUS
+(*extract_mlo_link_recfg_indication_event)(
+				wmi_unified_t wmi_handle,
+				void *buf, uint8_t len,
+				struct wlan_mlo_link_recfg_ind_param *params);
+
+QDF_STATUS
+(*send_mlo_link_recfg_complete_cmd)(
+			wmi_unified_t wmi_handle,
+			struct wlan_mlo_link_recfg_complete_params *params);
+
+QDF_STATUS
+(*send_mlo_ttlm_complete_cmd)(
+			wmi_unified_t wmi_handle,
+			struct wlan_mlo_ttlm_complete_params *params);
 #endif
 #endif
 
@@ -3415,6 +3452,11 @@ QDF_STATUS (*extract_mlo_vdev_bcast_tid_to_link_map_event)(
 			void *buf,
 			struct mlo_bcast_t2lm_info *bcast_info);
 
+#ifdef WLAN_FEATURE_11BE_MLO_ADV_FEATURE
+QDF_STATUS (*send_link_reconfig_req_params_cmd)(
+			wmi_unified_t wmi_handle,
+			struct wmi_link_reconfig_req_params *params);
+#endif
 #endif /* WLAN_FEATURE_11BE */
 
 QDF_STATUS
@@ -3612,6 +3654,33 @@ QDF_STATUS (*send_get_cached_scan_report_cmd)(wmi_unified_t wmi_handle);
 void *(*extract_cached_scan_report_ev_params)(wmi_unified_t wmi_handle,
 					      void *ev_data, uint32_t data_len);
 #endif
+
+#ifdef WLAN_FEATURE_11BE_MLO_ADV_FEATURE
+QDF_STATUS (*send_link_reconfig_req_command)(
+			wmi_unified_t wmi_handle,
+			struct wmi_link_reconfig_req_params *params);
+#endif
+
+#ifdef FEATURE_WLAN_TX_POWERBOOST
+QDF_STATUS
+(*extract_power_boost_cap)(wmi_unified_t wmi_handle,
+			   void *evt_buf, uint8_t phy_idx, bool *pb_cap);
+
+QDF_STATUS
+(*send_pdev_pb_mem_ind_cmd)(wmi_unified_t wmi_handle,
+			    struct reg_pdev_pb_dma_buf *buf,
+			    uint8_t mac_id);
+
+QDF_STATUS
+(*extract_pdev_power_boost_event)(wmi_unified_t wmi_handle,
+				  void *evt_buf,
+				  struct reg_txpb_evt_params *pb_params);
+
+QDF_STATUS
+(*pdev_pb_send_inference_cmd)(wmi_unified_t wmi_handle,
+				 struct reg_txpb_cmd_params *params);
+#endif
+
 #ifdef DRIVER_PASSTHRU_MODE
 QDF_STATUS
 	(*send_vdev_ch_hop_sched_cmd)(wmi_unified_t wmi_handle,
@@ -3706,6 +3775,7 @@ struct wmi_unified {
 
 	qdf_atomic_t is_target_suspended;
 	qdf_atomic_t is_target_suspend_acked;
+	qdf_atomic_t is_init_cmd_sent;
 #ifdef WLAN_FEATURE_WMI_SEND_RECV_QMI
 	bool is_qmi_stats_enabled;
 #endif
@@ -4045,14 +4115,7 @@ static inline void wmi_tdls_attach_tlv(struct wmi_unified *wmi_handle)
 }
 #endif
 
-#ifdef WLAN_POLICY_MGR_ENABLE
 void wmi_policy_mgr_attach_tlv(struct wmi_unified *wmi_handle);
-#else
-static inline
-void wmi_policy_mgr_attach_tlv(struct wmi_unified *wmi_handle)
-{
-}
-#endif
 
 #if defined(WLAN_FEATURE_ROAM_OFFLOAD) && defined(FEATURE_DENYLIST_MGR)
 void wmi_denylist_mgr_attach_tlv(struct wmi_unified *wmi_handle);
@@ -4259,4 +4322,12 @@ enum phy_ch_width wmi_map_ch_width(A_UINT32 wmi_width);
  *         or WMI_HOST_MODE_UNKNOWN if the conversion fails
  */
 WMI_HOST_WLAN_PHY_MODE wmi_host_to_fw_phymode(enum wlan_phymode host_phymode);
+
+/**
+ * wmi_convert_fw_to_cm_trig_reason() - convert fw trigger reason to host
+ * @fw_trig_reason: fw roam trigger reason.
+ *
+ * Return: host trigger reason of enum roam_trigger_reason
+ */
+uint32_t wmi_convert_fw_to_cm_trig_reason(uint32_t fw_trig_reason);
 #endif

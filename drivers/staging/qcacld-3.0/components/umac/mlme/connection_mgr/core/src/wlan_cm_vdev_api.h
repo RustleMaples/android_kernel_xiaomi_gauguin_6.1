@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2015, 2020-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -438,7 +438,7 @@ cm_csr_connect_done_ind(struct wlan_objmgr_vdev *vdev,
 			struct wlan_cm_connect_resp *rsp);
 
 /**
- * cm_is_vdevid_connected() - check if vdev_id is in conneted state
+ * cm_is_vdevid_connected() - check if vdev_id is in connected state
  * @pdev: pdev pointer
  * @vdev_id: vdev ID
  *
@@ -447,7 +447,7 @@ cm_csr_connect_done_ind(struct wlan_objmgr_vdev *vdev,
 bool cm_is_vdevid_connected(struct wlan_objmgr_pdev *pdev, uint8_t vdev_id);
 
 /**
- * cm_is_vdevid_active() - check if vdev_id is in conneted/roaming state
+ * cm_is_vdevid_active() - check if vdev_id is in connected/roaming state
  * @pdev: pdev pointer
  * @vdev_id: vdev ID
  *
@@ -589,6 +589,19 @@ QDF_STATUS cm_process_join_req(struct cm_vdev_join_req *join_req);
 QDF_STATUS
 cm_remove_force_bss_on_join_fail(struct cm_vdev_join_req *join_req);
 
+#if defined(WLAN_FEATURE_11BE_MLO)
+/**
+ * cm_get_pre_auth_mld_addr - Get mld address from preauth list
+ * @mac: pointer to mac object
+ * @peer_addr : input peer link address
+ * @mld_addr: output mld address
+ *
+ * Return: None
+ */
+void cm_get_pre_auth_mld_addr(struct mac_context *mac,
+			      uint8_t *peer_addr,
+			      uint8_t *mld_addr);
+#endif
 #ifdef WLAN_FEATURE_HOST_ROAM
 /**
  * cm_process_preauth_req() - Process preauth request

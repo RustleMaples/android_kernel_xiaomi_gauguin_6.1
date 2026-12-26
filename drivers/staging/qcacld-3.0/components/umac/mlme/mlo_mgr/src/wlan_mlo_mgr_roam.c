@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -212,78 +212,142 @@ mlo_roam_abort_req(struct wlan_objmgr_psoc *psoc,
 #endif
 
 /**
+ * mlo_mgr_get_link_info_by_vdev_id() - Get link_info by vdev_id
+ * and mac addr
+ * @mlo_dev_ctx: MLO device context
+ * @vdev_id: Vdev ID to fetch mac addr
+ *
+ * Helper function to get link_info by vdev_id and mac addr.
+ *
+ * Return: Pointer to link_info, NULL on failure
+ */
+static struct mlo_link_info *
+mlo_mgr_get_link_info_by_vdev_id(struct wlan_mlo_dev_context *mlo_dev_ctx,
+				 uint8_t vdev_id)
+{
+	uint8_t i;
+	struct mlo_link_info *link_info;
+
+	/*
+	 * Note: If the @vdev_id argument equals WLAN_INVALID_VDEV_ID more than
+	 * one entry in link may match based on the number of VDEVs and links
+	 */
+	for (i = 0; i < WLAN_MAX_ML_BSS_LINKS; i++) {
+		link_info = &mlo_dev_ctx->link_ctx->links_info[i];
+		if (link_info->vdev_id == vdev_id)
+			return link_info;
+	}
+
+	return NULL;
+}
+
+/**
  * mlo_roam_update_all_vdev_macaddr() - Update all mlo vdev mac addr when
  * ROAM SYNCH event is received from firmware
  * @psoc: Pointer to soc
  * @sync_ind: Structure with roam synch parameters
  *
- * During roaming reassoc, when partner link rejected while standby link
- * allowed, link vdev will switch from partner link to standby link,
- * link vdev self mac will be changed to standby link self mac in F/W and
- * passed to host by roam_sync event.
- * Host also need update all self mac info in link vdev and os_if accordingly.
+ * Called for every active link during roam sync to sync the FW-assigned
+ * per-link self MAC into vdev_mlme macaddr/linkaddr and HDD link_info.
+ * For links whose MAC changed (e.g. standby link promoted to partner),
+ * also updates DP with the new MAC address.
+ * The OSIF callback is invoked for all links, including those whose MAC
+ * is unchanged, to ensure vdev_mlme is always consistent with the MLO
+ * MGR sta_ctx link table after roam.
  *
- * Return: void
+ * Return: QDF_STATUS
  */
-static void
+static QDF_STATUS
 mlo_roam_update_all_vdev_macaddr(struct wlan_objmgr_psoc *psoc,
 				 struct roam_offload_synch_ind *sync_ind)
 {
-	struct wlan_objmgr_vdev *vdev;
-	struct qdf_mac_addr *old_self_mac, *new_self_mac;
-	uint8_t *self_mac;
+	struct qdf_mac_addr old_self_mac, *new_self_mac;
 	uint8_t i, link_vdev_id, roamed_vdev_id;
-	QDF_STATUS status = QDF_STATUS_E_INVAL;
+	struct wlan_objmgr_vdev *roamed_vdev;
+	struct wlan_mlo_dev_context *mlo_dev_ctx;
+	struct mlo_link_info *link_info;
+	QDF_STATUS status = QDF_STATUS_SUCCESS;
 	QDF_STATUS (*cb)(struct wlan_objmgr_vdev *vdev,
+			 uint8_t vdev_id,
 			 struct qdf_mac_addr *old_self_mac,
 			 struct qdf_mac_addr *new_self_mac);
 	struct mlo_mgr_context *g_mlo_ctx = wlan_objmgr_get_mlo_ctx();
 
-	/* Update the link address received from fw to vdev */
+	if (!g_mlo_ctx || !g_mlo_ctx->osif_ops ||
+	    !g_mlo_ctx->osif_ops->mlo_roam_osif_update_mac_addr) {
+		mlo_err("Invalid global mlo ctx or osif_ops or callback");
+		return QDF_STATUS_E_INVAL;
+	}
+
+	cb = g_mlo_ctx->osif_ops->mlo_roam_osif_update_mac_addr;
+
 	roamed_vdev_id = sync_ind->roamed_vdev_id;
+	roamed_vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc,
+							   roamed_vdev_id,
+							   WLAN_MLO_MGR_ID);
+	if (!roamed_vdev) {
+		mlo_err("Failed to get roamed vdev %d", roamed_vdev_id);
+		return QDF_STATUS_E_INVAL;
+	}
+
+	mlo_dev_ctx = roamed_vdev->mlo_dev_ctx;
+	if (!mlo_dev_ctx || !mlo_dev_ctx->link_ctx) {
+		mlo_err("Invalid mlo_dev_ctx for vdev %d", roamed_vdev_id);
+		status = QDF_STATUS_E_INVAL;
+		goto rel_ref;
+	}
+
 	for (i = 0; i < sync_ind->num_setup_links; i++) {
-		link_vdev_id = sync_ind->ml_link[i].vdev_id;
-		if (link_vdev_id == INVALID_VDEV_ID)
-			continue;
 		new_self_mac = &sync_ind->ml_link[i].self_link_addr;
 		if (qdf_is_macaddr_zero(new_self_mac) ||
 		    qdf_is_macaddr_broadcast(new_self_mac))
 			continue;
 
-		vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc,
-							    link_vdev_id,
-							    WLAN_MLO_MGR_ID);
-		if (!vdev) {
-			mlo_err("Invalid vdev %d", link_vdev_id);
+		link_vdev_id = sync_ind->ml_link[i].vdev_id;
+		link_info = mlo_mgr_get_link_info_by_vdev_id(mlo_dev_ctx,
+							     link_vdev_id);
+		if (!link_info) {
+			mlo_err("Failed to get link_info for vdev %d",
+				link_vdev_id);
 			continue;
 		}
 
-		/* self link address of assoc vdev shouldn't be changed */
-		if (link_vdev_id  == roamed_vdev_id)
-			goto rel_ref;
+		/* Save old MAC address before invoking callback */
+		qdf_copy_macaddr(&old_self_mac, &link_info->link_addr);
 
-		self_mac = wlan_vdev_mlme_get_linkaddr(vdev);
-		old_self_mac = (struct qdf_mac_addr *)self_mac;
-		if (qdf_is_macaddr_equal(new_self_mac, old_self_mac))
+		status = cb(roamed_vdev, link_vdev_id,
+			    &link_info->link_addr, new_self_mac);
+		if (QDF_IS_STATUS_ERROR(status)) {
+			mlo_err("OSIF callback failed for vdev %d, status %d",
+				link_info->vdev_id, status);
 			goto rel_ref;
+		}
+		/* Update link_info with new MAC address */
+		qdf_copy_macaddr(&link_info->link_addr, new_self_mac);
 
-		cb = g_mlo_ctx->osif_ops->mlo_roam_osif_update_mac_addr;
-		status = cb(vdev, old_self_mac, new_self_mac);
-		wlan_vdev_mlme_set_linkaddr(vdev, new_self_mac->bytes);
+		if (!qdf_is_macaddr_equal(&old_self_mac, new_self_mac))
+			mlo_debug("Updated vdev %d MAC from "
+				  QDF_MAC_ADDR_FMT " to " QDF_MAC_ADDR_FMT,
+				  link_info->vdev_id,
+				  QDF_MAC_ADDR_REF(old_self_mac.bytes),
+				  QDF_MAC_ADDR_REF(new_self_mac->bytes));
+	}
 
 rel_ref:
-		wlan_vdev_mlme_set_macaddr(vdev, new_self_mac->bytes);
-		wlan_objmgr_vdev_release_ref(vdev, WLAN_MLO_MGR_ID);
-	}
+	wlan_objmgr_vdev_release_ref(roamed_vdev, WLAN_MLO_MGR_ID);
+
+	return status;
 }
 
-static void mlo_roam_update_vdev_macaddr(struct wlan_objmgr_psoc *psoc,
-					 struct roam_offload_synch_ind *sync_ind,
-					 uint8_t vdev_id,
-					 bool is_non_ml_connection)
+static QDF_STATUS
+mlo_roam_update_vdev_macaddr(struct wlan_objmgr_psoc *psoc,
+			     struct roam_offload_synch_ind *sync_ind,
+			     uint8_t vdev_id,
+			     bool is_non_ml_connection)
 {
 	struct wlan_objmgr_vdev *vdev;
 	struct qdf_mac_addr *mld_mac;
+	QDF_STATUS status = QDF_STATUS_SUCCESS;
 
 	if (is_non_ml_connection) {
 		vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc,
@@ -291,7 +355,7 @@ static void mlo_roam_update_vdev_macaddr(struct wlan_objmgr_psoc *psoc,
 							    WLAN_MLO_MGR_ID);
 		if (!vdev) {
 			mlo_err("VDEV is null");
-			return;
+			return QDF_STATUS_E_INVAL;
 		}
 		mld_mac = (struct qdf_mac_addr *)wlan_vdev_mlme_get_mldaddr(vdev);
 		if (!qdf_is_macaddr_zero(mld_mac))
@@ -301,16 +365,19 @@ static void mlo_roam_update_vdev_macaddr(struct wlan_objmgr_psoc *psoc,
 			   QDF_MAC_ADDR_REF(wlan_vdev_mlme_get_macaddr(vdev)));
 		wlan_objmgr_vdev_release_ref(vdev, WLAN_MLO_MGR_ID);
 
-		return;
+		return QDF_STATUS_SUCCESS;
 	}
 
-	mlo_roam_update_all_vdev_macaddr(psoc, sync_ind);
+	status = mlo_roam_update_all_vdev_macaddr(psoc, sync_ind);
+
+	return status;
 }
 
 QDF_STATUS mlo_fw_roam_sync_req(struct wlan_objmgr_psoc *psoc, uint8_t vdev_id,
 				void *event, uint32_t event_data_len)
 {
 	struct roam_offload_synch_ind *sync_ind;
+	struct wlan_objmgr_vdev *vdev;
 	QDF_STATUS status;
 	uint8_t i;
 	bool is_non_mlo_ap = false;
@@ -337,9 +404,20 @@ QDF_STATUS mlo_fw_roam_sync_req(struct wlan_objmgr_psoc *psoc, uint8_t vdev_id,
 		mlo_set_single_link_ml_roaming(psoc, vdev_id, false);
 	}
 
-	mlo_roam_update_vdev_macaddr(psoc, sync_ind, vdev_id, is_non_mlo_ap);
+	status = mlo_roam_update_vdev_macaddr(psoc, sync_ind,
+					      vdev_id, is_non_mlo_ap);
+	if (QDF_IS_STATUS_ERROR(status))
+		return status;
+
 	ml_nlink_conn_change_notify(
 		psoc, vdev_id, ml_nlink_roam_sync_start_evt, NULL);
+
+	vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc, vdev_id,
+						    WLAN_MLME_SB_ID);
+	if (vdev) {
+		cm_update_scan_mlme_for_mlo_roam(vdev);
+		wlan_objmgr_vdev_release_ref(vdev, WLAN_MLME_SB_ID);
+	}
 
 	status = cm_fw_roam_sync_req(psoc, vdev_id, event, event_data_len);
 
@@ -350,7 +428,7 @@ QDF_STATUS mlo_fw_roam_sync_req(struct wlan_objmgr_psoc *psoc, uint8_t vdev_id,
 }
 
 #ifdef WLAN_FEATURE_11BE_MLO_ADV_FEATURE
-static struct mlo_link_info *
+struct mlo_link_info *
 mlo_mgr_get_link_info_by_self_addr(struct wlan_objmgr_vdev *vdev,
 				   struct qdf_mac_addr *self_addr)
 {
@@ -753,7 +831,7 @@ mlo_roam_update_connected_links(struct wlan_objmgr_vdev *vdev,
 		mlo_update_connected_links(vdev, 1);
 	else
 		mlo_update_connected_links_bmap(vdev->mlo_dev_ctx,
-						connect_rsp->ml_parnter_info);
+						&connect_rsp->ml_parnter_info);
 }
 
 QDF_STATUS
@@ -939,6 +1017,71 @@ mlo_check_if_all_vdev_up(struct wlan_objmgr_vdev *vdev)
 
 	if (i == WLAN_UMAC_MLO_MAX_VDEVS) {
 		mlo_debug_rl("all links are up");
+		return true;
+	}
+
+	return false;
+}
+
+bool
+mlo_check_if_all_peer_authenticated(struct wlan_objmgr_vdev *vdev)
+{
+	struct wlan_mlo_dev_context *mlo_dev_ctx;
+	struct wlan_mlo_sta *sta_ctx;
+	uint8_t i;
+	struct wlan_objmgr_vdev *link_vdev;
+	struct wlan_objmgr_peer *peer;
+	bool is_authenticated = false;
+
+	if (!vdev || !vdev->mlo_dev_ctx) {
+		mlo_err("Vdev is null");
+		return false;
+	}
+
+	if (QDF_IS_STATUS_ERROR(wlan_vdev_is_up(vdev))) {
+		mlo_debug("Vdev id %d is not in up state",
+			  wlan_vdev_get_id(vdev));
+			return false;
+	}
+
+	mlo_dev_ctx = vdev->mlo_dev_ctx;
+	if (!mlo_dev_ctx->sta_ctx) {
+		mlo_err("mlo sta ctx is null");
+		return false;
+	}
+	sta_ctx = mlo_dev_ctx->sta_ctx;
+	for (i = 0; i < WLAN_UMAC_MLO_MAX_VDEVS; i++) {
+		link_vdev = mlo_dev_ctx->wlan_vdev_list[i];
+		if (!link_vdev)
+			continue;
+		if (qdf_test_bit(i, sta_ctx->wlan_connected_links) ||
+		    qdf_test_bit(i, sta_ctx->wlan_connect_req_links)) {
+			if (!wlan_cm_is_vdev_connected(link_vdev)) {
+				mlo_debug_rl("vdev %d not connected",
+					     wlan_vdev_get_id(link_vdev));
+				return false;
+			}
+			peer = wlan_objmgr_vdev_try_get_bsspeer(link_vdev,
+								WLAN_MLO_MGR_ID);
+			if (!peer) {
+				mlo_debug_rl("BSS peer for vdev %d is null",
+					     wlan_vdev_get_id(link_vdev));
+				return false;
+			}
+			is_authenticated = wlan_peer_mlme_get_auth_state(peer);
+			if (!is_authenticated) {
+				mlo_debug_rl("Vdev%d bss peer not authenticated",
+					     wlan_vdev_get_id(link_vdev));
+				wlan_objmgr_peer_release_ref(peer,
+							     WLAN_MLO_MGR_ID);
+				return false;
+			}
+			wlan_objmgr_peer_release_ref(peer, WLAN_MLO_MGR_ID);
+		}
+	}
+
+	if (i == WLAN_UMAC_MLO_MAX_VDEVS) {
+		mlo_debug_rl("all peers are authenticated");
 		return true;
 	}
 
@@ -1261,7 +1404,7 @@ mlo_roam_validate_req(struct wlan_objmgr_vdev *vdev,
 		 */
 		mlo_update_connected_links(vdev, 1);
 		mlo_update_connected_links_bmap(mlo_dev_ctx,
-						rsp->ml_parnter_info);
+						&rsp->ml_parnter_info);
 	}
 
 	return QDF_STATUS_SUCCESS;
@@ -1310,7 +1453,8 @@ mlo_roam_prepare_and_send_link_connect_req(struct wlan_objmgr_vdev *assoc_vdev,
 		req.crypto.mgmt_ciphers = rso_cfg->orig_sec_info.mgmtcipherset;
 		req.crypto.akm_suites = rso_cfg->orig_sec_info.key_mgmt;
 		req.assoc_ie.len = rso_cfg->assoc_ie.len;
-
+		req.crypto.user_mfp = rso_cfg->rso_rsn_caps &
+				(RSN_CAP_MFP_REQUIRED | RSN_CAP_MFP_CAPABLE);
 		req.assoc_ie.ptr = qdf_mem_malloc(req.assoc_ie.len);
 		if (!req.assoc_ie.ptr)
 			return QDF_STATUS_E_NOMEM;
@@ -1323,14 +1467,15 @@ mlo_roam_prepare_and_send_link_connect_req(struct wlan_objmgr_vdev *assoc_vdev,
 	mlme_cm_osif_roam_get_scan_params(assoc_vdev, &req.scan_ie,
 					  &req.dot11mode_filter);
 
-	mlme_info("vdev:%d Connecting to " QDF_SSID_FMT " link_addr: " QDF_MAC_ADDR_FMT " freq %d rsn_caps:0x%x auth_type:0x%x pairwise:0x%x grp:0x%x mcast:0x%x akms:0x%x assoc_ie_len:%d f_rsne:%d is_wps:%d dot11_filter:%d",
+	mlme_info("vdev:%d Connecting to " QDF_SSID_FMT " link_addr: " QDF_MAC_ADDR_FMT " freq %d rsn_caps:0x%x auth_type:0x%x pairwise:0x%x grp:0x%x mcast:0x%x akms:0x%x assoc_ie_len:%d f_rsne:%d is_wps:%d dot11_filter:%d mfp:%d",
 		  req.vdev_id, QDF_SSID_REF(req.ssid.length, req.ssid.ssid),
 		  QDF_MAC_ADDR_REF(link_info->link_addr.bytes),
 		  req.chan_freq, req.crypto.rsn_caps, req.crypto.auth_type,
 		  req.crypto.ciphers_pairwise, req.crypto.group_cipher,
 		  req.crypto.mgmt_ciphers, req.crypto.akm_suites,
 		  req.assoc_ie.len, req.force_rsne_override,
-		  req.is_wps_connection, req.dot11mode_filter);
+		  req.is_wps_connection, req.dot11mode_filter,
+		  req.crypto.user_mfp);
 
 	copied_conn_req_lock_acquire(sta_ctx);
 	if (!sta_ctx->copied_conn_req)
@@ -1460,6 +1605,7 @@ mlo_roam_link_connect_notify(struct wlan_objmgr_psoc *psoc, uint8_t vdev_id)
 	uint8_t i;
 	uint8_t assoc_vdev_id;
 	uint8_t link_vdev_id;
+	bool is_host_4way_hs_supported = false;
 
 	if (!psoc)
 		return QDF_STATUS_E_NULL_VALUE;
@@ -1497,7 +1643,9 @@ mlo_roam_link_connect_notify(struct wlan_objmgr_psoc *psoc, uint8_t vdev_id)
 	rsp = sta_ctx->copied_reassoc_rsp;
 	partner_info = rsp->ml_parnter_info;
 	mlo_debug("partner links %d", partner_info.num_partner_links);
-
+	is_host_4way_hs_supported =
+		wlan_psoc_nif_fw_ext2_cap_get(psoc,
+					      WLAN_ROAM_4WAY_HS_OFFLOAD_DISABLE);
 	for (i = 0; i < partner_info.num_partner_links; i++) {
 		link_vdev_id = partner_info.partner_link_info[i].vdev_id;
 		if (assoc_vdev_id == link_vdev_id)
@@ -1515,6 +1663,14 @@ mlo_roam_link_connect_notify(struct wlan_objmgr_psoc *psoc, uint8_t vdev_id)
 			status = mlo_roam_prepare_and_send_link_connect_req(assoc_vdev,
 							link_vdev, rsp,
 							&partner_info.partner_link_info[i]);
+
+			if (QDF_IS_STATUS_ERROR(status) &&
+			    wlan_cm_is_vdev_roaming(assoc_vdev) &&
+			    is_host_4way_hs_supported) {
+				status = QDF_STATUS_SUCCESS;
+				goto err;
+			}
+
 			if (QDF_IS_STATUS_ERROR(status))
 				goto err;
 			else {
@@ -1615,7 +1771,7 @@ mlo_add_all_link_probe_rsp_to_scan_db(struct wlan_objmgr_psoc *psoc,
 						     &ml_partner_info,
 						     WLAN_FC0_STYPE_INVALID);
 	if (QDF_IS_STATUS_ERROR(status)) {
-		mlme_err("Per STA profile parsing failed");
+		mlme_debug("Per STA profile parsing failed");
 		return status;
 	}
 

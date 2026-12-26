@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2019, 2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -201,12 +201,26 @@ QDF_STATUS tgt_vdev_mgr_sta_ps_param_send(
 				struct sta_ps_params *param);
 
 /**
+ * tgt_vdev_mgr_tm_param_send() - API to send traffic monitoring
+ * configuration.
+ * @mlme_obj: pointer to vdev_mlme_obj
+ * @param: pointer to traffic_monitoring_params
+ *
+ * Return: QDF_STATUS - Success or Failure
+ */
+
+QDF_STATUS tgt_vdev_mgr_tm_param_send(
+				struct vdev_mlme_obj *mlme_obj,
+				struct traffic_monitoring_params *param);
+
+/**
  * tgt_vdev_mgr_beacon_cmd_send() - API to send beacon
  * @mlme_obj: pointer to vdev_mlme_obj
  * @param: pointer to beacon_params
  *
  * Return: QDF_STATUS - Success or Failure
  */
+
 QDF_STATUS tgt_vdev_mgr_beacon_cmd_send(
 				struct vdev_mlme_obj *mlme_obj,
 				struct beacon_params *param);
@@ -260,18 +274,6 @@ static inline QDF_STATUS tgt_vdev_mgr_fils_enable_send(
 QDF_STATUS tgt_vdev_mgr_multiple_vdev_restart_send(
 				struct wlan_objmgr_pdev *pdev,
 				struct multiple_vdev_restart_params *param);
-
-/**
- * tgt_vdev_mgr_multiple_vdev_set_param() - API to send multiple vdev
- * param
- * @pdev: pointer to pdev
- * @param: pointer to multiple_vdev_set_param
- *
- * Return: QDF_STATUS - Success or Failure
- */
-QDF_STATUS tgt_vdev_mgr_multiple_vdev_set_param(
-				struct wlan_objmgr_pdev *pdev,
-				struct multiple_vdev_set_param *param);
 
 /**
  * tgt_vdev_mgr_set_tx_rx_decap_type() - API to send tx rx decap type

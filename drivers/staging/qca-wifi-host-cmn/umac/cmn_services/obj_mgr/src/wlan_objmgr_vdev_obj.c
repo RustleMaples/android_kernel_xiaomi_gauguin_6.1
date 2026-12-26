@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2016-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -64,8 +64,7 @@ static QDF_STATUS wlan_objmgr_vdev_object_status(
 		 * If component failed to allocate its object, treat it as
 		 * failure, complete object need to be cleaned up
 		 */
-		} else if ((vdev->obj_status[id] == QDF_STATUS_E_NOMEM) ||
-			(vdev->obj_status[id] == QDF_STATUS_E_FAILURE)) {
+		} else if (QDF_IS_STATUS_ERROR(vdev->obj_status[id])) {
 			status = QDF_STATUS_E_FAILURE;
 			break;
 		}
@@ -132,27 +131,88 @@ static struct vdev_osif_priv *wlan_objmgr_vdev_get_osif_priv(
 	return osif_priv;
 }
 
-#ifdef FEATURE_WLAN_SUPPORT_USD
-/**
- * wlan_vdev_mlme_set_wfd_mode() - set WFD mode in VDEV MLME object
- * @vdev: VDEV object
- * @params: VDEV create params
- *
- * Return: void
- */
-static inline void
-wlan_vdev_mlme_set_wfd_mode(struct wlan_objmgr_vdev *vdev,
-			    struct wlan_vdev_create_params *params)
+#if defined(FEATURE_WLAN_SUPPORT_P2P_R2) || defined(FEATURE_WLAN_SUPPORT_PCC)
+void wlan_vdev_set_wfd_mode(struct wlan_objmgr_vdev *vdev, uint8_t wfd_mode)
 {
-	vdev->vdev_mlme.wfd_mode = params->wfd_mode;
+	vdev->vdev_mlme.wfd_mode = wfd_mode;
+}
+
+/**
+ * wlan_vdev_get_wfd_mode() - Get WFD mode from the VDEV create parameter
+ * @params: pointer to VDEV create parameter structure
+ *
+ * Return: WFD mode
+ */
+static inline uint8_t
+wlan_vdev_get_wfd_mode(struct wlan_vdev_create_params *params)
+{
+	return params->wfd_mode;
 }
 #else
-static inline void
-wlan_vdev_mlme_set_wfd_mode(struct wlan_objmgr_vdev *vdev,
-			    struct wlan_vdev_create_params *params)
+static inline uint8_t
+wlan_vdev_get_wfd_mode(struct wlan_vdev_create_params *params)
 {
+	return 0xFF;
 }
-#endif
+#endif /* FEATURE_WLAN_SUPPORT_P2P_R2 || FEATURE_WLAN_SUPPORT_PCC */
+
+#ifdef FEATURE_WLAN_SUPPORT_P2P_R2
+bool wlan_vdev_p2p_is_wfd_r2_mode(struct wlan_objmgr_psoc *psoc,
+				  uint8_t vdev_id)
+{
+	uint8_t wfd_mode;
+	struct wlan_objmgr_vdev *vdev;
+
+	if (!psoc) {
+		obj_mgr_err("psoc is NULL");
+		return false;
+	}
+
+	vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc, vdev_id,
+						    WLAN_MLME_OBJMGR_ID);
+	if (!vdev) {
+		obj_mgr_err("vdev is NULL for id%d", vdev_id);
+		return false;
+	}
+
+	wfd_mode = wlan_vdev_mlme_get_wfd_mode(vdev);
+
+	wlan_objmgr_vdev_release_ref(vdev, WLAN_MLME_OBJMGR_ID);
+	if (wfd_mode == P2P_MODE_WFD_R2)
+		return true;
+
+	return false;
+}
+#endif /* FEATURE_WLAN_SUPPORT_P2P_R2 */
+
+#ifdef FEATURE_WLAN_SUPPORT_PCC
+bool wlan_vdev_p2p_is_pcc_mode(struct wlan_objmgr_psoc *psoc,
+			       uint8_t vdev_id)
+{
+	uint8_t wfd_mode;
+	struct wlan_objmgr_vdev *vdev;
+
+	if (!psoc) {
+		obj_mgr_err("psoc is NULL");
+		return false;
+	}
+
+	vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc, vdev_id,
+						    WLAN_MLME_OBJMGR_ID);
+	if (!vdev) {
+		obj_mgr_err("vdev is NULL for id%d", vdev_id);
+		return false;
+	}
+
+	wfd_mode = wlan_vdev_mlme_get_wfd_mode(vdev);
+
+	wlan_objmgr_vdev_release_ref(vdev, WLAN_MLME_OBJMGR_ID);
+	if (wfd_mode == P2P_MODE_WFD_PCC)
+		return true;
+
+	return false;
+}
+#endif /* FEATURE_WLAN_SUPPORT_PCC */
 
 struct wlan_objmgr_vdev *wlan_objmgr_vdev_obj_create(
 			struct wlan_objmgr_pdev *pdev,
@@ -165,6 +225,7 @@ struct wlan_objmgr_vdev *wlan_objmgr_vdev_obj_create(
 	wlan_objmgr_vdev_status_handler stat_handler;
 	void *arg;
 	QDF_STATUS obj_status;
+	uint8_t wfd_mode;
 
 	if (!pdev) {
 		obj_mgr_err("pdev is NULL");
@@ -197,6 +258,9 @@ struct wlan_objmgr_vdev *wlan_objmgr_vdev_obj_create(
 	}
 
 	wlan_create_vdev_mlo_lock(vdev);
+
+	/* Set create flags */
+	vdev->vdev_objmgr.c_flags = params->flags;
 
 	wlan_objmgr_vdev_trace_init_lock(vdev);
 	/* Initialize spinlock */
@@ -243,12 +307,11 @@ struct wlan_objmgr_vdev *wlan_objmgr_vdev_obj_create(
 	/* set mlo sap vdev sync disabled */
 	wlan_vdev_mlme_set_mlo_sap_sync_disable(
 		vdev, params->mlo_sap_sync_disable);
-	/* Set create flags */
-	vdev->vdev_objmgr.c_flags = params->flags;
 	/* store os-specific pointer */
 	vdev->vdev_nif.osdev = wlan_objmgr_vdev_get_osif_priv(vdev);
 	/* set WFD mode */
-	wlan_vdev_mlme_set_wfd_mode(vdev, params);
+	wfd_mode = wlan_vdev_get_wfd_mode(params);
+	wlan_vdev_set_wfd_mode(vdev, wfd_mode);
 
 	/* peer count to 0 */
 	vdev->vdev_objmgr.wlan_peer_count = 0;
@@ -273,20 +336,31 @@ struct wlan_objmgr_vdev *wlan_objmgr_vdev_obj_create(
 			WLAN_MAX_PDEV_TEMP_PEERS);
 	/* TODO init other parameters */
 
+	/**
+	 * Initialize vdev->obj_status[] to QDF_STATUS_COMP_DISABLED
+	 * and abort the handler iteration on first error
+	 * except QDF_STATUS_COMP_ASYNC to prevent subsequent
+	 * components from executing after a failure.
+	 */
+	for (id = 0; id < WLAN_UMAC_MAX_COMPONENTS; id++)
+		vdev->obj_status[id] = QDF_STATUS_COMP_DISABLED;
+
 	/* Invoke registered create handlers */
 	for (id = 0; id < WLAN_UMAC_MAX_COMPONENTS; id++) {
 		handler = g_umac_glb_obj->vdev_create_handler[id];
 		arg = g_umac_glb_obj->vdev_create_handler_arg[id];
-		if (handler)
+		if (handler) {
 			vdev->obj_status[id] = handler(vdev, arg);
-		else
-			vdev->obj_status[id] = QDF_STATUS_COMP_DISABLED;
+			if (QDF_IS_STATUS_ERROR(vdev->obj_status[id]) &&
+			    vdev->obj_status[id] != QDF_STATUS_COMP_ASYNC)
+				break;
+		}
 	}
 
 	/* Derive object status */
 	obj_status = wlan_objmgr_vdev_object_status(vdev);
 
-	if (obj_status == QDF_STATUS_SUCCESS) {
+	if (QDF_IS_STATUS_SUCCESS(obj_status)) {
 		/* Object status is SUCCESS, Object is created */
 		vdev->obj_state = WLAN_OBJ_STATE_CREATED;
 		/* Invoke component registered status handlers */
@@ -305,7 +379,7 @@ struct wlan_objmgr_vdev *wlan_objmgr_vdev_obj_create(
 	} else if (obj_status == QDF_STATUS_COMP_ASYNC) {
 		vdev->obj_state = WLAN_OBJ_STATE_PARTIALLY_CREATED;
 	/* Component object failed to be created, clean up the object */
-	} else if (obj_status == QDF_STATUS_E_FAILURE) {
+	} else if (QDF_IS_STATUS_ERROR(obj_status)) {
 		/* Clean up the psoc */
 		obj_mgr_err("VDEV comp objects creation failed for vdev-id:%d",
 			vdev->vdev_objmgr.vdev_id);
@@ -411,6 +485,7 @@ wlan_objmgr_vdev_mlo_dev_ctxt_attach(struct wlan_objmgr_vdev *vdev)
 	psoc = wlan_vdev_get_psoc(vdev);
 	if (!psoc) {
 		obj_mgr_err("Failed to get psoc");
+		wlan_objmgr_vdev_obj_delete(vdev);
 		return QDF_STATUS_E_FAILURE;
 	}
 
@@ -955,6 +1030,8 @@ QDF_STATUS wlan_objmgr_vdev_peer_attach(struct wlan_objmgr_vdev *vdev,
 	struct wlan_objmgr_vdev_objmgr *objmgr = &vdev->vdev_objmgr;
 	struct wlan_objmgr_pdev *pdev;
 	enum QDF_OPMODE opmode;
+	uint16_t peer_cnt;
+	uint8_t vdev_cnt;
 
 	wlan_vdev_obj_lock(vdev);
 	pdev = wlan_vdev_get_pdev(vdev);
@@ -978,9 +1055,16 @@ QDF_STATUS wlan_objmgr_vdev_peer_attach(struct wlan_objmgr_vdev *vdev,
 			return QDF_STATUS_E_FAILURE;
 		}
 	} else {
-		if (wlan_pdev_get_peer_count(pdev) >=
-			wlan_pdev_get_max_peer_count(pdev)) {
+		peer_cnt = wlan_pdev_get_peer_count(pdev);
+		vdev_cnt = wlan_pdev_get_vdev_count(pdev);
+		if ((peer_cnt >= vdev_cnt) &&
+		    ((peer_cnt - vdev_cnt) >=
+			(wlan_pdev_get_max_peer_count(pdev)
+			- wlan_pdev_get_max_vdev_count(pdev)))) {
 			wlan_pdev_obj_unlock(pdev);
+			obj_mgr_err("Peer limit reached vdev:%d peers:%d",
+				    wlan_vdev_get_id(vdev),
+				    peer_cnt - vdev_cnt);
 			return QDF_STATUS_E_FAILURE;
 		}
 	}
@@ -1820,11 +1904,11 @@ void wlan_vdev_mlme_clear_mlo_link_vdev(struct wlan_objmgr_vdev *vdev)
 
 uint8_t wlan_vdev_get_peer_sta_count(struct wlan_objmgr_vdev *vdev)
 {
-	struct wlan_objmgr_peer *peer;
+	struct wlan_objmgr_peer *peer, *next;
 	uint8_t peer_count = 0;
 
 	wlan_vdev_obj_lock(vdev);
-	wlan_objmgr_for_each_vdev_peer(vdev, peer) {
+	wlan_objmgr_for_each_vdev_peer(vdev, peer, next) {
 		wlan_objmgr_peer_get_ref(peer, WLAN_OBJMGR_ID);
 		if (wlan_peer_get_peer_type(peer) == WLAN_PEER_STA)
 			peer_count++;

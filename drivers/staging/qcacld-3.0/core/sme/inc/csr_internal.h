@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2011-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -205,7 +205,7 @@ struct csr_roam_connectedinfo {
 /**
  * struct csr_disconnect_stats - Disconnect Stats per session
  * @disconnection_cnt: total no. of disconnections
- * @disconnection_by_app: diconnections triggered by application
+ * @disconnection_by_app: disconnections triggered by application
  * @disassoc_by_peer: disassoc sent by peer
  * @deauth_by_peer: deauth sent by peer
  * @bmiss: disconnect triggered by beacon miss
@@ -228,6 +228,7 @@ struct csr_disconnect_stats {
  * @update_bcn_int: updated beacon interval
  * @is_bcn_recv_start: Allow to process bcn recv indication
  * @beacon_report_do_not_resume: Do not resume the beacon reporting after scan
+ * @dhcp_in_progress: flag to indicate if dhcp is in progress
  */
 struct csr_roam_session {
 	uint8_t vdev_id;
@@ -256,6 +257,7 @@ struct csr_roam_session {
 	uint8_t nss;
 	bool dhcp_done;
 	struct csr_disconnect_stats disconnect_stats;
+	bool dhcp_in_progress;
 };
 
 struct csr_roamstruct {
@@ -535,7 +537,9 @@ QDF_STATUS csr_roam_send_chan_sw_ie_request(struct mac_context *mac,
 					    uint32_t target_chan_freq,
 					    uint8_t csaIeReqd,
 					    struct ch_params *ch_params,
-					    uint32_t new_cac_ms);
+					    uint32_t new_cac_ms,
+					    uint8_t beacon_cnt,
+					    uint8_t mode);
 
 QDF_STATUS csr_roam_modify_add_ies(struct mac_context *mac,
 					tSirModifyIE *pModifyIE,

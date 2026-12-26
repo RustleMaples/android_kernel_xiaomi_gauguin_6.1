@@ -65,6 +65,7 @@ struct dp_rx_tm_handle_cmn;
  * @rx_nbufq_loop_yield: rx loop yield counter
  * @num_ndev_hold: number of netdevice references hold
  * @num_ndev_release: number of netdevice references released
+ * @nbuf_per_cpu: packets processed in the thread per CPU core
  */
 struct dp_rx_thread_stats {
 	unsigned int nbuf_queued[DP_RX_TM_MAX_REO_RINGS];
@@ -83,6 +84,7 @@ struct dp_rx_thread_stats {
 	unsigned int rx_nbufq_loop_yield;
 	unsigned int num_ndev_hold;
 	unsigned int num_ndev_release;
+	unsigned int nbuf_per_cpu[QDF_MAX_AVAILABLE_CPU];
 };
 
 /**
@@ -115,7 +117,7 @@ enum dp_rx_refill_thread_state {
  * @vdev_del_event_flag: vdev bit map for per vdev delete event flags
  * @nbuf_queue:nbuf queue used to store RX packets
  * @nbufq_len: length of the nbuf queue
- * @aff_mask: cuurent affinity mask of the DP Rx thread
+ * @aff_mask: current affinity mask of the DP Rx thread
  * @stats: per thread stats
  * @rtm_handle_cmn: abstract RX TM handle. This allows access to the dp_rx_tm
  *		    structures via APIs.

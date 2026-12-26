@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2014-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -55,6 +55,12 @@ uint8_t g_reg_max_5g_chan_num;
 #define DISCARD_DFS_FOR_P2P_GO_AND_SAP 3
 #define DISCARD_DFS_FOR_P2P_GO 2
 #define DISCARD_DFS_FOR_SAP 1
+
+enum discard_passive_chan_for_mode {
+	DISCARD_PASSIVE_FOR_SAP = 1,
+	DISCARD_PASSIVE_FOR_P2P_GO = 2,
+	DISCARD_PASSIVE_FOR_P2P_GO_AND_SAP = 3,
+};
 
 #ifdef WLAN_FEATURE_11BE
 static bool reg_is_chan_bit_punctured(uint16_t input_punc_bitmap,
@@ -1219,6 +1225,16 @@ const struct chan_map channel_map_china[NUM_CHANNELS] = {
 	[CHAN_ENUM_5060] = {5060, INVALID_CHANNEL_NUM, 2, 20},
 	[CHAN_ENUM_5080] = {5080, INVALID_CHANNEL_NUM, 2, 20},
 #endif /* CONFIG_49GHZ_CHAN */
+#ifdef WLAN_REG_AUTO
+	[CHAN_ENUM_5180] = {5180, INVALID_CHANNEL_NUM, 2, 160},
+	[CHAN_ENUM_5200] = {5200, INVALID_CHANNEL_NUM, 2, 160},
+	[CHAN_ENUM_5220] = {5220, INVALID_CHANNEL_NUM, 2, 160},
+	[CHAN_ENUM_5240] = {5240, INVALID_CHANNEL_NUM, 2, 160},
+	[CHAN_ENUM_5260] = {5260, INVALID_CHANNEL_NUM, 2, 160},
+	[CHAN_ENUM_5280] = {5280, INVALID_CHANNEL_NUM, 2, 160},
+	[CHAN_ENUM_5300] = {5300, INVALID_CHANNEL_NUM, 2, 160},
+	[CHAN_ENUM_5320] = {5320, INVALID_CHANNEL_NUM, 2, 160},
+#else
 	[CHAN_ENUM_5180] = {5180, 36, 2, 160},
 	[CHAN_ENUM_5200] = {5200, 40, 2, 160},
 	[CHAN_ENUM_5220] = {5220, 44, 2, 160},
@@ -1227,6 +1243,7 @@ const struct chan_map channel_map_china[NUM_CHANNELS] = {
 	[CHAN_ENUM_5280] = {5280, 56, 2, 160},
 	[CHAN_ENUM_5300] = {5300, 60, 2, 160},
 	[CHAN_ENUM_5320] = {5320, 64, 2, 160},
+#endif
 	[CHAN_ENUM_5500] = {5500, 100, 2, 240},
 	[CHAN_ENUM_5520] = {5520, 104, 2, 240},
 	[CHAN_ENUM_5540] = {5540, 108, 2, 240},
@@ -1400,6 +1417,7 @@ uint16_t reg_get_bw_value(enum phy_ch_width bw)
 		return 0;
 	}
 }
+
 #else
 uint16_t reg_get_bw_value(enum phy_ch_width bw)
 {
@@ -1548,6 +1566,8 @@ QDF_STATUS reg_get_max_5g_bw_from_country_code(struct wlan_objmgr_pdev *pdev,
 					       uint16_t *max_bw_5g)
 {
 	*max_bw_5g = reg_get_max_bw_5G_for_fo(pdev);
+	if (!(*max_bw_5g))
+		return QDF_STATUS_E_FAILURE
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -1557,6 +1577,8 @@ QDF_STATUS reg_get_max_5g_bw_from_regdomain(struct wlan_objmgr_pdev *pdev,
 					    uint16_t *max_bw_5g)
 {
 	*max_bw_5g = reg_get_max_bw_5G_for_fo(pdev);
+	if (!(*max_bw_5g))
+		return QDF_STATUS_E_FAILURE;
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -1578,6 +1600,9 @@ uint16_t reg_get_max_bw_5G_for_fo(struct wlan_objmgr_pdev *pdev)
 
 	pdev_id = wlan_objmgr_pdev_get_pdev_id(pdev);
 	reg_tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!reg_tx_ops)
+		return 0;
+
 	if (reg_tx_ops->get_phy_id_from_pdev_id)
 		reg_tx_ops->get_phy_id_from_pdev_id(psoc, pdev_id, &phy_id);
 	else
@@ -2069,6 +2094,8 @@ QDF_STATUS reg_program_chan_list(struct wlan_objmgr_pdev *pdev,
 
 		pdev_id = wlan_objmgr_pdev_get_pdev_id(pdev);
 		tx_ops = reg_get_psoc_tx_ops(psoc);
+		if (!tx_ops)
+			return QDF_STATUS_E_FAILURE;
 
 		if (tx_ops->get_phy_id_from_pdev_id)
 			tx_ops->get_phy_id_from_pdev_id(psoc, pdev_id, &phy_id);
@@ -2147,6 +2174,9 @@ QDF_STATUS reg_get_curr_regdomain(struct wlan_objmgr_pdev *pdev,
 	pdev_id = wlan_objmgr_pdev_get_pdev_id(pdev);
 
 	tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!tx_ops)
+		return QDF_STATUS_E_FAILURE;
+
 	if (tx_ops->get_phy_id_from_pdev_id)
 		tx_ops->get_phy_id_from_pdev_id(psoc, pdev_id, &phy_id);
 	else
@@ -2216,6 +2246,9 @@ QDF_STATUS reg_modify_chan_144(struct wlan_objmgr_pdev *pdev,
 	reg_compute_pdev_current_chan_list(pdev_priv_obj);
 
 	reg_tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!reg_tx_ops)
+		return QDF_STATUS_E_FAILURE;
+
 	if (reg_tx_ops->fill_umac_legacy_chanlist)
 		reg_tx_ops->fill_umac_legacy_chanlist(pdev,
 				pdev_priv_obj->cur_chan_list);
@@ -3227,6 +3260,8 @@ QDF_STATUS reg_enable_dfs_channels(struct wlan_objmgr_pdev *pdev,
 	reg_compute_pdev_current_chan_list(pdev_priv_obj);
 
 	reg_tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!reg_tx_ops)
+		return QDF_STATUS_E_FAILURE;
 
 	/* Fill the ic channel list with the updated current channel
 	 * chan list.
@@ -3300,6 +3335,9 @@ QDF_STATUS reg_update_channel_ranges(struct wlan_objmgr_pdev *pdev)
 	}
 
 	reg_tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!reg_tx_ops)
+		return QDF_STATUS_E_FAILURE;
+
 	if (reg_tx_ops->get_phy_id_from_pdev_id)
 		reg_tx_ops->get_phy_id_from_pdev_id(psoc, pdev_id, &phy_id);
 	else
@@ -3371,6 +3409,8 @@ QDF_STATUS reg_modify_pdev_chan_range(struct wlan_objmgr_pdev *pdev)
 	reg_compute_pdev_current_chan_list(pdev_priv_obj);
 
 	reg_tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!reg_tx_ops)
+		return QDF_STATUS_E_FAILURE;
 
 	/* Fill the ic channel list with the updated current channel
 	 * chan list.
@@ -3466,6 +3506,8 @@ QDF_STATUS reg_disable_chan_coex(struct wlan_objmgr_pdev *pdev,
 	reg_compute_pdev_current_chan_list(pdev_priv_obj);
 
 	reg_tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!reg_tx_ops)
+		return QDF_STATUS_E_FAILURE;
 
 	if (reg_tx_ops->fill_umac_legacy_chanlist) {
 		reg_tx_ops->fill_umac_legacy_chanlist(pdev,
@@ -3914,6 +3956,56 @@ reg_remove_freq(struct get_usable_chan_res_params *res_msg,
 }
 
 static void
+reg_update_list_for_passive_channel(struct wlan_objmgr_pdev *pdev,
+				    struct get_usable_chan_res_params *res_msg,
+				    uint32_t chan_enum, uint32_t iface_mode)
+{
+	struct wlan_objmgr_psoc *psoc;
+	QDF_STATUS status;
+	uint8_t passive_discard_for_mode;
+
+	psoc = wlan_pdev_get_psoc(pdev);
+	if (!psoc) {
+		reg_err("invalid psoc");
+		return;
+	}
+
+	if (!wlan_reg_is_passive_for_freq(pdev, res_msg[chan_enum].freq))
+		return;
+
+	status = ucfg_mlme_get_passive_discard_mode(psoc,
+						    &passive_discard_for_mode);
+	if (QDF_IS_STATUS_ERROR(status)) {
+		reg_err("failed to get passive discard mode");
+		return;
+	}
+	switch (passive_discard_for_mode) {
+	case DISCARD_PASSIVE_FOR_P2P_GO_AND_SAP:
+		res_msg[chan_enum].iface_mode_mask &= ~(iface_mode);
+		if (!res_msg[chan_enum].iface_mode_mask)
+			reg_remove_freq(res_msg, chan_enum);
+		break;
+	case DISCARD_PASSIVE_FOR_P2P_GO:
+		if (iface_mode & (1 << IFTYPE_P2P_GO)) {
+			res_msg[chan_enum].iface_mode_mask &= ~(iface_mode);
+			if (!res_msg[chan_enum].iface_mode_mask)
+				reg_remove_freq(res_msg, chan_enum);
+		}
+		break;
+	case DISCARD_PASSIVE_FOR_SAP:
+		if (iface_mode & (1 << IFTYPE_AP)) {
+			res_msg[chan_enum].iface_mode_mask &= ~(iface_mode);
+			if (!res_msg[chan_enum].iface_mode_mask)
+				reg_remove_freq(res_msg, chan_enum);
+		}
+		break;
+	default:
+		reg_debug("mode not handled %d", passive_discard_for_mode);
+		break;
+	}
+}
+
+static void
 reg_update_list_for_dfs_channel(struct wlan_objmgr_pdev *pdev,
 			        struct get_usable_chan_res_params *res_msg,
 				uint32_t chan_enum, uint32_t iface_mode)
@@ -4053,6 +4145,8 @@ reg_skip_invalid_chan_freq(struct wlan_objmgr_pdev *pdev,
 		ap_pwr_mode = REG_AP_SP;
 	else if (ap_pwr_type == REG_VERY_LOW_POWER_AP)
 		ap_pwr_mode = REG_AP_VLP;
+	else if (ap_pwr_type == REG_INDOOR_ENABLED_AP)
+		ap_pwr_mode = REG_AP_C2C;
 	else
 		ap_pwr_mode = REG_INVALID_PWR_MODE;
 
@@ -4111,6 +4205,12 @@ reg_skip_invalid_chan_freq(struct wlan_objmgr_pdev *pdev,
 								res_msg,
 								chan_enum);
 					}
+				} else if (!reg_is_state_allowed(chan_state)) {
+					res_msg[chan_enum].iface_mode_mask &=
+							~(iface_mode);
+					if (!res_msg[chan_enum].iface_mode_mask)
+						reg_remove_freq(res_msg,
+								chan_enum);
 				}
 srd_check:
 				if (!(enable_srd_chan & srd_mask) &&
@@ -4123,6 +4223,10 @@ srd_check:
 								chan_enum);
 				}
 				reg_update_list_for_dfs_channel(pdev, res_msg,
+								chan_enum,
+								iface_mode);
+				reg_update_list_for_passive_channel(
+								pdev, res_msg,
 								chan_enum,
 								iface_mode);
 			}
@@ -4775,10 +4879,8 @@ decide_power_type:
 		*power_type = REG_INDOOR_AP;
 	else if (min_chan_flags & REGULATORY_CHAN_AFC)
 		*power_type = REG_STANDARD_POWER_AP;
-	else if (min_chan_flags & REGULATORY_CHAN_INDOOR_ONLY)
-		*power_type = REG_INDOOR_AP;
 	else
-		*power_type = REG_VERY_LOW_POWER_AP;
+		reg_get_cur_6g_ap_pwr_type(pdev, power_type);
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -6368,6 +6470,9 @@ static struct regulatory_channel *reg_get_psoc_mas_chan_list(
 	pdev_id = wlan_objmgr_pdev_get_pdev_id(pdev);
 
 	reg_tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!reg_tx_ops)
+		return NULL;
+
 	if (reg_tx_ops->get_phy_id_from_pdev_id)
 		reg_tx_ops->get_phy_id_from_pdev_id(psoc, pdev_id, &phy_id);
 	else
@@ -7204,7 +7309,7 @@ reg_get_num_rules_of_ap_pwr_type(struct wlan_objmgr_pdev *pdev,
 
 #ifdef CONFIG_AFC_SUPPORT
 /**
- * reg_is_empty_range() - If both left, right frquency edges in the input range
+ * reg_is_empty_range() - If both left, right frequency edges in the input range
  * are zero then the range is empty, else not.
  * @in_range: Pointer to input range
  *
@@ -7749,7 +7854,7 @@ reg_free_afc_opclass_list(struct wlan_afc_opclass_obj_list *opclass_obj_lst)
 
 /**
  * reg_fill_freq_lst() - Allocate and fill the frange buffer and return
- * the buffer. Also return the number of frequence ranges
+ * the buffer. Also return the number of frequency ranges
  * @pdev: Pointer to pdev
  * @pdev_priv_obj: Pointer to pdev private object
  *
@@ -8464,7 +8569,8 @@ reg_get_6g_chan_psd_eirp_power(qdf_freq_t freq,
 QDF_STATUS reg_get_6g_chan_ap_power(struct wlan_objmgr_pdev *pdev,
 				    qdf_freq_t chan_freq, bool *is_psd,
 				    int16_t *tx_power,
-				    int16_t *eirp_psd_power)
+				    int16_t *eirp_psd_power,
+				    bool get_ap_vlp_power)
 {
 	struct wlan_regulatory_pdev_priv_obj *pdev_priv_obj;
 	struct regulatory_channel *master_chan_list;
@@ -8477,9 +8583,13 @@ QDF_STATUS reg_get_6g_chan_ap_power(struct wlan_objmgr_pdev *pdev,
 		return QDF_STATUS_E_FAILURE;
 	}
 
-	status = reg_get_cur_6g_ap_pwr_type(pdev, &ap_pwr_type);
-	if (!QDF_IS_STATUS_SUCCESS(status))
-		return status;
+	if (get_ap_vlp_power) {
+		ap_pwr_type = REG_VERY_LOW_POWER_AP;
+	} else {
+		status = reg_get_cur_6g_ap_pwr_type(pdev, &ap_pwr_type);
+		if (!QDF_IS_STATUS_SUCCESS(status))
+			return status;
+	}
 
 	master_chan_list = pdev_priv_obj->mas_chan_list_6g_ap[ap_pwr_type];
 
@@ -8533,16 +8643,21 @@ QDF_STATUS reg_get_client_power_for_6ghz_ap(struct wlan_objmgr_pdev *pdev,
 					    enum reg_6g_client_type client_type,
 					    qdf_freq_t chan_freq,
 					    bool *is_psd, int16_t *tx_power,
-					    int16_t *eirp_psd_power)
+					    int16_t *eirp_psd_power,
+					    bool get_vlp_pwr)
 {
 	struct wlan_regulatory_pdev_priv_obj *pdev_priv_obj;
 	enum reg_6g_ap_type ap_pwr_type;
 	struct regulatory_channel *master_chan_list;
 	QDF_STATUS status = QDF_STATUS_SUCCESS;
 
-	status = reg_get_cur_6g_ap_pwr_type(pdev, &ap_pwr_type);
-	if (!QDF_IS_STATUS_SUCCESS(status))
-		return status;
+	if (get_vlp_pwr) {
+		ap_pwr_type = REG_VERY_LOW_POWER_AP;
+	} else {
+		status = reg_get_cur_6g_ap_pwr_type(pdev, &ap_pwr_type);
+		if (!QDF_IS_STATUS_SUCCESS(status))
+			return status;
+	}
 
 	pdev_priv_obj = reg_get_pdev_obj(pdev);
 	if (!pdev_priv_obj) {
@@ -9097,6 +9212,9 @@ QDF_STATUS reg_send_afc_cmd(struct wlan_objmgr_pdev *pdev,
 	}
 
 	tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!tx_ops)
+		return QDF_STATUS_E_FAILURE;
+
 	if (tx_ops->send_afc_ind)
 		return tx_ops->send_afc_ind(psoc, pdev_id, afc_ind_obj);
 
@@ -10096,6 +10214,8 @@ reg_get_sp_eirp_for_punc_chans(struct wlan_objmgr_pdev *pdev,
 		return 0;
 
 	reg_tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!reg_tx_ops)
+		return QDF_STATUS_E_FAILURE;
 
 	if (!reg_tx_ops->reg_get_min_psd)
 		return 0;
@@ -10103,7 +10223,7 @@ reg_get_sp_eirp_for_punc_chans(struct wlan_objmgr_pdev *pdev,
 	/* min_psd will be calculated here */
 	status = reg_tx_ops->reg_get_min_psd(pdev, freq, cen320,
 					     in_punc_pattern, bw,
-					     &min_psd);
+					     &min_psd, is_twice_power);
 	if (status != QDF_STATUS_SUCCESS) {
 		reg_debug("Could not derive min_psd power for width %u, freq; %d, cen320: %d, in_punc: 0x%x\n",
 			  bw, freq, cen320, in_punc_pattern);
@@ -10811,6 +10931,9 @@ QDF_STATUS reg_process_r2p_table_update_response(struct wlan_objmgr_psoc *psoc,
 	QDF_STATUS status = QDF_STATUS_E_FAILURE;
 
 	reg_tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!reg_tx_ops)
+		return QDF_STATUS_E_FAILURE;
+
 	if (reg_tx_ops->end_r2p_table_update_wait)
 		status = reg_tx_ops->end_r2p_table_update_wait(psoc, pdev_id);
 
@@ -10830,10 +10953,8 @@ bool reg_is_dev_supports_80p80(struct wlan_objmgr_pdev *pdev)
 	}
 
 	reg_tx_ops = reg_get_psoc_tx_ops(psoc);
-	if (!reg_tx_ops) {
-		reg_err("reg_tx_ops is NULL");
+	if (!reg_tx_ops)
 		return false;
-	}
 
 	if (reg_tx_ops->is_80p80_supported)
 		return reg_tx_ops->is_80p80_supported(pdev);
@@ -10860,3 +10981,73 @@ reg_find_non_punctured_bw(uint16_t bw,  uint16_t in_punc_pattern)
 	return (bw - num_punc_bw * 20);
 }
 #endif
+
+#ifdef FEATURE_WLAN_TX_POWERBOOST
+QDF_STATUS reg_txpb_send_dma_addr(struct wlan_objmgr_pdev *pdev,
+				  struct reg_pdev_pb_dma_buf *dma)
+{
+	struct wlan_lmac_if_reg_tx_ops *reg_tx_ops;
+	QDF_STATUS status = QDF_STATUS_SUCCESS;
+	struct wlan_objmgr_psoc *psoc;
+
+	psoc = wlan_pdev_get_psoc(pdev);
+	if (!psoc) {
+		reg_err("TPB: psoc is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	reg_tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!reg_tx_ops)
+		return QDF_STATUS_E_FAILURE;
+
+	reg_err("TPB: in reg_txpb_send_dma_addr");
+	if (reg_tx_ops->txpb_send_dma_addr)
+		status = reg_tx_ops->txpb_send_dma_addr(pdev, dma);
+
+	return status;
+}
+
+QDF_STATUS reg_txpb_send_inference_cmd(struct wlan_objmgr_pdev *pdev,
+			  struct reg_txpb_cmd_params *params)
+{
+	struct wlan_lmac_if_reg_tx_ops *reg_tx_ops;
+	QDF_STATUS status = QDF_STATUS_SUCCESS;
+	struct wlan_objmgr_psoc *psoc;
+
+	psoc = wlan_pdev_get_psoc(pdev);
+	if (!psoc) {
+		reg_err("TPB: psoc is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	reg_tx_ops = reg_get_psoc_tx_ops(psoc);
+	if (!reg_tx_ops)
+		return QDF_STATUS_E_FAILURE;
+
+	if (reg_tx_ops->txpb_send_inference_cmd)
+		status = reg_tx_ops->txpb_send_inference_cmd(pdev, params);
+
+	return status;
+}
+
+QDF_STATUS
+reg_process_txpb_event(struct wlan_objmgr_psoc *psoc,
+			struct reg_txpb_evt_params *params)
+{
+	struct wlan_regulatory_psoc_priv_obj *soc_reg;
+
+	soc_reg = reg_get_psoc_obj(psoc);
+	if (!IS_VALID_PSOC_REG_OBJ(soc_reg)) {
+		reg_err("psoc reg component is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	if (soc_reg->txpb_cbk.cbk)
+		soc_reg->txpb_cbk.cbk(soc_reg->txpb_cbk.arg, params);
+	else
+		reg_err("TPB: soc_reg->txpb_cbk.cbk NULL");
+
+	return QDF_STATUS_SUCCESS;
+}
+#endif
+

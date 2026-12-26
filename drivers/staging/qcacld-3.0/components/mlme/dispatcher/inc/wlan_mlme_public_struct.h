@@ -1,6 +1,5 @@
 /*
  * Copyright (c) 2018-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
@@ -138,6 +137,20 @@ struct mlme_cfg_str {
 	qdf_size_t max_len;
 	qdf_size_t len;
 	uint8_t data[CFG_STR_DATA_LEN];
+};
+
+#define MAX_NUM_FRAMES 4
+/**
+ * struct wlan_link_recfg_info - ML reconfig info
+ *
+ * @num_frame: Number of frames used to send link reconfig request
+ * @add_link_bm: Bitmap of link IDs of links to be added
+ * @delete_link_bm: Bitmap of link IDs of links to be removed
+ */
+struct wlan_link_recfg_info {
+	uint8_t num_frame;
+	uint16_t add_link_bm[MAX_NUM_FRAMES];
+	uint16_t delete_link_bm[MAX_NUM_FRAMES];
 };
 
 /**
@@ -663,6 +676,8 @@ struct mlme_ht_info_field_3 {
  * @max_num_amsdu: Max number of AMSDU
  * @tx_ldpc_enable: Enable Tx LDPC
  * @short_slot_time_enabled: Enabled/disable short slot time
+ * @rx_stbc_orig: original(target/ini resolved) HT RX STBC capability,
+ *                not updated by runtime rx_stbc toggles
  */
 struct wlan_mlme_ht_caps {
 	struct mlme_ht_capabilities_info ht_cap_info;
@@ -678,6 +693,7 @@ struct wlan_mlme_ht_caps {
 	uint8_t max_num_amsdu;
 	uint8_t tx_ldpc_enable;
 	bool short_slot_time_enabled;
+	bool rx_stbc_orig;
 };
 
 #define MLME_CFG_WPS_UUID_MAX_LEN    16
@@ -751,6 +767,8 @@ struct wlan_mlme_wps_params {
  * @disable_bcn_prot: disable beacon protection for sap
  * @sap_ps_with_twt_enable: SAP power save with TWT
  * @mlo_sap_support_link_num: sap support link num
+ * @is_dual_sap_sta_enable: Dual SAP + STA support
+ * @sap_he_rx_mcs_map_160: SAP HE rx mcs map 160 config
  */
 struct wlan_mlme_cfg_sap {
 	uint16_t beacon_interval;
@@ -789,6 +807,8 @@ struct wlan_mlme_cfg_sap {
 	bool disable_bcn_prot;
 	bool sap_ps_with_twt_enable;
 	uint8_t mlo_sap_support_link_num;
+	bool is_dual_sap_sta_enable;
+	uint16_t sap_he_rx_mcs_map_160;
 };
 
 /**
@@ -894,7 +914,7 @@ struct wlan_mlme_powersave {
  * @rx_mcs2x2: VHT Rx MCS capability for 2x2 mode
  * @tx_mcs2x2: VHT Tx MCS capability for 2x2 mode
  * @enable_vht20_mcs9: Enables VHT MCS9 in 20M BW operation
- * @enable2x2: Enables/disables VHT Tx/Rx MCS values for 2x2
+ * @enable_mimo: Enables/disables VHT Tx/Rx MCS values for SISO - 0/MIMO - 1/2
  * @enable_mu_bformee: Enables/disables multi-user (MU)
  * beam formee capability
  * @enable_paid: Enables/disables paid
@@ -944,7 +964,7 @@ struct mlme_vht_capabilities_info {
 	uint8_t rx_mcs2x2;
 	uint8_t tx_mcs2x2;
 	bool enable_vht20_mcs9;
-	bool enable2x2;
+	uint8_t enable_mimo;
 	bool enable_mu_bformee;
 	bool enable_paid;
 	bool enable_gid;
@@ -967,9 +987,12 @@ struct mlme_vht_capabilities_info {
 /**
  * struct wlan_mlme_vht_caps - VHT Capabilities related config items
  * @vht_cap_info: VHT capabilities Info Structure
+ * @rx_stbc_orig: original(target/ini resolved) VHT RX STBC capability,
+ *                not updated by runtime rx_stbc toggles
  */
 struct wlan_mlme_vht_caps {
 	struct mlme_vht_capabilities_info vht_cap_info;
+	bool rx_stbc_orig;
 };
 
 /**
@@ -990,7 +1013,7 @@ struct wlan_mlme_vht_caps {
  * @vht_txops: TXOP power save
  * @htc_vhtcap: HTC VHT capability
  * @max_ampdu_lenexp: AMPDU length
- * @vht_link_adapt: VHT link adapatation capable
+ * @vht_link_adapt: VHT link adaptation capable
  * @rx_antpattern: RX antenna pattern
  * @tx_antpattern: TX antenna pattern
  * @extended_nss_bw_supp:
@@ -1164,6 +1187,7 @@ struct mlme_tgt_caps {
  * @supported_mcs_set: supported MCS set
  * @basic_mcs_set: basic MCS set
  * @current_mcs_set: current MCS set
+ * @cck_rx_tx_support_mode: cck rx tx support enable modes
  */
 struct wlan_mlme_rates {
 	uint8_t cfp_period;
@@ -1177,6 +1201,7 @@ struct wlan_mlme_rates {
 	struct mlme_cfg_str supported_mcs_set;
 	struct mlme_cfg_str basic_mcs_set;
 	struct mlme_cfg_str current_mcs_set;
+	uint32_t cck_rx_tx_support_mode;
 };
 
 
@@ -1511,6 +1536,7 @@ struct wlan_mlme_aux_dev_caps {
  * @enable_emlsr_mode: 11BE eMLSR mode support
  * @mld_id: MLD ID of requested BSS within ML probe request frame
  * @enable_sap_emlsr_mode: 11BE eMLSR mode support for sap
+ * @link_recfg_support: Link Reconfiguration feature support
  * @oem_eht_mlo_crypto_bitmap: Bitmap of APs allowed by OEMs to connect
  * in EHT/MLO.
  * @safe_mode_enable: safe mode to bypass some strict 6 GHz checks for
@@ -1519,6 +1545,12 @@ struct wlan_mlme_aux_dev_caps {
  * @wlan_mlme_aux0_dev_caps: capability for aux0
  * @bt_profile_con: Bluetooth connection profile
  * @relaxed_lpi_conn_policy: Relaxed LPI connection policy flag
+ * @edca_txop_limit: EDCA TXOP limit in milliseconds.
+ * @sap_perf_tuning_enable: Enable/Disable SAP performance tuning.
+ * @sap_perf_data_threshold: data_threshold in Kbps corresponds to the total
+ * TX/RX bytes.
+ * @sap_traffic_monitoring_time_s: Duration of traffic monitoring
+ * in unit of sec
  */
 struct wlan_mlme_generic {
 	uint32_t band_capability;
@@ -1577,6 +1609,7 @@ struct wlan_mlme_generic {
 	enum t2lm_negotiation_support t2lm_negotiation_support;
 	uint8_t mld_id;
 	bool enable_sap_emlsr_mode;
+	bool link_recfg_support;
 #endif
 #ifdef WLAN_FEATURE_11BE
 	uint32_t oem_eht_mlo_crypto_bitmap;
@@ -1592,6 +1625,10 @@ struct wlan_mlme_generic {
 		wlan_mlme_aux0_dev_caps[WLAN_MLME_HW_MODE_MAX];
 	bool bt_profile_con;
 	bool relaxed_lpi_conn_policy;
+	uint32_t edca_txop_limit;
+	bool sap_perf_tuning_enable;
+	uint32_t sap_perf_data_threshold;
+	uint32_t sap_traffic_monitoring_time_s;
 };
 
 /**
@@ -1694,6 +1731,7 @@ struct wlan_mlme_acs {
  * @disable_btwt_usr_cfg: User config param to enable/disable the BTWT support
  * @enable_twt_24ghz: Enable/disable host TWT when STA is connected in
  * 2.4Ghz
+ * @disable_twt_on_scan: Enable/Disable TWT on scan
  * @disable_twt_info_frame: Enable/disable TWT info frame
  * @req_flag: requestor flag enable/disable
  * @res_flag: responder flag enable/disable
@@ -1712,6 +1750,7 @@ struct wlan_mlme_cfg_twt {
 	uint32_t twt_congestion_timeout;
 	bool disable_btwt_usr_cfg;
 	bool enable_twt_24ghz;
+	bool disable_twt_on_scan;
 	bool disable_twt_info_frame;
 	bool req_flag;
 	bool res_flag;
@@ -1781,8 +1820,12 @@ enum dot11p_mode {
 	CFG_11P_CONCURRENT,
 };
 
-#define MAX_VDEV_NSS                2
-#define MAX_VDEV_CHAINS             2
+#ifndef WLAN_MAX_VDEV_NSS
+#define WLAN_MAX_VDEV_NSS                2
+#endif
+#ifndef WLAN_MAX_VDEV_CHAINS
+#define WLAN_MAX_VDEV_CHAINS             2
+#endif
 
 /**
  * struct wlan_mlme_nss_chains -     MLME vdev config of nss, and chains
@@ -1880,9 +1923,14 @@ enum station_prefer_bw {
  * @mlo_max_simultaneous_links:     number of simultaneous links
  * @mlo_prefer_percentage:          percentage to boost/reduce mlo scoring
  * @mlo_5gl_5gh_mlsr:               enable/disable 5GL+5GH MLSR
+ * @ext_mld_cap_supp:               Extended MLD cap support in assoc req
+ * @exclude_ext_mld_cap:            Exclude Extended MLD caps in assoc req
  * @epcs_capability:                epcs capability enable or disable flag
  * @usr_disable_eht:                user disable the eht for STA
  * @eht_disable_punct_in_us_lpi:    Disable eht puncture in us lpi mode
+ * @enable_high_band_roaming:       Enable/disable high band roaming
+ * @high_band_roaming_threshold_time_ms: High band roaming threshold time in ms
+ * @high_band_roaming_data_threshold: High band roaming data threshold in KBps
  */
 struct wlan_mlme_sta_cfg {
 	uint32_t sta_keep_alive_period;
@@ -1918,12 +1966,17 @@ struct wlan_mlme_sta_cfg {
 	uint8_t mlo_max_simultaneous_links;
 	int8_t mlo_prefer_percentage;
 	bool mlo_5gl_5gh_mlsr;
+	bool ext_mld_cap_supp;
+	bool exclude_ext_mld_cap;
 #endif
 #ifdef WLAN_FEATURE_11BE
 	bool epcs_capability;
 	bool usr_disable_eht;
 	bool eht_disable_punct_in_us_lpi;
 #endif
+	bool enable_high_band_roaming;
+	uint32_t high_band_roaming_threshold_time_ms;
+	uint32_t high_band_roaming_data_threshold;
 };
 
 /**
@@ -1933,6 +1986,7 @@ struct wlan_mlme_sta_cfg {
  * @stats_link_speed_rssi_med: medium rssi link speed
  * @stats_link_speed_rssi_low: rssi link speed, low
  * @stats_report_max_link_speed_rssi: report speed limit
+ * @stats_chain_signal_in_signal_row: report per-chain RSSI on signal row
  */
 struct wlan_mlme_stats_cfg {
 	uint32_t stats_periodic_display_time;
@@ -1940,6 +1994,7 @@ struct wlan_mlme_stats_cfg {
 	int stats_link_speed_rssi_med;
 	int stats_link_speed_rssi_low;
 	uint32_t stats_report_max_link_speed_rssi;
+	bool stats_chain_signal_in_signal_row;
 };
 
 /**
@@ -2058,6 +2113,7 @@ struct fw_scan_channels {
  * @roam_bg_scan_bad_rssi_threshold:RSSI threshold for background roam
  * @roam_bg_scan_client_bitmap: Bitmap used to identify the scan clients
  * @roam_bg_scan_bad_rssi_offset_2g:RSSI threshold offset for 2G to 5G roam
+ * @bg_roam_scan_flag: bg_roam_scan Enable/Disable
  * @roam_data_rssi_threshold_triggers: triggers of bad data RSSI threshold to
  *                                     roam
  * @roam_data_rssi_threshold: Bad data RSSI threshold to roam
@@ -2152,6 +2208,11 @@ struct fw_scan_channels {
  * @roam_aggre_scan_step_rssi: Roam scan step RSSI in aggressive mode
  * @roam_aggre_threshold: Roam threshold in aggressive mode
  * @mrsno_support: FW support for Multi RSNO feature
+ * @roam_periodic_scan_interval: the interval in seconds after which STA
+ * performs periodic partial scans till roaming succeeds or RSSI recovers
+ * above threshold.
+ * @reconnect_disallow_period: duration after which STA is allowed
+ * to reconnect to the same BSSID sending DEAUTH/DISASSOC frames.
  * @disable_btm_cfg: psoc-level cache of the BTM disable flag set by
  *                  userspace via vendor command. Persists across vdev
  *                  delete/create cycles (e.g. MAC address randomization)
@@ -2180,6 +2241,7 @@ struct wlan_mlme_lfr_cfg {
 	uint32_t sta_roam_disable;
 	uint32_t roam_info_stats_num;
 	uint8_t roam_high_rssi_delta;
+	uint32_t reconnect_disallow_period;
 #endif
 	bool early_stop_scan_enable;
 	bool enable_5g_band_pref;
@@ -2204,6 +2266,7 @@ struct wlan_mlme_lfr_cfg {
 	uint32_t roam_bg_scan_bad_rssi_threshold;
 	uint32_t roam_bg_scan_client_bitmap;
 	uint32_t roam_bg_scan_bad_rssi_offset_2g;
+	bool bg_roam_scan_flag;
 	uint32_t roam_data_rssi_threshold_triggers;
 	int32_t roam_data_rssi_threshold;
 	uint32_t rx_data_inactivity_time;
@@ -2291,6 +2354,7 @@ struct wlan_mlme_lfr_cfg {
 	uint32_t roam_aggre_scan_step_rssi;
 	uint8_t roam_aggre_threshold;
 	bool mrsno_support;
+	uint32_t roam_periodic_scan_interval;
 	bool disable_btm_cfg;
 };
 
@@ -2508,6 +2572,9 @@ struct wlan_mlme_rssi_cfg_score  {
  *			candidate AP's roam score to start roaming in Aggressive
  *			roaming mode.
  * @roam_aggre_score_delta: percentage delta in roam score in Aggressive mode
+ * @band_2g_weightage: 2 GHz band weightage in percentage
+ * @band_5g_weightage: 5 GHz band weightage in percentage
+ * @band_6g_weightage: 6 GHz band weightage in percentage
  */
 struct wlan_mlme_roam_scoring_cfg {
 	bool enable_scoring_for_roam;
@@ -2517,6 +2584,9 @@ struct wlan_mlme_roam_scoring_cfg {
 	uint32_t min_roam_score_delta;
 	uint32_t aggre_min_roam_score_delta;
 	uint32_t roam_aggre_score_delta;
+	uint32_t band_2g_weightage;
+	uint32_t band_5g_weightage;
+	uint32_t band_6g_weightage;
 };
 
 /* struct wlan_mlme_threshold - Threshold related config items
@@ -2602,6 +2672,7 @@ struct wlan_mlme_power {
  * @join_failure_timeout_ori: original value of above join timeout
  * @auth_failure_timeout: authenticate failure timeout
  * @auth_rsp_timeout: authenticate response timeout
+ * @assoc_req_timeout: assoc req wait time
  * @assoc_failure_timeout: assoc failure timeout
  * @reassoc_failure_timeout: re-assoc failure timeout
  * @olbc_detect_timeout: OLBC detect timeout
@@ -2618,6 +2689,7 @@ struct wlan_mlme_timeout {
 	uint32_t join_failure_timeout_ori;
 	uint32_t auth_failure_timeout;
 	uint32_t auth_rsp_timeout;
+	uint32_t assoc_req_timeout;
 	uint32_t assoc_failure_timeout;
 	uint32_t reassoc_failure_timeout;
 	uint32_t olbc_detect_timeout;
@@ -2680,10 +2752,12 @@ struct wlan_mlme_wep_cfg {
  * struct wlan_mlme_wifi_pos_cfg - WIFI POS configs
  * @fine_time_meas_cap: fine timing measurement capability information
  * @oem_6g_support_disable: oem is 6Ghz disabled if set
+ * @is_rtt_bw_downgrade_enabled: RTT Bandwidth downgrade is enabled if set
  */
 struct wlan_mlme_wifi_pos_cfg {
 	uint32_t fine_time_meas_cap;
 	bool oem_6g_support_disable;
+	bool is_rtt_bw_downgrade_enabled;
 };
 
 #define MLME_SET_BIT(value, bit_offset) ((value) |= (1 << (bit_offset)))
@@ -2810,6 +2884,7 @@ enum mlme_reg_srd_master_modes {
  * @enable_pending_chan_list_req: enables/disables scan channel
  * list command to FW till the current scan is complete.
  * @retain_nol_across_regdmn_update: Retain the NOL list across the regdomain.
+ * @enable_nan_on_dfs_channels: Enable nan on DFS channels
  * @enable_nan_on_indoor_channels: Enable nan on Indoor channels
  * @enable_6ghz_sp_pwrmode_supp: Enable 6 GHz SP mode support
  * @afc_disable_timer_check: Disable AFC timer check
@@ -2819,6 +2894,7 @@ enum mlme_reg_srd_master_modes {
  * or not
  * @coex_unsafe_chan_reg_disable: To disable reg channels for received coex
  * unsafe channels list
+ * @enable_c2c_support: Enable C2C support flag
  */
 struct wlan_mlme_reg {
 	uint32_t self_gen_frm_pwr;
@@ -2838,6 +2914,7 @@ struct wlan_mlme_reg {
 	bool ignore_fw_reg_offload_ind;
 	bool enable_pending_chan_list_req;
 	bool retain_nol_across_regdmn_update;
+	bool enable_nan_on_dfs_channels;
 	bool enable_nan_on_indoor_channels;
 #if defined(CONFIG_AFC_SUPPORT) && defined(CONFIG_BAND_6GHZ)
 	bool enable_6ghz_sp_pwrmode_supp;
@@ -2848,6 +2925,9 @@ struct wlan_mlme_reg {
 #ifdef FEATURE_WLAN_CH_AVOID_EXT
 	uint32_t coex_unsafe_chan_nb_user_prefer;
 	bool coex_unsafe_chan_reg_disable;
+#endif
+#ifdef CONFIG_BAND_6GHZ
+	bool enable_c2c_support;
 #endif
 };
 
@@ -2914,13 +2994,13 @@ struct wlan_mlme_iot {
  * @wep_params:  WEP related config items
  * @wifi_pos_cfg: WIFI POS config
  * @wmm_params: WMM related CFG & INI Items
- * @wps_params: WPS related CFG itmes
- * @btm: BTM related CFG itmes
+ * @wps_params: WPS related CFG items
+ * @btm: BTM related CFG items
  * @wlm_config: WLM related CFG items
  * @rrm_config: RRM related CFG items
  * @mwc: MWC related CFG items
  * @dot11_mode: dot11 mode supported
- * @reg: REG related CFG itmes
+ * @reg: REG related CFG items
  * @trig_score_delta: Roam score delta value for various roam triggers
  * @trig_min_rssi: Expected minimum RSSI value of candidate AP for
  * various roam triggers
@@ -2932,6 +3012,7 @@ struct wlan_mlme_iot {
  * @dynamic_nss_chains_support : intersection of host and fw capability of
  *				 dynamic NSS chain support
  * @reduce_pwr_scan_mode : reduce power scan mode enable/disable
+ * @passive_chan_discard_mode: discard passive channels
  */
 struct wlan_mlme_cfg {
 	struct wlan_mlme_chainmask chainmask_cfg;
@@ -2985,6 +3066,7 @@ struct wlan_mlme_cfg {
 	struct wlan_mlme_eml_cap eml_cap;
 	bool dynamic_nss_chains_support;
 	bool reduce_pwr_scan_mode;
+	uint8_t passive_chan_discard_mode;
 };
 
 /**
@@ -3108,7 +3190,7 @@ enum wlan_mlme_iface_combinations {
  * @roaming_ctrl_get_cu: Roaming ctrl get cu enabled or disabled
  * @vendor_req_1_version: Vendor requirement version 1
  * @vendor_req_2_version: Vendor requirement version 2
- * @enable2x2: Enable 2x2
+ * @enable_mimo: Enable SISO - 0/MIMO - 1/2
  * @iface_combinations: iface combination bitmask
  */
 struct wlan_mlme_features {
@@ -3128,7 +3210,7 @@ struct wlan_mlme_features {
 	bool roaming_ctrl_get_cu;
 	WMI_HOST_VENDOR1_REQ1_VERSION vendor_req_1_version;
 	WMI_HOST_VENDOR1_REQ2_VERSION vendor_req_2_version;
-	bool enable2x2;
+	uint8_t enable_mimo;
 	uint32_t iface_combinations;
 };
 #endif

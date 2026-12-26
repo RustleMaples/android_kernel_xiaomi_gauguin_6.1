@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2017-2021 The Linux Foundation. All rights reserved.
  * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -494,6 +495,19 @@ static inline bool util_mdie_match(uint16_t mobility_domain,
 	   mdie->mobility_domain[0];
 
 	if (md == mobility_domain)
+		return true;
+
+	return false;
+}
+
+static inline bool
+util_is_local_generated_entry(bool is_local_gen,
+			      struct scan_cache_entry *scan_entry)
+{
+	if (!is_local_gen)
+		return true;
+
+	if (scan_entry->is_gen_entry)
 		return true;
 
 	return false;
@@ -1360,20 +1374,6 @@ util_scan_entry_age(struct scan_cache_entry *scan_entry)
 }
 
 /**
- * util_scan_mlme_info() - function to read mlme info struct
- * @scan_entry: scan entry
- *
- * API, function to read mlme info struct
- *
- * Return: mlme info
- */
-static inline struct mlme_info*
-util_scan_mlme_info(struct scan_cache_entry *scan_entry)
-{
-	return &scan_entry->mlme_info;
-}
-
-/**
  * util_scan_entry_bss_type() - function to read bss type
  * @scan_entry: scan entry
  *
@@ -1567,20 +1567,6 @@ util_scan_entry_get_extcap(struct scan_cache_entry *scan_entry,
 		((ext_cap->ext_caps[ext_caps_byte] >> ext_caps_bit_pos) & 0x1);
 
 	return QDF_STATUS_SUCCESS;
-}
-
-/**
- * util_scan_entry_mlme_info() - function to read MLME info
- * @scan_entry: scan entry
- *
- * API, function to read MLME info
- *
- * Return: MLME info or NULL if it is not present
- */
-static inline struct mlme_info*
-util_scan_entry_mlme_info(struct scan_cache_entry *scan_entry)
-{
-	return &(scan_entry->mlme_info);
 }
 
 /**
@@ -1816,30 +1802,6 @@ util_scan_entry_fils_indication(struct scan_cache_entry *scan_entry)
 {
 	return scan_entry->ie_list.fils_indication;
 }
-
-/**
- * util_get_last_scan_time() - function to get last scan time on this pdev
- * @vdev: vdev object
- *
- * API, function to read last scan time on this pdev
- *
- * Return: qdf_time_t
- */
-qdf_time_t
-util_get_last_scan_time(struct wlan_objmgr_vdev *vdev);
-
-/**
- * util_scan_entry_update_mlme_info() - function to update mlme info
- * @pdev: pdev object
- * @scan_entry: scan entry object
- *
- * API, function to update mlme info in scan DB
- *
- * Return: QDF_STATUS
- */
-QDF_STATUS
-util_scan_entry_update_mlme_info(struct wlan_objmgr_pdev *pdev,
-	struct scan_cache_entry *scan_entry);
 
 /**
  * util_scan_is_hidden_ssid() - function to check if ssid is hidden

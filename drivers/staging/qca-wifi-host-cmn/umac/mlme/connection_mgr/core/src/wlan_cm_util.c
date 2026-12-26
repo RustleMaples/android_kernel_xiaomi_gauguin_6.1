@@ -24,9 +24,7 @@
 #include "wlan_cm_public_struct.h"
 #include "wlan_serialization_api.h"
 #include "wlan_cm_bss_score_param.h"
-#ifdef WLAN_POLICY_MGR_ENABLE
 #include <wlan_policy_mgr_api.h>
-#endif
 #include "wlan_cm_roam.h"
 #include <qdf_platform.h>
 #include <wlan_mlo_mgr_link_switch.h>
@@ -40,6 +38,7 @@ static uint32_t cm_get_prefix_for_cm_id(enum wlan_cm_source source) {
 	case CM_OSIF_CFG_CONNECT:
 	case CM_MLO_LINK_VDEV_CONNECT:
 	case CM_MLO_LINK_SWITCH_CONNECT:
+	case CM_MLO_LINK_ADD_CONNECT:
 		return CONNECT_REQ_PREFIX;
 	case CM_ROAMING_HOST:
 	case CM_ROAMING_FW:
@@ -68,6 +67,8 @@ wlan_cm_id cm_get_cm_id(struct cnx_mgr *cm_ctx, enum wlan_cm_source source)
 	if (source == CM_MLO_LINK_SWITCH_DISCONNECT ||
 	    source == CM_MLO_LINK_SWITCH_CONNECT)
 		cm_id |= CM_ID_LSWITCH_BIT;
+	else if (source == CM_MLO_LINK_ADD_CONNECT)
+		cm_id |= CM_ID_LINKADD_BIT;
 
 	return cm_id;
 }
@@ -181,7 +182,6 @@ inline void cm_req_lock_release(struct cnx_mgr *cm_ctx)
 }
 #endif /* WLAN_CM_USE_SPINLOCK */
 
-#ifdef CRYPTO_SET_KEY_CONVERGED
 QDF_STATUS cm_set_key(struct cnx_mgr *cm_ctx, bool unicast,
 		      uint8_t key_idx, struct qdf_mac_addr *bssid)
 {
@@ -214,7 +214,6 @@ QDF_STATUS cm_set_key(struct cnx_mgr *cm_ctx, bool unicast,
 				       WLAN_CRYPTO_KEY_TYPE_UNICAST :
 				       WLAN_CRYPTO_KEY_TYPE_GROUP));
 }
-#endif
 
 static void cm_dump_sm_history(struct wlan_objmgr_vdev *vdev)
 {
@@ -234,7 +233,6 @@ static void cm_dump_sm_history(struct wlan_objmgr_vdev *vdev)
 	cm_sm_history_print(vdev);
 }
 
-#ifdef CONN_MGR_ADV_FEATURE
 void cm_store_wep_key(struct cnx_mgr *cm_ctx, struct wlan_cm_connect_req *req,
 		      wlan_cm_id cm_id)
 {
@@ -310,15 +308,6 @@ void cm_trigger_panic_on_cmd_timeout(struct wlan_objmgr_vdev *vdev,
 	cm_dump_sm_history(vdev);
 	qdf_trigger_self_recovery(psoc, reason);
 }
-
-#else
-void cm_trigger_panic_on_cmd_timeout(struct wlan_objmgr_vdev *vdev,
-				     enum qdf_hang_reason reason)
-{
-	cm_dump_sm_history(vdev);
-	QDF_ASSERT(0);
-}
-#endif
 
 #ifdef WLAN_FEATURE_FILS_SK
 void cm_store_fils_key(struct cnx_mgr *cm_ctx, bool unicast,
@@ -476,6 +465,17 @@ struct cm_req *cm_get_req_by_cm_id_fl(struct cnx_mgr *cm_ctx, wlan_cm_id cm_id,
 		       line, cm_id);
 
 	return NULL;
+}
+
+bool cm_is_link_add_cmd_active(struct wlan_objmgr_vdev *vdev)
+{
+	struct cnx_mgr *cm_ctx;
+
+	cm_ctx = cm_get_cm_ctx(vdev);
+	if (!cm_ctx)
+		return false;
+
+	return cm_is_link_add_cmd(cm_ctx->active_cm_id);
 }
 
 #ifdef WLAN_FEATURE_11BE_MLO
@@ -1077,7 +1077,6 @@ void cm_free_connect_rsp(struct wlan_cm_connect_resp *connect_rsp)
 	cm_zero_and_free_memory((uint8_t *)connect_rsp, sizeof(*connect_rsp));
 }
 
-#ifdef CONN_MGR_ADV_FEATURE
 /**
  * cm_free_first_connect_rsp() - Function to free all params in connect rsp
  * @req: pointer to connect req struct
@@ -1096,12 +1095,6 @@ void cm_free_first_connect_rsp(struct cm_connect_req *req)
 
 	cm_free_connect_rsp(connect_rsp);
 }
-#else
-static inline
-void cm_free_first_connect_rsp(struct cm_connect_req *req)
-{
-}
-#endif /* CONN_MGR_ADV_FEATURE */
 
 void cm_free_connect_req_mem(struct cm_connect_req *connect_req)
 {
@@ -1212,7 +1205,15 @@ void cm_remove_cmd(struct cnx_mgr *cm_ctx, wlan_cm_id *cm_id_to_remove)
 		return;
 
 	if (cm_is_link_switch_cmd(cm_id)) {
-		mlme_debug("Skip cmd remove for link switch connect/disconnect");
+		mlme_debug(CM_PREFIX_FMT "Skip cmd remove for link switch connect/disconnect",
+			   CM_PREFIX_REF(wlan_vdev_get_id(cm_ctx->vdev),
+					 cm_id));
+		return;
+	}
+	if (cm_is_link_add_cmd(cm_id)) {
+		mlme_debug(CM_PREFIX_FMT "Skip cmd for link add connect",
+			   CM_PREFIX_REF(wlan_vdev_get_id(cm_ctx->vdev),
+					 cm_id));
 		return;
 	}
 
@@ -1240,6 +1241,29 @@ void cm_vdev_scan_cancel(struct wlan_objmgr_pdev *pdev,
 	if (QDF_IS_STATUS_ERROR(status))
 		mlme_err("vdev %d cancel scan request failed",
 			 wlan_vdev_get_id(vdev));
+}
+
+void cm_pdev_scan_cancel(struct wlan_objmgr_pdev *pdev,
+			 struct wlan_objmgr_vdev *vdev)
+{
+	struct scan_cancel_request *req;
+	QDF_STATUS status;
+
+	req = qdf_mem_malloc(sizeof(*req));
+	if (!req)
+		return;
+
+	req->vdev = vdev;
+	req->cancel_req.scan_id = INVAL_SCAN_ID;
+	req->cancel_req.pdev_id = wlan_objmgr_pdev_get_pdev_id(pdev);
+	req->cancel_req.vdev_id = INVAL_VDEV_ID;
+	req->cancel_req.req_type = WLAN_SCAN_CANCEL_PDEV_ALL;
+
+	status = wlan_scan_cancel(req);
+	/* In success/failure case wlan_scan_cancel free the req memory */
+	if (QDF_IS_STATUS_ERROR(status))
+		mlme_err("pdev %d cancel all scan request failed",
+			 wlan_objmgr_pdev_get_pdev_id(pdev));
 }
 
 void cm_set_max_connect_attempts(struct wlan_objmgr_vdev *vdev,
@@ -1439,7 +1463,6 @@ bool cm_is_vdev_disconnected(struct wlan_objmgr_vdev *vdev)
 	return false;
 }
 
-#ifdef CONN_MGR_ADV_FEATURE
 bool cm_is_vdev_idle_due_to_link_switch(struct wlan_objmgr_vdev *vdev)
 {
 	struct cnx_mgr *cm_ctx;
@@ -1459,7 +1482,6 @@ bool cm_is_vdev_idle_due_to_link_switch(struct wlan_objmgr_vdev *vdev)
 
 	return false;
 }
-#endif
 
 bool cm_is_vdev_roaming(struct wlan_objmgr_vdev *vdev)
 {
@@ -1598,16 +1620,43 @@ void cm_fill_ml_partner_info(struct wlan_cm_connect_req *req,
 }
 #endif
 
+#ifdef WLAN_FEATURE_11BE_MLO
+static inline
+bool cm_mlo_links_match(struct scan_cache_entry *scan_entry,
+			struct scan_cache_entry *cand_entry)
+{
+	/* Treat ML-capable vs non-ML-capable as distinct entries */
+	if (!!scan_entry->ie_list.multi_link_bv !=
+	    !!cand_entry->ie_list.multi_link_bv)
+		return false;
+
+	/* When ML IE is present, also compare number of links */
+	if (scan_entry->ie_list.multi_link_bv) {
+		if (scan_entry->ml_info.num_links !=
+		    cand_entry->ml_info.num_links)
+			return false;
+	}
+
+	return true;
+}
+#else
+static inline
+bool cm_mlo_links_match(struct scan_cache_entry *scan_entry,
+			struct scan_cache_entry *cand_entry)
+{
+	return true;
+}
+#endif
+
 bool cm_find_bss_from_candidate_list(qdf_list_t *candidate_list,
-				     struct qdf_mac_addr *bssid,
+				     struct scan_cache_entry *scan_entry,
 				     struct scan_cache_node **entry_found)
 {
-	struct scan_cache_node *scan_entry;
+	struct scan_cache_node *cand_node;
 	qdf_list_node_t *cur_node = NULL, *next_node = NULL;
-	struct qdf_mac_addr *bssid2;
+	struct scan_cache_entry *cand_entry;
 
-	if (qdf_is_macaddr_zero(bssid) ||
-	    qdf_is_macaddr_broadcast(bssid))
+	if (!candidate_list || !scan_entry)
 		return false;
 
 	if (qdf_list_peek_front(candidate_list, &cur_node) !=
@@ -1619,17 +1668,28 @@ bool cm_find_bss_from_candidate_list(qdf_list_t *candidate_list,
 	while (cur_node) {
 		qdf_list_peek_next(candidate_list, cur_node, &next_node);
 
-		scan_entry = qdf_container_of(cur_node, struct scan_cache_node,
-					      node);
-		bssid2 = &scan_entry->entry->bssid;
-		if (qdf_is_macaddr_zero(bssid2))
+		cand_node = qdf_container_of(cur_node, struct scan_cache_node,
+					     node);
+		cand_entry = cand_node->entry;
+		if (!cand_entry)
 			goto next;
 
-		if (qdf_is_macaddr_equal(bssid, bssid2)) {
-			if (entry_found)
-				*entry_found = scan_entry;
-			return true;
-		}
+		/* Compare BSSID */
+		if (!qdf_is_macaddr_equal(&scan_entry->bssid,
+					  &cand_entry->bssid))
+			goto next;
+
+		/* Compare phymode */
+		if (scan_entry->phy_mode != cand_entry->phy_mode)
+			goto next;
+
+		if (!cm_mlo_links_match(scan_entry, cand_entry))
+			goto next;
+
+		if (entry_found)
+			*entry_found = cand_node;
+		return true;
+
 next:
 		cur_node = next_node;
 		next_node = NULL;
@@ -2011,7 +2071,6 @@ cm_get_curr_candidate_entry(struct wlan_objmgr_vdev *vdev,
 	return entry;
 }
 
-#ifdef WLAN_POLICY_MGR_ENABLE
 static void
 cm_get_pcl_chan_weigtage_for_sta(struct wlan_objmgr_pdev *pdev,
 				 struct pcl_freq_weight_list *pcl_lst,
@@ -2058,22 +2117,6 @@ void cm_calculate_scores(struct cnx_mgr *cm_ctx, struct wlan_objmgr_pdev *pdev,
 	if (pcl_lst)
 		qdf_mem_free(pcl_lst);
 }
-#else
-inline
-void cm_calculate_scores(struct cnx_mgr *cm_ctx, struct wlan_objmgr_pdev *pdev,
-			 struct scan_filter *filter, qdf_list_t *list,
-			 bool allow_scan)
-{
-	wlan_cm_calculate_bss_score(pdev, NULL, list, &filter->bssid_hint,
-				    NULL, allow_scan);
-
-	/*
-	 * Custom sorting if enabled
-	 */
-	if (cm_ctx && cm_ctx->cm_candidate_list_custom_sort)
-		cm_ctx->cm_candidate_list_custom_sort(cm_ctx->vdev, list);
-}
-#endif
 
 #ifdef SM_ENG_HIST_ENABLE
 static const char *cm_id_to_string(wlan_cm_id cm_id)
@@ -2183,37 +2226,6 @@ void cm_req_history_print(struct cnx_mgr *cm_ctx)
 }
 #endif
 
-#ifndef CONN_MGR_ADV_FEATURE
-void cm_set_candidate_advance_filter_cb(
-		struct wlan_objmgr_vdev *vdev,
-		void (*filter_fun)(struct wlan_objmgr_vdev *vdev,
-				   struct scan_filter *filter))
-{
-	struct cnx_mgr *cm_ctx;
-
-	cm_ctx = cm_get_cm_ctx(vdev);
-	if (!cm_ctx)
-		return;
-
-	cm_ctx->cm_candidate_advance_filter = filter_fun;
-}
-
-void cm_set_candidate_custom_sort_cb(
-		struct wlan_objmgr_vdev *vdev,
-		void (*sort_fun)(struct wlan_objmgr_vdev *vdev,
-				 qdf_list_t *list))
-{
-	struct cnx_mgr *cm_ctx;
-
-	cm_ctx = cm_get_cm_ctx(vdev);
-	if (!cm_ctx)
-		return;
-
-	cm_ctx->cm_candidate_list_custom_sort = sort_fun;
-}
-#endif
-
-#ifdef CONN_MGR_ADV_FEATURE
 #define CM_MIN_CANDIDATE_NUM 1
 
 /**
@@ -2416,7 +2428,6 @@ void cm_store_n_send_failed_candidate(struct cnx_mgr *cm_ctx, wlan_cm_id cm_id)
 	cm_store_first_candidate_rsp(cm_ctx, cm_id, &resp);
 	mlme_cm_osif_failed_candidate_ind(cm_ctx->vdev, &resp);
 }
-#endif /* CONN_MGR_ADV_FEATURE */
 
 #ifdef WLAN_CHIPSET_STATS
 void
@@ -2442,3 +2453,17 @@ cm_cp_stats_cstats_log_connecting_event(struct wlan_objmgr_vdev *vdev,
 	wlan_cstats_host_stats(sizeof(struct cstats_sta_connect_req), &stat);
 }
 #endif /* WLAN_CHIPSET_STATS */
+
+bool cm_is_link_switch_connection(struct wlan_objmgr_vdev *vdev)
+{
+	struct cnx_mgr *cm_ctx;
+	wlan_cm_id cm_id;
+
+	cm_ctx = cm_get_cm_ctx(vdev);
+	if (!cm_ctx)
+		return CM_NONE;
+
+	cm_id = cm_ctx->active_cm_id;
+
+	return cm_id & CM_ID_LSWITCH_BIT;
+}

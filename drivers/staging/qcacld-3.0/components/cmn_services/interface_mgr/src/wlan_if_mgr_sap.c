@@ -36,6 +36,7 @@
 #include "wlan_mlme_api.h"
 #include "wlan_mlo_link_force.h"
 #include "wlan_ll_sap_api.h"
+#include <wlan_cfr_ucfg_api.h>
 
 QDF_STATUS if_mgr_ap_start_bss(struct wlan_objmgr_vdev *vdev,
 			       struct if_mgr_event_data *event_data)
@@ -98,6 +99,7 @@ QDF_STATUS if_mgr_ap_start_bss(struct wlan_objmgr_vdev *vdev,
 
 	/* abort p2p roc before starting the BSS for sync event */
 	ucfg_p2p_cleanup_roc_by_psoc(psoc);
+	ucfg_cfr_send_stop(vdev, 0);
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -191,7 +193,7 @@ if_mgr_ap_start_bss_complete(struct wlan_objmgr_vdev *vdev,
 	 * Due to audio share glitch with P2P GO caused by
 	 * roam scan on concurrent interface, disable
 	 * roaming if "p2p_disable_roam" ini is enabled.
-	 * Donot re-enable roaming again on other STA interface
+	 * Do not re-enable roaming again on other STA interface
 	 * if p2p GO is active on any vdev.
 	 */
 	if (cfg_p2p_is_roam_config_disabled(psoc) &&
@@ -246,7 +248,7 @@ if_mgr_ap_start_bss_complete(struct wlan_objmgr_vdev *vdev,
 	if (event_data && QDF_IS_STATUS_ERROR(event_data->status))
 		wlan_tdls_notify_start_bss_failure(psoc);
 
-	if (QDF_IS_STATUS_SUCCESS(event_data->status))
+	if (event_data && QDF_IS_STATUS_SUCCESS(event_data->status))
 		policy_mgr_trigger_roam_for_sta_sap_mcc_non_dbs(psoc);
 
 	/*
@@ -254,11 +256,18 @@ if_mgr_ap_start_bss_complete(struct wlan_objmgr_vdev *vdev,
 	 * P2P-GO channel
 	 */
 	if (wlan_vdev_mlme_get_opmode(vdev) == QDF_P2P_GO_MODE &&
-	    ucfg_p2p_is_sta_vdev_usage_allowed_for_p2p_dev(psoc))
+	    wlan_p2p_is_sta_vdev_usage_allowed_for_p2p_dev(psoc))
 		status = wlan_p2p_set_rand_mac_for_p2p_dev(psoc,
 				wlan_p2p_psoc_priv_get_sta_vdev_id(psoc),
 				policy_mgr_mode_specific_get_channel(psoc,
 						PM_P2P_GO_MODE), 0, 0);
+	if (policy_mgr_is_dual_sap_active(psoc) &&
+	    wlan_mlme_is_aux_emlsr_support(psoc)) {
+		ml_nlink_conn_change_notify(
+				psoc, vdev_id,
+				ml_nlink_dual_sap_active_evt,
+				NULL);
+	}
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -318,10 +327,17 @@ if_mgr_ap_stop_bss_complete(struct wlan_objmgr_vdev *vdev,
 	 * standalone cases.
 	 */
 	if (wlan_vdev_mlme_get_opmode(vdev) == QDF_P2P_GO_MODE &&
-	    ucfg_p2p_is_sta_vdev_usage_allowed_for_p2p_dev(psoc))
+	    wlan_p2p_is_sta_vdev_usage_allowed_for_p2p_dev(psoc))
 		status = wlan_p2p_del_random_mac(psoc,
 				wlan_p2p_psoc_priv_get_sta_vdev_id(psoc),
 						 0);
+	if (!policy_mgr_is_dual_sap_active(psoc) &&
+	    wlan_mlme_is_aux_emlsr_support(psoc)) {
+		ml_nlink_conn_change_notify(
+				psoc, wlan_vdev_get_id(vdev),
+				ml_nlink_dual_sap_inactive_evt,
+				NULL);
+	}
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -414,6 +430,8 @@ if_mgr_ap_csa_start(struct wlan_objmgr_vdev *vdev,
 	if (wlan_ll_sap_is_bearer_switch_req_on_csa(psoc, vdev_id))
 		status = wlan_ll_sap_switch_bearer_on_ll_sap_csa(psoc, vdev_id);
 
+	ucfg_cfr_send_stop(vdev, 0);
+
 	return status;
 }
 
@@ -428,6 +446,11 @@ if_mgr_ap_channel_selected(struct wlan_objmgr_vdev *vdev,
 	bool is_mcc = false;
 
 	psoc = wlan_vdev_get_psoc(vdev);
+	if (!psoc) {
+		ifmgr_debug("PSOC NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+
 	sta_count = policy_mgr_get_mode_specific_conn_info(psoc, freq_list,
 							   NULL, PM_STA_MODE);
 	if (!sta_count)

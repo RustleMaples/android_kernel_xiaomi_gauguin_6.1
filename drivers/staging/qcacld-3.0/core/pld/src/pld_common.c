@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2016-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -428,6 +428,30 @@ int pld_wlan_disable(struct device *dev, enum pld_driver_mode mode)
 		break;
 	case PLD_BUS_TYPE_IPCI:
 		ret = pld_ipci_wlan_disable(dev, mode);
+		break;
+	default:
+		ret = -EINVAL;
+		break;
+	}
+
+	return ret;
+}
+
+int pld_set_host_param(struct device *dev, const char *chip_name)
+{
+	int ret = 0;
+
+	switch (pld_get_bus_type(dev)) {
+	case PLD_BUS_TYPE_PCIE:
+		ret = pld_pcie_set_host_param(dev, chip_name);
+		break;
+	case PLD_BUS_TYPE_SNOC:
+	case PLD_BUS_TYPE_SNOC_FW_SIM:
+	case PLD_BUS_TYPE_PCIE_FW_SIM:
+	case PLD_BUS_TYPE_IPCI_FW_SIM:
+	case PLD_BUS_TYPE_SDIO:
+	case PLD_BUS_TYPE_USB:
+	case PLD_BUS_TYPE_IPCI:
 		break;
 	default:
 		ret = -EINVAL;
@@ -892,6 +916,21 @@ bool pld_is_direct_link_supported(struct device *dev)
 		ret = pld_ipci_is_direct_link_supported(dev);
 		break;
 	case PLD_BUS_TYPE_SDIO:
+	default:
+		break;
+	}
+
+	return ret;
+}
+
+bool pld_ce_cmn_cfg_supported(struct device *dev)
+{
+	bool ret = false;
+
+	switch (pld_get_bus_type(dev)) {
+	case PLD_BUS_TYPE_IPCI:
+		ret = pld_ipci_ce_cmn_cfg_supported(dev);
+		break;
 	default:
 		break;
 	}
@@ -2419,6 +2458,7 @@ int pld_qmi_indication(struct device *dev, void *cb_ctx,
 	case PLD_BUS_TYPE_PCIE:
 		return pld_pcie_register_qmi_ind(dev, cb_ctx, cb);
 	case PLD_BUS_TYPE_SNOC:
+		return pld_snoc_register_qmi_ind(dev, cb_ctx, cb);
 	case PLD_BUS_TYPE_SDIO:
 	case PLD_BUS_TYPE_USB:
 		return -EINVAL;
@@ -2988,7 +3028,7 @@ int pld_oem_event_smem_write(struct device *dev, int flags, const __u8 *data,
 }
 #endif
 
-#ifdef CONFIG_DT_CPU_MASK_DP_INTR
+#ifdef FEATURE_DT_CPU_MASK_DP_INTR
 void pld_get_cpumask_for_wlan_rx_interrupts(struct device *dev,
 					    unsigned int *cpumask)
 {
@@ -3017,6 +3057,26 @@ void pld_get_cpumask_for_wlan_tx_comp_interrupts(struct device *dev,
 	default:
 		break;
 	}
+}
+#endif
+
+#if defined(DP_FEATURE_RX_BUFFER_RECYCLE) && defined(IPA_OFFLOAD)
+int pld_get_iova_info(struct device *dev, uint64_t *addr, uint64_t *size)
+{
+	int ret;
+
+	switch (pld_get_bus_type(dev)) {
+	case PLD_BUS_TYPE_PCIE:
+		ret = pld_pcie_get_iova_info(dev, addr, size);
+		break;
+	case PLD_BUS_TYPE_IPCI:
+		ret = pld_ipci_get_iova_info(dev, addr, size);
+		break;
+	default:
+		return -EOPNOTSUPP;
+	}
+
+	return ret;
 }
 #endif
 

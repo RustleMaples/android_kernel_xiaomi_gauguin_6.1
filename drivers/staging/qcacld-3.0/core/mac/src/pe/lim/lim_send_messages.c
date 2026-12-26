@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2011-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -119,6 +119,9 @@ QDF_STATUS lim_send_switch_chnl_params(struct mac_context *mac,
 	}
 
 	session->ch_switch_in_progress = true;
+
+	/* Clean post csa ocv sa query state */
+	lim_post_csa_ocv_sa_query_check(mac, session, false);
 	status = lim_pre_vdev_start(mac, mlme_obj, session);
 	if (QDF_IS_STATUS_ERROR(status))
 		goto send_resp;
@@ -255,7 +258,8 @@ void lim_set_active_edca_params(struct mac_context *mac_ctx,
 		}
 	}
 
-	pe_debug("adAdmitMask: uplink 0x%x downlink 0x%x, %s",
+	pe_debug("Vdev_id: %d adAdmitMask: uplink 0x%x downlink 0x%x,  %s",
+		 pe_session->vdev_id,
 		 pe_session->gAcAdmitMask[SIR_MAC_DIRECTION_UPLINK],
 		 pe_session->gAcAdmitMask[SIR_MAC_DIRECTION_DNLINK], debug_str);
 	qdf_mem_free(debug_str);
@@ -297,8 +301,10 @@ QDF_STATUS lim_send_mode_update(struct mac_context *mac,
 				   struct pe_session *pe_session)
 {
 	tUpdateVHTOpMode *pVhtOpMode = NULL;
-	QDF_STATUS retCode = QDF_STATUS_SUCCESS;
+	QDF_STATUS retCode = QDF_STATUS_SUCCESS, status;
 	struct scheduler_msg msgQ = {0};
+	enum QDF_OPMODE op_mode;
+
 
 	pVhtOpMode = qdf_mem_malloc(sizeof(tUpdateVHTOpMode));
 	if (!pVhtOpMode)
@@ -322,6 +328,19 @@ QDF_STATUS lim_send_mode_update(struct mac_context *mac,
 		qdf_mem_free(pVhtOpMode);
 		pe_err("Posting WMA_UPDATE_OP_MODE failed, reason=%X",
 			retCode);
+	}
+
+	// Update channel width to mlme priv obj
+	if (pe_session) {
+		op_mode = wlan_vdev_mlme_get_opmode(pe_session->vdev);
+		if (op_mode == QDF_STA_MODE) {
+			status = wlan_mlme_update_cur_ch_width(pe_session->vdev,
+							       pTempParam->chwidth,
+							       true);
+			if (status != QDF_STATUS_SUCCESS)
+				pe_err("Failed to update chwidth %d",
+				       pTempParam->chwidth);
+		}
 	}
 
 	return retCode;

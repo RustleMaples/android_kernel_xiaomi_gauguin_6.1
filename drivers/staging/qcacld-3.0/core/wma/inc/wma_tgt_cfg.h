@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2013-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -42,6 +42,7 @@
  * @en_tdls_11ax_support: Get TDLS ax support
  * @en_tdls_6g_support: Get TDLS 6g fw capability
  * @en_tdls_mlo_support: Get TDLS mlo fw support
+ * @en_tdls_nss_confirm_support: Get TDLS TDLS NSS operation fw support
  * @en_n_link_mlo_support: Get N-Link mlo fw support
  * @en_roam_offload: enable roam offload
  * @en_11ax: enable 11ax
@@ -89,6 +90,9 @@ struct wma_tgt_services {
 #ifdef WLAN_FEATURE_11BE
 	bool en_tdls_mlo_support;
 	bool en_n_link_mlo_support;
+#endif
+#ifdef WLAN_FEATURE_TDLS_NSS_4_4
+	bool en_tdls_nss_confirm_support;
 #endif
 #endif /* FEATURE_WLAN_TDLS */
 #ifdef WLAN_FEATURE_ROAM_OFFLOAD
@@ -247,7 +251,7 @@ struct board_info {
  * @twt_nudge_enabled: twt nudge enable
  * @all_twt_enabled: all twt enabled
  * @twt_stats_enabled: twt stats enabled
- *
+ * @tx_powerboost: tx powerboost enabled
  */
 struct wma_tgt_cfg {
 	uint32_t target_fw_version;
@@ -305,5 +309,8 @@ struct wma_tgt_cfg {
 	tDot11fIEeht_cap eht_cap_5g;
 #endif
 	struct wma_tgt_aux_dev_caps wma_aux0_dev_caps[WMI_HOST_HW_MODE_MAX];
+#ifdef FEATURE_WLAN_TX_POWERBOOST
+	bool tx_powerboost;
+#endif
 };
 #endif /* WMA_TGT_CFG_H */

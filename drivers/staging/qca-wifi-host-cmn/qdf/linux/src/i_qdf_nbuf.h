@@ -126,6 +126,9 @@ typedef struct flow_keys __qdf_flow_keys_t;
 #define QDF_NBUF_PKT_TCPOP_RST			0x04
 
 #define QDF_NBUF_TRAC_IPV4_OFFSET		14
+
+#define QDF_DHCP_TRANSACTION_ID_OFFSET         (0x2E)
+
 /* Structures to support USIG and EHT in TLV format */
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 4, 0))
 /* TLV format:
@@ -1447,6 +1450,19 @@ uint32_t __qdf_nbuf_get_icmpv4_tgt_ip(uint8_t *data);
 enum qdf_proto_subtype  __qdf_nbuf_data_get_dhcp_subtype(uint8_t *data);
 
 /**
+ * __qdf_nbuf_get_dhcp_transaction_id() - get DHCP transaction ID from skb
+ * @skb: skb pointer
+ *
+ * Return: DHCP transaction ID
+ */
+static inline uint32_t
+__qdf_nbuf_get_dhcp_transaction_id(struct sk_buff *skb)
+{
+	return (uint32_t)(*(uint32_t *)(skb->data +
+					QDF_DHCP_TRANSACTION_ID_OFFSET));
+}
+
+/**
  * __qdf_nbuf_data_get_eapol_subtype() - get the subtype of EAPOL packet.
  * @data: Pointer to EAPOL packet data buffer
  *
@@ -1510,6 +1526,17 @@ uint8_t __qdf_nbuf_data_get_ipv4_proto(uint8_t *data);
  * Return: proto type of IPV6 packet.
  */
 uint8_t __qdf_nbuf_data_get_ipv6_proto(uint8_t *data);
+
+/**
+ * __qdf_nbuf_data_get_ipv6_proto_mlq() - get the proto type
+ *            of IPV6 mlq packet.
+ * @data: Pointer to IPV6 packet data buffer
+ *
+ * This func. returns the proto type of IPV6 mlq packet.
+ *
+ * Return: proto type of IPV6 mlq  packet.
+ */
+uint8_t __qdf_nbuf_data_get_ipv6_proto_mlq(uint8_t *data);
 
 /**
  * __qdf_nbuf_data_get_ipv4_tos() - get the TOS type of IPv4 packet
@@ -3002,6 +3029,27 @@ static inline bool __qdf_nbuf_is_queue_empty(__qdf_nbuf_queue_t *qhead)
 static inline void
 __qdf_nbuf_set_send_complete_flag(struct sk_buff *skb, bool flag)
 {
+}
+
+/**
+ * __qdf_nbuf_realloc_headroom_no_free() - This keeps the skb shell intact
+ * expands the headroom in the data region. In case of failure it doesn't
+ * release the skb. Since original skb will be intact it will be released
+ * from the caller.
+ *
+ * @skb: sk buff
+ * @headroom: size of headroom
+ *
+ * Return: skb or NULL
+ */
+
+static inline struct sk_buff *
+__qdf_nbuf_realloc_headroom_no_free(struct sk_buff *skb, uint32_t headroom)
+{
+	if (pskb_expand_head(skb, headroom, 0, GFP_ATOMIC))
+		return NULL;
+
+	return skb;
 }
 
 /**

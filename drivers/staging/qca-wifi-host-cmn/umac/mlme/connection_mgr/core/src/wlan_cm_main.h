@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2015, 2020-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2023,2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -133,8 +133,10 @@ struct cm_nontx_mbssid_scan_params {
  * @scan_id: scan id for scan for ssid
  * @req: connect req from osif
  * @candidate_list: candidate list
+ * @num_bss: bss number in original candidate list
  * @cur_candidate: current candidate
  * @cur_candidate_retries: attempts for current candidate
+ * @inval_pmkid_retry_cnt: retries due to invalid pmkid
  * @connect_attempts: number of connect attempts tried
  * @connect_active_time: timestamp when connect became active
  * @first_candidate_rsp: connect response for first candidate
@@ -145,13 +147,13 @@ struct cm_connect_req {
 	wlan_scan_id scan_id;
 	struct wlan_cm_connect_req req;
 	qdf_list_t *candidate_list;
+	uint32_t num_bss;
 	struct scan_cache_node *cur_candidate;
 	uint8_t cur_candidate_retries;
+	uint8_t inval_pmkid_retry_cnt;
 	uint8_t connect_attempts;
 	qdf_time_t connect_active_time;
-#ifdef CONN_MGR_ADV_FEATURE
 	struct wlan_cm_connect_resp *first_candidate_rsp;
-#endif
 #ifdef WLAN_FEATURE_11BE_MLO
 	struct cm_nontx_mbssid_scan_params nontx_scan_req;
 #endif
@@ -304,12 +306,6 @@ struct cnx_mgr {
 	cm_ext_t *ext_cm_ptr;
 #ifdef SM_ENG_HIST_ENABLE
 	struct cm_req_history req_history;
-#endif
-#ifndef CONN_MGR_ADV_FEATURE
-	void (*cm_candidate_advance_filter)(struct wlan_objmgr_vdev *vdev,
-					    struct scan_filter *filter);
-	void (*cm_candidate_list_custom_sort)(struct wlan_objmgr_vdev *vdev,
-					      qdf_list_t *list);
 #endif
 };
 

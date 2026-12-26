@@ -485,6 +485,59 @@ exit_handler:
 	return 0;
 }
 
+int wma_peer_sta_kickout(struct cdp_ctrl_objmgr_psoc *cpsoc,
+			 uint16_t pdev_id, uint8_t *macaddr)
+{
+	tp_wma_handle wma;
+	struct wlan_objmgr_peer *peer;
+	struct wlan_objmgr_vdev *vdev;
+	tpDeleteStaContext del_sta_ctx;
+	uint8_t vdev_id;
+	uint8_t *addr;
+	struct wlan_objmgr_psoc *psoc = (struct wlan_objmgr_psoc *)cpsoc;
+
+	wma = cds_get_context(QDF_MODULE_ID_WMA);
+	if (!wma || !psoc) {
+		wma_err("null wma or psoc");
+		return -EINVAL;
+	}
+
+	peer = wlan_objmgr_get_peer(psoc, pdev_id, macaddr,
+				    WLAN_LEGACY_WMA_ID);
+	if (!peer) {
+		wma_err("Failed to get peer");
+		return -EINVAL;
+	}
+	del_sta_ctx =
+		(tDeleteStaContext *)qdf_mem_malloc(sizeof(tDeleteStaContext));
+	if (!del_sta_ctx) {
+		wma_err("QDF MEM Alloc Failed for struct del_sta_context");
+		wlan_objmgr_peer_release_ref(peer, WLAN_LEGACY_WMA_ID);
+		return -ENOMEM;
+	}
+	vdev = wlan_peer_get_vdev(peer);
+	vdev_id = wlan_vdev_get_id(vdev);
+	del_sta_ctx->is_tdls = false;
+	del_sta_ctx->vdev_id = vdev_id;
+	del_sta_ctx->rssi = WMA_TGT_NOISE_FLOOR_DBM;
+	del_sta_ctx->reasonCode = HAL_DEL_STA_REASON_CODE_KEEP_ALIVE;
+	addr = wlan_vdev_mlme_get_macaddr(vdev);
+	qdf_mem_copy(del_sta_ctx->addr2, macaddr, QDF_MAC_ADDR_SIZE);
+	qdf_mem_copy(del_sta_ctx->bssId, addr, QDF_MAC_ADDR_SIZE);
+
+	wma_info("STA kickout for "QDF_MAC_ADDR_FMT", on mac "QDF_MAC_ADDR_FMT", vdev %d, reason:%d",
+		 QDF_MAC_ADDR_REF(macaddr), QDF_MAC_ADDR_REF(addr),
+		 vdev_id, del_sta_ctx->reasonCode);
+
+	wma_sta_kickout_event(del_sta_ctx->reasonCode, vdev_id, macaddr);
+	wma_send_msg(wma, SIR_LIM_DELETE_STA_CONTEXT_IND,
+		     (void *)del_sta_ctx, 0);
+
+	wlan_objmgr_peer_release_ref(peer, WLAN_LEGACY_WMA_ID);
+
+	return 0;
+}
+
 int wma_unified_bcntx_status_event_handler(void *handle,
 					   uint8_t *cmd_param_info,
 					   uint32_t len)
@@ -1419,8 +1472,18 @@ wma_populate_peer_mlo_common_info_sta(tp_wma_handle wma,
 			params->msd_caps.med_sync_ofdm_ed_thresh;
 	req->mlo_params.medium_sync_max_txop_num =
 			params->msd_caps.med_sync_max_txop_num;
+	/* If host trigger link switch, not need to set link_switch_in_progress
+	 * flag.
+	 */
 	req->mlo_params.link_switch_in_progress =
-		wlan_vdev_mlme_is_mlo_link_switch_in_progress(vdev);
+		wlan_vdev_mlme_is_mlo_link_switch_in_progress(vdev) &&
+		!mlo_mgr_is_link_add_link_switch(vdev);
+	/* If peer assoc for link add connecting or link add by link switch,
+	 * set link_add_in_progress.
+	 */
+	req->mlo_params.link_add_in_progress =
+		wlan_cm_is_link_add_connecting(vdev) ||
+		mlo_mgr_is_link_add_link_switch(vdev);
 	/*
 	 * Set max simultaneous links = 1 for MLSR, 2 for MLMR. The +1
 	 * is added as per the agreement with FW for backward
@@ -1429,6 +1492,11 @@ wma_populate_peer_mlo_common_info_sta(tp_wma_handle wma,
 	 */
 	req->mlo_params.max_num_simultaneous_links =
 		wlan_mlme_get_sta_mlo_simultaneous_links(psoc) + 1;
+
+	req->mlo_params.ext_mld_cap_and_op_support =
+			params->ext_mld_caps_present;
+	req->mlo_params.emlsr_one_link_support =
+			params->ext_mld_cap.emlsr_one_link_support;
 
 	wlan_objmgr_peer_release_ref(peer, WLAN_LEGACY_WMA_ID);
 }
@@ -1638,7 +1706,7 @@ QDF_STATUS wma_send_peer_assoc(tp_wma_handle wma,
 {
 	struct peer_assoc_params *cmd;
 	int32_t ret, max_rates, i;
-	uint8_t *rate_pos;
+	uint8_t *rate_pos, enable_mimo = WLAN_MIMO_CAP_DISABLE;
 	wmi_rate_set peer_legacy_rates, peer_ht_rates;
 	uint32_t num_peer_11b_rates = 0;
 	uint32_t num_peer_11a_rates = 0;
@@ -1720,14 +1788,12 @@ QDF_STATUS wma_send_peer_assoc(tp_wma_handle wma,
 	max_rates = sizeof(peer_ht_rates.rates) /
 		    sizeof(peer_ht_rates.rates[0]);
 	rate_pos = (uint8_t *) peer_ht_rates.rates;
-	for (i = 0; i < MAX_SUPPORTED_RATES; i++) {
+	for (i = 0; i < VALID_MCS_SIZE; i++) {
 		if (params->supportedRates.supportedMCSSet[i / 8] &
 		    (1 << (i % 8))) {
 			rate_pos[peer_ht_rates.num_rates++] = i;
-			if (i >= 8) {
-				/* MCS8 or higher rate is present, must be 2x2 */
-				peer_nss = 2;
-			}
+			if (((i / 8) + 1) <= WLAN_MAX_VDEV_NSS)
+				peer_nss = (i / 8) + 1;
 		}
 		if (peer_ht_rates.num_rates == max_rates)
 			break;
@@ -1939,11 +2005,20 @@ QDF_STATUS wma_send_peer_assoc(tp_wma_handle wma,
 		/*
 		 *  tx_mcs_set is intersection of self tx NSS and peer rx mcs map
 		 */
-		if (params->vhtSupportedRxNss)
+		if (params->vhtSupportedRxNss) {
 			cmd->peer_nss = params->vhtSupportedRxNss;
-		else
-			cmd->peer_nss = ((cmd->tx_mcs_set & VHT2x2MCSMASK)
-					== VHT2x2MCSMASK) ? 1 : 2;
+		} else {
+			uint8_t j;
+
+			cmd->peer_nss = NSS_1x1_MODE;
+			for (j = WLAN_MAX_VDEV_NSS; j >= NSS_2x2_MODE;
+			     j--) {
+				if (VHT_MCS_IS_NSS_ENABLED(cmd->tx_mcs_set, j)) {
+					cmd->peer_nss = j;
+					break;
+				}
+			}
+		}
 
 		if (params->vht_mcs_10_11_supp) {
 			WMI_SET_BITS(cmd->tx_mcs_set, 16, cmd->peer_nss,
@@ -1984,9 +2059,11 @@ QDF_STATUS wma_send_peer_assoc(tp_wma_handle wma,
 	 * Limit nss to max number of rf chain supported by target
 	 * Otherwise Fw will crash
 	 */
-	if (cmd->peer_nss > WMA_MAX_NSS) {
-		wma_err("peer Nss %d is more than supported", cmd->peer_nss);
-		cmd->peer_nss = WMA_MAX_NSS;
+	wlan_mlme_get_vht_mimo_cap(mac->psoc, &enable_mimo);
+	if (cmd->peer_nss > enable_mimo + 1) {
+		wma_err("peer Nss %d is more than supported %d",
+			cmd->peer_nss, enable_mimo + 1);
+		cmd->peer_nss = enable_mimo + 1;
 	}
 
 	wma_populate_peer_he_cap(cmd, params, mac->pdev);
@@ -2001,6 +2078,12 @@ QDF_STATUS wma_send_peer_assoc(tp_wma_handle wma,
 	/* Till conversion is not done in WMI we need to fill fw phy mode */
 	cmd->peer_phymode = wmi_host_to_fw_phymode(phymode);
 
+	/* Send non-zero max peer tx nss to FW when this field is not filled */
+	cmd->peer_max_tx_nss =
+		params->bcn_tx_nss ? params->bcn_tx_nss : cmd->peer_nss;
+
+	cmd->peer_cck_rx_support_5ghz = params->peer_cck_rx_support_5ghz;
+	cmd->peer_cck_tx_support_5ghz = params->peer_cck_tx_support_5ghz;
 	/*
 	 * For STA/P2P CLI mode get the Vdev AKM.
 	 * For SAP mode, since the associating client can choose one
@@ -2279,7 +2362,7 @@ QDF_STATUS wma_process_update_edca_param_req(WMA_HANDLE handle,
 		ol_tx_wmm_param.ac[ac].cwmax = wmm_param[ac].cwmax;
 	}
 
-	wma_nofl_debug("WMM params: %s", debug_str);
+	wma_nofl_debug("Vdev_id: %d WMM params: %s", vdev_id, debug_str);
 	qdf_mem_free(debug_str);
 
 	status = wmi_unified_process_update_edca_param(wma_handle->wmi_handle,
@@ -2327,7 +2410,7 @@ static int wmi_unified_probe_rsp_tmpl_send(tp_wma_handle wma,
 	 */
 	adjusted_tsf_le = cpu_to_le64(0ULL -
 				      wma->interfaces[vdev_id].tsfadjust);
-	/* Update the timstamp in the probe response buffer with adjusted TSF */
+	/* Update the timestamp in the probe response buffer with adjusted TSF */
 	wh = (struct ieee80211_frame *)probe_rsp_info->probeRespTemplate;
 	A_MEMCPY(&wh[1], &adjusted_tsf_le, sizeof(adjusted_tsf_le));
 
@@ -2553,6 +2636,15 @@ wma_critical_update_set_notify_probe_rsp_tmpl(struct wlan_objmgr_pdev *pdev,
 }
 #endif
 
+/*
+ * csa_event_bitmap is used to indicate to FW when to
+ * send the CSA switch count status from FW to host.
+ * See WMI_CSA_EVENT_BMAP for more information.
+ * If CSA switch count event is needed to be sent when
+ * the switch count is 1 set the bitmap to
+ * CSA_EVENT_BITMAP_FW_OFFLOAD (0X80000002).
+ */
+#define CSA_EVENT_BITMAP_FW_OFFLOAD 0X80000002
 /**
  * wma_unified_bcn_tmpl_send() - send beacon template to fw
  * @wma:wma handle
@@ -2575,6 +2667,7 @@ static QDF_STATUS wma_unified_bcn_tmpl_send(tp_wma_handle wma,
 	uint16_t p2p_ie_len = 0;
 	uint64_t adjusted_tsf_le;
 	struct ieee80211_frame *wh;
+	bool csa_tx_offload;
 
 	if (!wma_is_vdev_valid(vdev_id)) {
 		wma_err("vdev id:%d is not active ", vdev_id);
@@ -2623,7 +2716,7 @@ static QDF_STATUS wma_unified_bcn_tmpl_send(tp_wma_handle wma,
 	 */
 	adjusted_tsf_le = cpu_to_le64(0ULL -
 				      wma->interfaces[vdev_id].tsfadjust);
-	/* Update the timstamp in the beacon buffer with adjusted TSF */
+	/* Update the timestamp in the beacon buffer with adjusted TSF */
 	wh = (struct ieee80211_frame *)frm;
 	A_MEMCPY(&wh[1], &adjusted_tsf_le, sizeof(adjusted_tsf_le));
 
@@ -2647,6 +2740,22 @@ static QDF_STATUS wma_unified_bcn_tmpl_send(tp_wma_handle wma,
 
 	wma_upt_mlo_partner_info(&params, bcn_info, bytes_to_strip);
 	wma_critical_update_set_notify_bcn_tmpl(wma->pdev, vdev_id, &params);
+
+	csa_tx_offload = wlan_psoc_nif_fw_ext_cap_get(wma->psoc,
+						      WLAN_SOC_CEXT_CSA_TX_OFFLOAD);
+
+	/*
+	 * Set value of csa_event_bitmap to CSA_EVENT_BITMAP_FW_OFFLOAD,
+	 * if csa_tx_offload is enabled. This indicates FW to send the
+	 * CSA event to HOST when CSA down count is set to 1 instead 0.
+	 * When FW sends the event at CSA down count 0, it requests HOST
+	 * to issue VDEV restart 1TBTT timeout post beacon with
+	 * CSA down count 1 is sent. During this 1TBTT window,
+	 * frames might still get sent on the old channel.
+	 */
+	if ((bcn_info->csa_count_offset || bcn_info->ecsa_count_offset) &&
+	    csa_tx_offload)
+		params.csa_event_bitmap = CSA_EVENT_BITMAP_FW_OFFLOAD;
 
 	ret = wmi_unified_beacon_tmpl_send_cmd(wma->wmi_handle,
 				 &params);
@@ -2896,6 +3005,9 @@ QDF_STATUS wma_set_ap_vdev_up(tp_wma_handle wma, uint8_t vdev_id)
 	wma_set_vdev_mgmt_rate(wma, vdev_id);
 	wma_vdev_set_he_bss_params(wma, vdev_id, &mlme_obj->proto.he_ops_info);
 	mlme_sr_update(vdev, true);
+	if (wlan_vdev_mlme_is_mlo_ap(vdev))
+		wmi_unified_send_vdev_tsf_tstamp_action_cmd(wma->wmi_handle,
+							    vdev_id);
 
 	return status;
 }
@@ -2944,6 +3056,7 @@ void wma_send_beacon(tp_wma_handle wma, tpSendbeaconParams bcn_info)
 			}
 		}
 	}
+
 	status = wma_store_bcn_tmpl(wma, vdev_id, bcn_info);
 	if (status != QDF_STATUS_SUCCESS) {
 		wma_err("wma_store_bcn_tmpl Failed");
@@ -3156,12 +3269,15 @@ static inline void wma_mgmt_pktdump_rx_handler(
  * @desc_id: descriptor id
  * @status: status
  * @vdev_id: vdev id
+ * @peer_rssi: Peer RSSI
+ * @band: TX packet band info
  *
  * Return: 0 for success or error code
  */
 static int wma_process_mgmt_tx_completion(tp_wma_handle wma_handle,
 					  uint32_t desc_id, uint32_t status,
-					  uint32_t vdev_id,  int32_t peer_rssi)
+					  uint32_t vdev_id,  int32_t peer_rssi,
+					  enum wmi_mlo_band_info band)
 {
 	struct wlan_objmgr_pdev *pdev;
 	qdf_nbuf_t buf = NULL;
@@ -3192,6 +3308,7 @@ static int wma_process_mgmt_tx_completion(tp_wma_handle wma_handle,
 		mgmt_params.vdev_id = vdev_id;
 
 	mgmt_params.peer_rssi = peer_rssi;
+	mgmt_params.band = band;
 
 	wma_mgmt_pktdump_tx_handler(wma_handle, buf, mgmt_params.vdev_id,
 				    status);
@@ -3226,6 +3343,20 @@ static void wma_extract_mgmt_offload_event_params(
 	params->tx_retry_cnt = hdr->tx_retry_cnt;
 }
 
+#ifdef WLAN_FEATURE_11BE_MLO
+static enum wmi_mlo_band_info
+wma_mgmt_get_band(wmi_mgmt_tx_compl_event_fixed_param *cmpl_params)
+{
+	return WMI_ROAM_BTM_RESP_MLO_BAND_INFO_GET(cmpl_params->info);
+}
+#else
+static enum wmi_mlo_band_info
+wma_mgmt_get_band(wmi_mgmt_tx_compl_event_fixed_param *cmpl_params)
+{
+	return WMI_MLO_BAND_NO_MLO;
+}
+#endif
+
 /**
  * wma_mgmt_tx_completion_handler() - wma mgmt Tx completion event handler
  * @handle: wma handle
@@ -3242,6 +3373,7 @@ int wma_mgmt_tx_completion_handler(void *handle, uint8_t *cmpl_event_params,
 	WMI_MGMT_TX_COMPLETION_EVENTID_param_tlvs *param_buf;
 	wmi_mgmt_tx_compl_event_fixed_param *cmpl_params;
 	uint32_t vdev_id = INVALID_VDEV_ID;
+	enum wmi_mlo_band_info band = WMI_MLO_BAND_NO_MLO;
 
 	param_buf = (WMI_MGMT_TX_COMPLETION_EVENTID_param_tlvs *)
 		cmpl_event_params;
@@ -3250,6 +3382,7 @@ int wma_mgmt_tx_completion_handler(void *handle, uint8_t *cmpl_event_params,
 		return -EINVAL;
 	}
 	cmpl_params = param_buf->fixed_param;
+	band = wma_mgmt_get_band(cmpl_params);
 
 	if ((ucfg_pkt_capture_get_pktcap_mode(wma_handle->psoc) &
 	    PKT_CAPTURE_MODE_MGMT_ONLY) && param_buf->mgmt_hdr) {
@@ -3268,7 +3401,7 @@ int wma_mgmt_tx_completion_handler(void *handle, uint8_t *cmpl_event_params,
 
 	wma_process_mgmt_tx_completion(wma_handle, cmpl_params->desc_id,
 				       cmpl_params->status, vdev_id,
-				       cmpl_params->ack_rssi);
+				       cmpl_params->ack_rssi, band);
 
 	return 0;
 }
@@ -3343,7 +3476,8 @@ int wma_mgmt_tx_bundle_completion_handler(void *handle, uint8_t *buf,
 
 		wma_process_mgmt_tx_completion(wma_handle,
 					       desc_ids[i], status[i],
-					       INVALID_VDEV_ID, 0);
+					       INVALID_VDEV_ID, 0,
+					       WMI_MLO_BAND_NO_MLO);
 	}
 	return 0;
 }
@@ -3479,9 +3613,11 @@ void wma_process_update_opmode(tp_wma_handle wma_handle,
 			   WMI_HOST_PEER_CHWIDTH, wmi_opmode_chwidth,
 			   update_vht_opmode->smesessionId);
 
-	wma_set_peer_param(wma_handle, update_vht_opmode->peer_mac,
-			   WMI_HOST_PEER_PHYMODE,
-			   fw_phymode, update_vht_opmode->smesessionId);
+	/* send phy mode only for 11ax capable targets */
+	if (IS_FEATURE_SUPPORTED_BY_FW(DOT11AX))
+		wma_set_peer_param(wma_handle, update_vht_opmode->peer_mac,
+				   WMI_HOST_PEER_PHYMODE,
+				   fw_phymode, update_vht_opmode->smesessionId);
 }
 
 /**

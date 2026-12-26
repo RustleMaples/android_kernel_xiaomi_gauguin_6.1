@@ -144,6 +144,7 @@ enum txrate_gi {
  * @ipv6_mcast_ra_stats:        ipv6 multicast ra stats
  * @ipv6_mcast_ns_stats:        ipv6 multicast ns stats
  * @ipv6_mcast_na_stats:        ipv6 multicast na stats
+ * @ipv6_mcast_mlq_stats:	ipv6 multicast mlq stats
  * @icmpv4_count:               ipv4 icmp packet count
  * @icmpv6_count:               ipv6 icmp packet count
  * @rssi_breach_wake_up_count:  rssi breach wakeup count
@@ -173,6 +174,7 @@ struct wake_lock_stats {
 	uint32_t ipv6_mcast_ra_stats;
 	uint32_t ipv6_mcast_ns_stats;
 	uint32_t ipv6_mcast_na_stats;
+	uint32_t ipv6_mcast_mlq_stats;
 	uint32_t icmpv4_count;
 	uint32_t icmpv6_count;
 	uint32_t rssi_breach_wake_up_count;
@@ -756,6 +758,10 @@ struct chain_rssi_event {
  * @num_rx_rate_counts: Num rx rate count for current peer
  * @tx_pkt_per_mcs: Number of tx packets for each MCS
  * @rx_pkt_per_mcs: Number of rx packets for each MCS
+ * @tx_retries_ratio: cumulative retry counts among
+ *  the last 100 packets via ratio approximation.
+ * @tx_failed_retrylimit: failed packets due to the number of
+ *  retransmission attempts exceeding 802.11 retry limit.
  */
 struct peer_stats_info_ext_event {
 	struct qdf_mac_addr peer_macaddr;
@@ -776,6 +782,8 @@ struct peer_stats_info_ext_event {
 	uint32_t num_rx_rate_counts;
 	uint32_t *tx_pkt_per_mcs;
 	uint32_t *rx_pkt_per_mcs;
+	uint32_t tx_retries_ratio;
+	uint32_t tx_failed_retrylimit;
 };
 
 /**
@@ -880,6 +888,10 @@ struct peer_stats_request_params {
  * @num_rx_rate_counts: Num rx rate count for current peer
  * @tx_pkt_per_mcs: Number of tx rate counts for each MCS
  * @rx_pkt_per_mcs: Number of rx rate counts for each MCS
+ * @tx_retries_ratio: cumulative retry counts among
+ *  the last 100 packets via ratio approximation.
+ * @tx_failed_retrylimit: failed packets due to the number of
+ *  retransmission attempts exceeding 802.11 retry limit.
  */
 typedef struct {
 	struct qdf_mac_addr peer_macaddr;
@@ -900,6 +912,8 @@ typedef struct {
 	uint32_t num_rx_rate_counts;
 	uint32_t *tx_pkt_per_mcs;
 	uint32_t *rx_pkt_per_mcs;
+	uint32_t tx_retries_ratio;
+	uint32_t tx_failed_retrylimit;
 } wmi_host_peer_stats_info;
 
 static inline bool is_noise_floor_invalid(uint32_t noise_floor)

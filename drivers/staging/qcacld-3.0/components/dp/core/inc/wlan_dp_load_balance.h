@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -80,7 +80,7 @@ struct cpu_irq_load {
  * @audio_taken_cpumask: cpu mask which is being used by audio
  * @cpu_mask_change_time: time in ns at which cpu mask changed last time
  * subset of preferred_cpu_mask
- * @load_balance_lock: lock to protect load balace from multiple contexts
+ * @load_balance_lock: lock to protect load balance from multiple contexts
  * @last_stats_avg_comp_time: time since previous stats average computed in ns
  * @last_load_balanced_time: time since when the previous load balance is done
  *	in nanoseconds
@@ -102,7 +102,7 @@ struct wlan_dp_lb_data {
 	uint8_t num_wlan_used_rx_rings;
 	bool in_default_affinity;
 	bool preferred_mask_change_by_cpuhp;
-	uint8_t reo_cpu_map[8];
+	uint8_t reo_cpu_map[MAX_REO_DEST_RINGS];
 };
 
 #ifdef WLAN_DP_LOAD_BALANCE_SUPPORT

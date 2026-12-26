@@ -1,7 +1,6 @@
 /*
  * Copyright (c) 2016-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
- *
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -65,6 +64,7 @@
 
 #ifdef WLAN_FEATURE_11BE_MLO_ADV_FEATURE
 #include <wlan_mlo_mgr_link_switch.h>
+#include <wlan_mlo_link_recfg.h>
 #endif
 
 /* Number of dev type: Direct attach and Offload */
@@ -522,10 +522,13 @@ enum wlan_mlme_cfg_id;
  * @target_if_mlo_setup_req: MLO setup request
  * @target_if_mlo_ready: MLO ready event
  * @target_if_mlo_teardown_req: MLO teardown
+ * @target_if_get_psoc_target_type: API to get Target type
  * @vdev_send_set_mac_addr: API to send set MAC address request to FW
  * @vdev_peer_set_param_send: API to send peer param to FW
  * @sap_suspend_param_send: API to send SAP vdev suspend param
  * @is_sap_suspend_support_enabled: API to check SAP vdev suspend support
+ * @mlme_vdev_rt_lock_release: API to release rl lock
+ * @vdev_tm_param_send: API to send traffic monitoring params
  */
 struct wlan_lmac_if_mlme_tx_ops {
 	uint32_t (*get_wifi_iface_id) (struct wlan_objmgr_pdev *pdev);
@@ -620,6 +623,10 @@ struct wlan_lmac_if_mlme_tx_ops {
 	QDF_STATUS (*target_if_mlo_teardown_req)(struct wlan_objmgr_pdev *pdev,
 						 uint32_t grp_id, bool reset,
 						 bool standby_active);
+	QDF_STATUS (*target_if_get_psoc_target_type)(
+						struct wlan_objmgr_psoc *psoc,
+						uint32_t *target_type);
+
 #endif
 #ifdef WLAN_FEATURE_DYNAMIC_MAC_ADDR_UPDATE
 QDF_STATUS (*vdev_send_set_mac_addr)(struct qdf_mac_addr mac_addr,
@@ -635,6 +642,11 @@ QDF_STATUS (*vdev_send_set_mac_addr)(struct qdf_mac_addr mac_addr,
 				struct vdev_suspend_params *param);
 	bool (*is_sap_suspend_support_enabled)
 				(struct wlan_objmgr_vdev *vdev);
+	QDF_STATUS (*mlme_vdev_rt_lock_release)(
+				struct wlan_objmgr_vdev *vdev);
+	QDF_STATUS (*vdev_tm_param_send)
+				(struct wlan_objmgr_vdev *vdev,
+				 struct traffic_monitoring_params *param);
 
 };
 
@@ -871,6 +883,9 @@ struct wlan_lmac_if_wifi_radar_tx_ops {
  * @cfr_config_rcc: Function to set the Repetitive channel capture params
  * @cfr_start_lut_timer: Function to start timer to flush aged-out LUT entries
  * @cfr_stop_lut_timer: Function to stop timer to flush aged-out LUT entries
+ * @cfr_start_report_interval_timer: Function to start timer to send last entry
+ * @cfr_stop_report_interval_timer: Function to stop timer to stop send
+ * last entry
  * @cfr_default_ta_ra_cfg: Function to configure default values for TA_RA mode
  * @cfr_dump_lut_enh: Function to dump LUT entries
  * @cfr_rx_tlv_process: Function to process PPDU status TLVs
@@ -895,6 +910,8 @@ struct wlan_lmac_if_cfr_tx_ops {
 				     struct cfr_rcc_param *params);
 	void (*cfr_start_lut_timer)(struct wlan_objmgr_pdev *pdev);
 	void (*cfr_stop_lut_timer)(struct wlan_objmgr_pdev *pdev);
+	void (*cfr_start_report_interval_timer)(struct wlan_objmgr_pdev *pdev);
+	void (*cfr_stop_report_interval_timer)(struct wlan_objmgr_pdev *pdev);
 	void (*cfr_default_ta_ra_cfg)(struct cfr_rcc_param *params,
 				      bool allvalid, uint16_t reset_cfg);
 	void (*cfr_dump_lut_enh)(struct wlan_objmgr_pdev *pdev);
@@ -1213,6 +1230,16 @@ struct wlan_lmac_if_ftm_rx_ops {
  * 6GHz 80p80 channel.
  * @is_freq_80p80_supported: Callback function to check if the given primary
  * frequency supports 80P80 mode of operation.
+ * @register_c2c_detect_event_handler: Pointer to register c2c
+ *                                     detect event handler
+ * @unregister_c2c_detect_event_handler: Pointer to unregister c2c detect
+ *                                 event handler
+ * @txpb_send_dma_addr: Callback function to send DMA address
+ * @register_txpb_event_handler: Callback function to register
+ * Tx powerboost events
+ * @unregister_txpb_event_handler: Callback function to unregister
+ * Tx powerboost events
+ * @txpb_send_inference_cmd: Callback function to send inference command
  */
 struct wlan_lmac_if_reg_tx_ops {
 	QDF_STATUS (*register_master_handler)(struct wlan_objmgr_psoc *psoc,
@@ -1257,6 +1284,12 @@ struct wlan_lmac_if_reg_tx_ops {
 	QDF_STATUS (*init_dfs_nol)(struct wlan_objmgr_pdev *pdev);
 	QDF_STATUS (*get_opclass_tbl_idx)(struct wlan_objmgr_pdev *pdev,
 					  uint8_t *opclass_tbl_idx);
+#if defined(CONFIG_REG_CLIENT) && defined(CONFIG_BAND_6GHZ)
+	QDF_STATUS (*register_c2c_detect_event_handler)(
+			struct wlan_objmgr_psoc *psoc, void *arg);
+	QDF_STATUS (*unregister_c2c_detect_event_handler)(
+			struct wlan_objmgr_psoc *psoc, void *arg);
+#endif
 #ifdef CONFIG_AFC_SUPPORT
 	QDF_STATUS (*send_afc_ind)(struct wlan_objmgr_psoc *psoc,
 				   uint8_t pdev_id,
@@ -1272,7 +1305,7 @@ struct wlan_lmac_if_reg_tx_ops {
 				       qdf_freq_t primary_freq,
 				       qdf_freq_t cen320,
 				       uint16_t punc_pattern, uint16_t bw,
-				       int16_t *min_psd);
+				       int16_t *min_psd, bool is_twice_power);
 #endif
 	bool (*is_chip_11be)(struct wlan_objmgr_psoc *psoc,
 			     uint16_t phy_id);
@@ -1288,6 +1321,16 @@ struct wlan_lmac_if_reg_tx_ops {
 	bool (*is_80p80_supported)(struct wlan_objmgr_pdev *pdev);
 	bool (*is_freq_80p80_supported)(struct wlan_objmgr_pdev *pdev,
 					qdf_freq_t freq);
+#ifdef FEATURE_WLAN_TX_POWERBOOST
+	QDF_STATUS (*txpb_send_dma_addr)(struct wlan_objmgr_pdev *pdev,
+				   struct reg_pdev_pb_dma_buf *dma);
+	QDF_STATUS (*txpb_send_inference_cmd)(struct wlan_objmgr_pdev *pdev,
+				   struct reg_txpb_cmd_params *params);
+	QDF_STATUS (*register_txpb_event_handler)(struct wlan_objmgr_psoc *psoc,
+						 void *arg);
+	QDF_STATUS (*unregister_txpb_event_handler)
+				(struct wlan_objmgr_psoc *psoc, void *arg);
+#endif
 };
 
 /**
@@ -1546,7 +1589,7 @@ struct wlan_lmac_if_dbam_rx_ops {
 
 /**
  * struct wlan_lmac_if_sched_mode_rx_ops - defines southbound rx callback for
- * sched mode of deteministic scheduler
+ * sched mode of deterministic scheduler
  * @sched_mode_probe_resp_handler: function pointer to rx sched mode response
  * event from FW.
  */
@@ -1679,6 +1722,9 @@ struct wlan_lmac_if_son_rx_ops {
  * @send_vdev_pause: function to send MLO vdev pause to FW
  * @peer_ptqm_migrate_send: API to send peer ptqm migration request to FW
  * @send_mlo_link_switch_cnf_cmd: Send link switch status to FW
+ * @send_mlo_link_recfg_complete_cmd: Send link recfg complete to FW
+ * @send_link_reconfig_req_params_cmd: send link reconfig command to FW
+ * @send_mlo_ttlm_complete_cmd: Send TTLM complete cmd to FW
  * @send_wsi_link_info_cmd: send WSI link stats to FW
  */
 struct wlan_lmac_if_mlo_tx_ops {
@@ -1711,10 +1757,25 @@ struct wlan_lmac_if_mlo_tx_ops {
 	QDF_STATUS
 	(*send_mlo_link_switch_cnf_cmd)(struct wlan_objmgr_psoc *psoc,
 					struct wlan_mlo_link_switch_cnf *params);
+	QDF_STATUS
+	(*send_mlo_link_recfg_complete_cmd)(
+			struct wlan_objmgr_psoc *psoc,
+			struct wlan_mlo_link_recfg_complete_params *params);
+
+	QDF_STATUS (*send_link_reconfig_req_params_cmd)(
+			struct wlan_objmgr_psoc *psoc,
+			struct wlan_mlo_link_recfg_req *param);
+
+	QDF_STATUS
+	(*send_mlo_ttlm_complete_cmd)(
+			struct wlan_objmgr_psoc *psoc,
+			struct wlan_mlo_ttlm_complete_params *params);
+
 #endif /* WLAN_FEATURE_11BE_MLO_ADV_FEATURE */
 	QDF_STATUS (*send_wsi_link_info_cmd)(
 				struct wlan_objmgr_pdev *pdev,
 				struct mlo_wsi_link_stats *param);
+
 };
 
 typedef void (*trace_link_set_active_cb_type)(
@@ -1734,6 +1795,10 @@ typedef void (*trace_link_set_active_cb_type)(
  * switch request params from FW to host.
  * @mlo_link_state_switch_event_handler: Function pointer to handle link state
  * switch event
+ * @mlo_link_recfg_indication_event_handler: function to handle link recfg
+ * event
+ * @mlo_mgr_link_recfg_req_cmd_handler: function to receive user link reconfig
+ * req
  * @trace_link_set_active_cb: callback to trace the set link command and event
  */
 struct wlan_lmac_if_mlo_rx_ops {
@@ -1764,6 +1829,14 @@ struct wlan_lmac_if_mlo_rx_ops {
 	QDF_STATUS
 	(*mlo_link_state_switch_event_handler)(struct wlan_objmgr_psoc *psoc,
 					       struct mlo_link_switch_state_info *info);
+	QDF_STATUS
+	(*mlo_link_recfg_indication_event_handler)(
+			struct wlan_objmgr_psoc *psoc,
+			struct wlan_mlo_link_recfg_ind_param *evt_params);
+	QDF_STATUS
+	(*mlo_mgr_link_recfg_req_cmd_handler) (
+			struct wlan_objmgr_psoc *psoc,
+			struct mlo_link_recfg_user_req_params *params);
 #endif /* WLAN_FEATURE_11BE_MLO_ADV_FEATURE */
 	trace_link_set_active_cb_type trace_link_set_active_cb;
 };
@@ -2154,6 +2227,8 @@ struct wlan_lmac_if_mgmt_txrx_rx_ops {
  *		rate2power update response from fw.
  * @reg_is_5dot9_ghz_supported: Function pointer to get the 5.9GHz support
  * information.
+ * @c2c_detect_evt_handler: Pointer to C2C detect event handler.
+ * @txpb_event_handler: Tx powerboost event handler
  */
 struct wlan_lmac_if_reg_rx_ops {
 	QDF_STATUS (*master_list_handler)(struct cur_regulatory_info
@@ -2161,6 +2236,10 @@ struct wlan_lmac_if_reg_rx_ops {
 #ifdef CONFIG_BAND_6GHZ
 	QDF_STATUS (*master_list_ext_handler)(struct cur_regulatory_info
 					      *reg_info);
+#ifdef CONFIG_REG_CLIENT
+	QDF_STATUS (*c2c_detect_evt_handler)(struct wlan_objmgr_psoc *psoc,
+					     bool indoor_ap_found);
+#endif
 #ifdef CONFIG_AFC_SUPPORT
 	QDF_STATUS (*afc_event_handler)(struct afc_regulatory_info *afc_info);
 #endif
@@ -2249,6 +2328,10 @@ struct wlan_lmac_if_reg_rx_ops {
 			struct wlan_objmgr_psoc *psoc,
 			uint32_t pdev_id);
 	bool (*reg_is_5dot9_ghz_supported)(struct wlan_objmgr_psoc *psoc);
+#ifdef FEATURE_WLAN_TX_POWERBOOST
+	QDF_STATUS (*txpb_event_handler)(struct wlan_objmgr_psoc *psoc,
+		struct reg_txpb_evt_params *param);
+#endif
 };
 
 #ifdef CONVERGED_P2P_ENABLE
@@ -2475,6 +2558,8 @@ struct wlan_lmac_if_wifi_radar_rx_ops {
  * struct wlan_lmac_if_cfr_rx_ops - CFR south bound rx function pointers
  * @cfr_support_set: Set the CFR support based on FW advert
  * @cfr_info_send: Send cfr info to upper layers
+ * @cfr_info_send_v3: cfr info for version 3
+ * @cfr_send_stop: cfr stop cb
  * @cfr_capture_count_support_set: Set the capture_count support based on FW
  * advert
  * @cfr_mo_marking_support_set: Set MO marking supported based on FW advert
@@ -2485,6 +2570,12 @@ struct wlan_lmac_if_cfr_rx_ops {
 	uint32_t (*cfr_info_send)(struct wlan_objmgr_pdev *pdev, void *head,
 				  size_t hlen, void *data, size_t dlen,
 				  void *tail, size_t tlen);
+	uint32_t (*cfr_info_send_v3)(struct wlan_objmgr_pdev *pdev,
+				     struct csi_cfr_header header,
+				     void *data, size_t dlen,
+				     struct cfr_info_v3 cfr_info);
+	uint32_t (*cfr_send_stop)(struct wlan_objmgr_pdev *pdev,
+				  uint32_t reason);
 	QDF_STATUS (*cfr_capture_count_support_set)(
 			struct wlan_objmgr_psoc *psoc, uint32_t value);
 	QDF_STATUS (*cfr_mo_marking_support_set)(struct wlan_objmgr_psoc *psoc,

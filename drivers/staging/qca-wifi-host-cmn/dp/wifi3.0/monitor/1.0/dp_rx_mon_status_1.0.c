@@ -675,8 +675,8 @@ dp_rx_mon_status_srng_process(struct dp_soc *soc, struct dp_intr *int_ctx,
 			 !hal_srng_initialized(mon_status_srng))) {
 
 		QDF_TRACE(QDF_MODULE_ID_TXRX, QDF_TRACE_LEVEL_ERROR,
-			"%s %d : HAL Monitor Status Ring Init Failed -- %pK",
-			__func__, __LINE__, mon_status_srng);
+			"%s %d : HAL Monitor Status Ring Init Failed (mac_id = %d) -- %pK",
+			__func__, __LINE__, mac_id, mon_status_srng);
 		return work_done;
 	}
 
@@ -687,6 +687,7 @@ dp_rx_mon_status_srng_process(struct dp_soc *soc, struct dp_intr *int_ctx,
 	if (qdf_unlikely(dp_srng_access_start(int_ctx, soc, mon_status_srng)))
 		goto done;
 
+	hal_srng_update_ring_usage_wm_no_lock(soc->hal_soc, mon_status_srng);
 	/* mon_status_ring_desc => WBM_BUFFER_RING STRUCT =>
 	 * BUFFER_ADDR_INFO STRUCT
 	 */

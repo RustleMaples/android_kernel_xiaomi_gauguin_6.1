@@ -245,13 +245,15 @@ struct pdev_scan_info {
  * @pno_in_progress: pno in progress
  * @scan_disabled: if scan is disabled for this vdev
  * @first_scan_done: Whether its the first scan or not for this particular vdev.
+ * @nlo_complete_time: PNO complete time
  * @is_obbs_scan_enabled: flag to check if obss scan is enabled
  */
 struct scan_vdev_obj {
 	bool pno_match_evt_received;
 	bool pno_in_progress;
 	uint32_t scan_disabled;
-	bool first_scan_done;;
+	bool first_scan_done;
+	qdf_time_t nlo_complete_time;
 	bool is_obbs_scan_enabled;
 };
 

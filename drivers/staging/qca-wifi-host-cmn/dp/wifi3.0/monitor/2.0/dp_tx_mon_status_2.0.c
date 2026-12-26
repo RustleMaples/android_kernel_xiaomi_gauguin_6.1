@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -67,7 +67,6 @@ dp_tx_mon_status_free_packet_buf(struct dp_pdev *pdev,
 		if (hal_txmon_is_mon_buf_addr_tlv(pdev->soc->hal_soc, tx_tlv)) {
 			struct dp_mon_desc *mon_desc = NULL;
 			qdf_frag_t packet_buffer = NULL;
-			uint32_t cookie_2;
 
 			mon_buf_tx_tlv = ((uint8_t *)tx_tlv +
 					  HAL_RX_TLV_HDR_SIZE);
@@ -75,15 +74,9 @@ dp_tx_mon_status_free_packet_buf(struct dp_pdev *pdev,
 						       mon_buf_tx_tlv,
 						       &packet_info);
 
-			mon_desc = dp_mon_get_desc_addr(packet_info.sw_cookie);
-			cookie_2 = DP_MON_GET_COOKIE(packet_info.sw_cookie);
+			mon_desc = (struct dp_mon_desc *)(uintptr_t)packet_info.sw_cookie;
 
 			qdf_assert_always(mon_desc);
-
-			if (mon_desc->cookie_2 != cookie_2) {
-				qdf_err("duplicate cookie found mon_desc:%pK", mon_desc);
-				qdf_assert_always(0);
-			}
 
 			if (mon_desc->magic != DP_MON_DESC_MAGIC)
 				qdf_assert_always(0);
@@ -861,7 +854,7 @@ dp_tx_mon_generate_mu_block_ack_frm(struct dp_pdev *pdev,
 		return;
 
 	/* Only the last user should proceed with the rest of this function */
-	user_id = TXMON_PPDU_HAL(tx_ppdu_info, cur_usr_idx);
+	user_id = TXMON_PPDU_HAL(tx_ppdu_info, ba_user_id);
 	if (user_id != num_users - 1)
 		return;
 
@@ -919,7 +912,7 @@ dp_tx_mon_generate_block_ack_frm(struct dp_pdev *pdev,
 	struct ieee80211_ctlframe_addr2 *wh_addr2 = NULL;
 	qdf_nbuf_t mpdu_nbuf = NULL;
 	uint8_t *frm = NULL;
-	uint8_t user_id = TXMON_PPDU_HAL(tx_ppdu_info, cur_usr_idx);
+	uint8_t user_id = TXMON_PPDU_HAL(tx_ppdu_info, ba_user_id);
 	uint32_t ba_bitmap_sz = TXMON_PPDU_USR(tx_ppdu_info,
 					       user_id, ba_bitmap_sz);
 	uint8_t frm_ctl;
@@ -1158,6 +1151,7 @@ dp_tx_mon_generate_prot_frm(struct dp_pdev *pdev,
 	case TXMON_MEDIUM_NO_PROTECTION:
 	{
 		/* no protection frame - do nothing */
+		TXMON_PPDU_HAL(tx_ppdu_info, is_used) = 0;
 		break;
 	}
 	case TXMON_MEDIUM_RTS_LEGACY:
@@ -1289,7 +1283,12 @@ void dp_tx_mon_free_last_mpdu_q(struct dp_pdev_tx_monitor_be *tx_mon_be,
 	uint32_t num_frag = 0;
 
 	usr_mpdu_q = &TXMON_PPDU_USR(tx_data_ppdu_info, usr_idx, mpdu_q);
+	if (!usr_mpdu_q)
+		return;
+
 	mpdu_nbuf = qdf_nbuf_queue_remove_last(usr_mpdu_q);
+	if (!mpdu_nbuf)
+		return;
 
 	num_frag = qdf_nbuf_get_nr_frags_in_fraglist(mpdu_nbuf);
 	tx_mon_be->stats.pkt_buf_drop += num_frag;
@@ -1413,14 +1412,11 @@ dp_tx_mon_update_ppdu_info_status(struct dp_pdev *pdev,
 		struct dp_mon_desc *mon_desc = NULL;
 		qdf_frag_t packet_buffer = NULL;
 		uint32_t end_offset = 0;
-		uint32_t cookie_2;
 
 		tx_status_info = &tx_mon_be->data_status_info;
 		/* update buffer from packet info */
 		packet_info = &TXMON_PPDU_HAL(tx_data_ppdu_info, packet_info);
 		mon_desc = (struct dp_mon_desc *)(uintptr_t)packet_info->sw_cookie;
-		mon_desc = dp_mon_get_desc_addr(packet_info->sw_cookie);
-		cookie_2 = DP_MON_GET_COOKIE(packet_info->sw_cookie);
 
 		qdf_assert_always(mon_desc);
 
@@ -1430,10 +1426,6 @@ dp_tx_mon_update_ppdu_info_status(struct dp_pdev *pdev,
 		qdf_assert_always(mon_desc->buf_addr);
 		tx_mon_be->stats.pkt_buf_recv++;
 
-		if (mon_desc->cookie_2 != cookie_2) {
-			mon_mac->rx_mon_stats.dup_mon_sw_desc++;
-			qdf_assert_always(0);
-		}
 		if (!mon_desc->unmapped) {
 			qdf_mem_unmap_page(pdev->soc->osdev,
 					   (qdf_dma_addr_t)mon_desc->paddr,

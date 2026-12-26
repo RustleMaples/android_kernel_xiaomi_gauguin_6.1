@@ -29,6 +29,8 @@
 #define SET_HT_MCS3(mcs) do { \
 	mcs[0] = 0x0f;        \
 	mcs[1] = 0x00;        \
+	mcs[2] = 0x00;        \
+	mcs[3] = 0x00;        \
 	} while(0)
 
 wlan_bs_req_id
@@ -88,7 +90,8 @@ wlan_ll_sap_switch_bearer_on_sta_connect_start(struct wlan_objmgr_psoc *psoc,
 
 	ll_lt_sap_vdev_id = wlan_policy_mgr_get_ll_lt_sap_vdev_id(psoc);
 	/* LL_LT SAP is not present, bearer switch is not required */
-	if (ll_lt_sap_vdev_id == WLAN_INVALID_VDEV_ID)
+	if (ll_lt_sap_vdev_id == WLAN_INVALID_VDEV_ID ||
+	    ll_lt_sap_vdev_id >= WLAN_UMAC_PSOC_MAX_VDEVS)
 		return status;
 	vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc, ll_lt_sap_vdev_id,
 						    WLAN_LL_SAP_ID);
@@ -293,9 +296,8 @@ qdf_freq_t wlan_get_ll_lt_sap_restart_freq(struct wlan_objmgr_pdev *pdev,
 	} else if (wlan_reg_is_passive_for_freq(pdev, chan_freq))  {
 		*csa_reason = CSA_REASON_CHAN_PASSIVE;
 		goto get_new_ll_lt_sap_freq;
-	} else if (!policy_mgr_is_sap_freq_allowed(psoc,
-				wlan_get_opmode_from_vdev_id(pdev, vdev_id),
-				chan_freq)) {
+	} else if (!policy_mgr_is_unsafe_freq_allowed(psoc, vdev_id,
+						      chan_freq)) {
 		*csa_reason = CSA_REASON_UNSAFE_CHANNEL;
 		goto get_new_ll_lt_sap_freq;
 	} else if (policy_mgr_is_ll_lt_sap_restart_required(psoc, chan_freq)) {

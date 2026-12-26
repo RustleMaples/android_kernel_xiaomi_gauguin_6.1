@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -43,6 +43,7 @@
 #include "dph_global.h"
 #include "parser_api.h"
 #include "wma_if.h"
+#include "wlan_mlo_link_recfg.h"
 
 #define LINK_TEST_DEFER 1
 
@@ -359,7 +360,7 @@ void lim_process_mlm_start_cnf(struct mac_context *mac_ctx, uint32_t *msg_buf);
 
 void lim_get_random_bssid(struct mac_context *mac, uint8_t *data);
 
-/* Function to handle HT and HT IE CFG parameter intializations */
+/* Function to handle HT and HT IE CFG parameter initializations */
 void handle_ht_capabilityand_ht_info(struct mac_context *mac,
 				     struct pe_session *pe_session);
 
@@ -496,6 +497,10 @@ void
 lim_process_ml_reconfig(struct mac_context *mac_ctx,
 			struct pe_session *session,
 			uint8_t *rx_pkt_info);
+
+bool lim_is_same_mld_addr(struct mac_context *mac_ctx,
+			  struct pe_session *session,
+			  struct sSirProbeRespBeacon *bcn_ptr);
 #else
 static inline
 void lim_process_beacon_mlo(struct mac_context *mac_ctx,
@@ -516,6 +521,14 @@ lim_process_ml_reconfig(struct mac_context *mac_ctx,
 			struct pe_session *session,
 			uint8_t *rx_pkt_info)
 {
+}
+
+static inline
+bool lim_is_same_mld_addr(struct mac_context *mac_ctx,
+			  struct pe_session *session,
+			  struct sSirProbeRespBeacon *bcn_ptr)
+{
+	return true;
 }
 #endif
 
@@ -658,11 +671,12 @@ QDF_STATUS lim_send_mlm_assoc_ind(struct mac_context *mac,
  * pe_roam_synch_callback() upon Re/Association Response frame reception or
  * roam synch indication with reassociation response frame is received.
  *
- * Return: None
+ * Return: QDF_STATUS
  */
-void lim_process_assoc_rsp_frame(struct mac_context *mac, uint8_t *rx_pkt_info,
-				 uint32_t reassoc_frame_len, uint8_t subtype,
-				 struct pe_session *pe_session);
+QDF_STATUS
+lim_process_assoc_rsp_frame(struct mac_context *mac, uint8_t *rx_pkt_info,
+			    uint32_t reassoc_frame_len, uint8_t subtype,
+			    struct pe_session *pe_session);
 
 void lim_process_disassoc_frame(struct mac_context *, uint8_t *, struct pe_session *);
 
@@ -724,9 +738,31 @@ void lim_process_action_frame_no_session(struct mac_context *mac, uint8_t *pRxMe
 
 void lim_populate_mac_header(struct mac_context *, uint8_t *, uint8_t, uint8_t,
 				      tSirMacAddr, tSirMacAddr);
-QDF_STATUS lim_send_probe_req_mgmt_frame(struct mac_context *, tSirMacSSid *,
-					 tSirMacAddr, qdf_freq_t, tSirMacAddr,
-					 uint32_t, uint16_t *, uint8_t *);
+
+/**
+ * lim_send_probe_req_mgmt_frame() - send probe request management frame
+ * @mac_ctx: Pointer to Global MAC structure
+ * @pesession: Pointer to session
+ * @additional_ielen: if non-zero, include additional_ie in the Probe Request
+ *                   frame
+ * @additional_ie: if additional_ielen is non zero, include this field in the
+ *                Probe Request frame
+ *
+ * This function is called by various LIM modules to send Probe Request frame
+ * during active scan/learn phase.
+ * Probe request is sent out in the following scenarios:
+ * --heartbeat failure:  session needed
+ * --join req:           session needed
+ * --foreground scan:    no session
+ * --background scan:    no session
+ * --sch_beacon_processing:  to get EDCA parameters:  session needed
+ *
+ * Return: QDF_STATUS (QDF_STATUS_SUCCESS on success and error codes otherwise)
+ */
+QDF_STATUS lim_send_probe_req_mgmt_frame(struct mac_context *mac_ctx,
+					 struct pe_session *pesession,
+					 uint16_t *additional_ielen,
+					 uint8_t *additional_ie);
 
 /**
  * lim_send_probe_rsp_mgmt_frame() - Send probe response
@@ -924,9 +960,10 @@ void lim_send_mscs_req_action_frame(struct mac_context *mac,
  * @aid: Association ID
  * @peer_addr: Mac address of requesting peer
  * @subtype: Assoc/Reassoc
- * @sta: Pointer to station node
- * @pe_session: PE session id.
+ * @in_sta: Pointer to station node
+ * @in_pe_session: PE session id.
  * @tx_complete: Need tx complete callback or not
+ * @mld_addr: mld address
  *
  * Builds and sends association response frame to the requesting peer.
  *
@@ -936,8 +973,9 @@ void
 lim_send_assoc_rsp_mgmt_frame(
 	struct mac_context *mac_ctx,
 	uint16_t status_code, uint16_t aid, tSirMacAddr peer_addr,
-	uint8_t subtype, tpDphHashNode sta, struct pe_session *pe_session,
-	bool tx_complete);
+	uint8_t subtype, tpDphHashNode in_sta,
+	struct pe_session *in_pe_session,
+	bool tx_complete, struct qdf_mac_addr *mld_addr);
 
 void lim_send_disassoc_mgmt_frame(struct mac_context *, uint16_t, tSirMacAddr,
 				  struct pe_session *, bool waitForAck);
@@ -1117,6 +1155,23 @@ static inline void lim_update_tdls_set_state_for_fw(struct pe_session
 
 static inline void lim_update_tdls_2g_bw(struct pe_session *session)
 {
+}
+
+static inline QDF_STATUS lim_process_tdls_add_sta_rsp(struct mac_context *mac,
+						      void *msg,
+						      struct pe_session *pe_session)
+{
+	return QDF_STATUS_SUCCESS;
+}
+
+static inline QDF_STATUS lim_send_sme_tdls_add_sta_rsp(struct mac_context *mac,
+						       uint8_t vdev_id,
+						       tSirMacAddr peer_mac,
+						       uint8_t update,
+						       tDphHashNode *sta,
+						       uint8_t status)
+{
+	return QDF_STATUS_SUCCESS;
 }
 #endif
 
@@ -1654,6 +1709,23 @@ QDF_STATUS
 lim_send_epcs_action_teardown_frame(struct wlan_objmgr_vdev *vdev,
 				    uint8_t *peer_mac,
 				    struct wlan_action_frame_args *args);
+
+/**
+ * lim_send_link_recfg_action_req_frame() - Send Link Reconfiguration
+ * action frame
+ * @vdev_id: vdev id
+ * @peer_mac: Peer mac addr
+ * @args: Pointer to action frame args
+ * @req: Link reconfig request
+ *
+ * Return: 0 for success, non-zero for failure
+ */
+QDF_STATUS
+lim_send_link_recfg_action_req_frame(uint8_t vdev_id,
+				     uint8_t *peer_mac,
+				     struct wlan_action_frame_args *args,
+				     struct mlo_link_recfg_state_req *req);
+
 #else
 static inline QDF_STATUS
 lim_send_t2lm_action_rsp_frame(struct mac_context *mac_ctx,
@@ -1670,6 +1742,15 @@ lim_send_t2lm_action_req_frame(struct wlan_objmgr_vdev *vdev,
 			       struct wlan_action_frame_args *args,
 			       struct wlan_t2lm_onging_negotiation_info *t2lm_neg,
 			       uint8_t token)
+{
+	return QDF_STATUS_SUCCESS;
+}
+
+static inline QDF_STATUS
+lim_send_link_recfg_action_req_frame(uint8_t vdev_id,
+				     uint8_t *peer_mac,
+				     struct wlan_action_frame_args *args,
+				     struct mlo_link_recfg_state_req *req)
 {
 	return QDF_STATUS_SUCCESS;
 }
@@ -1855,6 +1936,15 @@ lim_pasn_peer_del_all_resp_vdev_delete_resume(struct mac_context *mac,
 					      struct wlan_objmgr_vdev *vdev)
 {}
 #endif
+
+/**
+ * lim_continue_bss_peer_create() - Continue bss peer create after
+ * deleting the existing ranging peer.
+ * @req: Peer create request pointer
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS lim_continue_bss_peer_create(struct cm_peer_create_req *req);
 
 /**
  * lim_send_peer_create_resp() -  Send peer create response

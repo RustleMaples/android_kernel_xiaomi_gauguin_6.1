@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -229,6 +229,49 @@ QDF_STATUS ucfg_mlme_set_ht_cap_info(struct wlan_objmgr_psoc *psoc,
 				     ht_cap_info)
 {
 	return wlan_mlme_set_ht_cap_info(psoc, ht_cap_info);
+}
+
+/**
+ * ucfg_mlme_get_ht_rx_stbc_orig() - Get the original(target/ini resolved)
+ * HT RX STBC capability, unaffected by runtime rx_stbc toggles
+ * @psoc: pointer to psoc object
+ * @value: pointer to the value which will be filled for the caller
+ *
+ * Inline UCFG API to be used by HDD/OSIF callers
+ *
+ * Return: QDF Status
+ */
+static inline
+QDF_STATUS ucfg_mlme_get_ht_rx_stbc_orig(struct wlan_objmgr_psoc *psoc,
+					 bool *value)
+{
+	return wlan_mlme_get_ht_rx_stbc_orig(psoc, value);
+}
+
+/**
+ * ucfg_mlme_set_ht_rx_stbc_orig() - Set the original(target/ini resolved)
+ * HT RX STBC capability
+ * @psoc: pointer to psoc object
+ * @value: data to be set
+ *
+ * Inline UCFG API to be used by HDD/OSIF callers
+ *
+ * Return: QDF Status
+ */
+static inline
+QDF_STATUS ucfg_mlme_set_ht_rx_stbc_orig(struct wlan_objmgr_psoc *psoc,
+					 bool value)
+{
+	return wlan_mlme_set_ht_rx_stbc_orig(psoc, value);
+}
+
+static inline
+QDF_STATUS ucfg_disable_dynamic_smps(struct wlan_objmgr_psoc *psoc)
+{
+	wlan_mlme_disable_ht_dynamic_smps(psoc);
+	wlan_mlme_disable_he_dynamic_smps(psoc);
+
+	return QDF_STATUS_SUCCESS;
 }
 
 /**
@@ -985,6 +1028,18 @@ QDF_STATUS ucfg_mlme_get_num_11ag_tx_chains(struct wlan_objmgr_psoc *psoc,
 }
 
 /**
+ * ucfg_mlme_get_num_max_sap_bss() - get max sap bss supported
+ * @psoc: pointer to psoc object
+ *
+ * Return: max sap bss supported
+ */
+static inline uint8_t
+ucfg_mlme_get_num_max_sap_bss(struct wlan_objmgr_psoc *psoc)
+{
+	return wlan_mlme_get_num_max_sap_bss(psoc);
+}
+
+/**
  * ucfg_mlme_get_bt_chain_separation_flag() - bt chain separation enable/disable
  * @psoc: pointer to psoc object
  * @value: Value that needs to be got for the caller
@@ -1024,6 +1079,20 @@ static inline
 bool ucfg_mlme_is_chain_mask_supported(struct wlan_objmgr_psoc *psoc)
 {
 	return wlan_mlme_is_chain_mask_supported(psoc);
+}
+
+static inline
+QDF_STATUS ucfg_mlme_set_chain_mask(struct wlan_objmgr_psoc *psoc,
+				    uint8_t tx_mask, uint8_t rx_mask)
+{
+	return wlan_mlme_set_chain_mask(psoc, tx_mask, rx_mask);
+}
+
+static inline
+QDF_STATUS ucfg_mlme_get_chain_mask(struct wlan_objmgr_psoc *psoc,
+				    uint8_t *tx_mask, uint8_t *rx_mask)
+{
+	return wlan_mlme_get_chain_mask(psoc, tx_mask, rx_mask);
 }
 
 /*
@@ -1202,6 +1271,19 @@ ucfg_mlme_get_fine_time_meas_cap(struct wlan_objmgr_psoc *psoc,
 QDF_STATUS
 ucfg_mlme_set_fine_time_meas_cap(struct wlan_objmgr_psoc *psoc,
 				 uint32_t fine_time_meas_cap);
+
+/**
+ * ucfg_mlme_is_rtt_bw_downgrade_enabled() - Check whether RTT dynamic
+ * bandwidth downgrade capability is enabled
+ * @psoc: pointer to psoc object
+ * @is_rtt_bw_downgrade_enabled: Pointer to the value which will be
+ * filled for the caller
+ *
+ * Return: QDF Status
+ */
+QDF_STATUS
+ucfg_mlme_is_rtt_bw_downgrade_enabled(struct wlan_objmgr_psoc *psoc,
+				      bool *is_rtt_bw_downgrade_enabled);
 
 /**
  * ucfg_mlme_get_pmkid_modes() - Get PMKID modes
@@ -1625,6 +1707,9 @@ QDF_STATUS
 ucfg_mlme_set_fast_roam_in_concurrency_enabled(struct wlan_objmgr_psoc *psoc,
 					       bool val);
 
+bool
+ucfg_mlme_is_roaming_offload_enabled(struct wlan_objmgr_psoc *psoc);
+
 /**
  * ucfg_mlme_get_wmi_wq_watchdog_timeout() - Get timeout for wmi watchdog bite
  * @psoc: pointer to psoc object
@@ -2024,7 +2109,7 @@ QDF_STATUS ucfg_mlme_get_go_force_11n_for_11ac(struct wlan_objmgr_psoc
 }
 
 /**
- * ucfg_mlme_is_sap_11ac_override() - Override 11ac bandwdith for SAP
+ * ucfg_mlme_is_sap_11ac_override() - Override 11ac bandwidth for SAP
  *
  * @psoc: pointer to psoc object
  * @value: Value that needs to be set from the caller
@@ -2039,7 +2124,7 @@ QDF_STATUS ucfg_mlme_is_sap_11ac_override(struct wlan_objmgr_psoc *psoc,
 }
 
 /**
- * ucfg_mlme_is_go_11ac_override() - Override 11ac bandwdith for P2P GO
+ * ucfg_mlme_is_go_11ac_override() - Override 11ac bandwidth for P2P GO
  *
  * @psoc: pointer to psoc object
  * @value: pointer to the value which will be filled for the caller
@@ -2054,7 +2139,7 @@ QDF_STATUS ucfg_mlme_is_go_11ac_override(struct wlan_objmgr_psoc *psoc,
 }
 
 /**
- * ucfg_mlme_set_sap_11ac_override() - Set override 11ac bandwdith for SAP
+ * ucfg_mlme_set_sap_11ac_override() - Set override 11ac bandwidth for SAP
  *
  * @psoc: pointer to psoc object
  * @value: Value that needs to be set from the caller
@@ -2069,7 +2154,7 @@ QDF_STATUS ucfg_mlme_set_sap_11ac_override(struct wlan_objmgr_psoc *psoc,
 }
 
 /**
- * ucfg_mlme_set_go_11ac_override() - Set override 11ac bandwdith for P2P GO
+ * ucfg_mlme_set_go_11ac_override() - Set override 11ac bandwidth for P2P GO
  *
  * @psoc: pointer to psoc object
  * @value: pointer to the value which will be filled for the caller
@@ -2489,6 +2574,22 @@ static inline QDF_STATUS
 ucfg_mlme_cfg_get_vht_rx_stbc(struct wlan_objmgr_psoc *psoc, bool *value)
 {
 	return wlan_mlme_cfg_get_vht_rx_stbc(psoc, value);
+}
+
+/**
+ * ucfg_mlme_cfg_get_vht_rx_stbc_orig() - gets the original(target/ini
+ * resolved) vht rx stbc capability, unaffected by runtime rx_stbc toggles
+ * @psoc: psoc context
+ * @value: pointer to get required data
+ *
+ * Inline UCFG API to be used by HDD/OSIF callers
+ *
+ * Return: QDF_STATUS_SUCCESS or QDF_STATUS_FAILURE
+ */
+static inline QDF_STATUS
+ucfg_mlme_cfg_get_vht_rx_stbc_orig(struct wlan_objmgr_psoc *psoc, bool *value)
+{
+	return wlan_mlme_cfg_get_vht_rx_stbc_orig(psoc, value);
 }
 
 /**
@@ -2969,9 +3070,25 @@ ucfg_mlme_get_sta_rx_nss(struct wlan_objmgr_psoc *psoc,
 }
 
 /**
- * ucfg_mlme_get_vht_enable2x2() - Enables/disables VHT Tx/Rx MCS values for 2x2
+ * ucfg_mlme_get_cur_ch_width_update_from_ap() - UCFG API to get current
+ * channel width if update is there from AP
+ *
+ * @vdev: pointer to vdev
+ * @cur_ch_width: current channel width
+ *
+ * Return: true if there is update else false
+ */
+static inline bool
+ucfg_mlme_get_cur_ch_width_update_from_ap(struct  wlan_objmgr_vdev *vdev,
+					  enum phy_ch_width *cur_ch_width)
+{
+	return wlan_mlme_get_cur_ch_width_update_from_ap(vdev, cur_ch_width);
+}
+
+/**
+ * ucfg_mlme_get_vht_mimo_cap() - Enables/disables Tx/Rx MCS values for MIMO
  * @psoc: psoc context
- * @value: data to be set
+ * @value: data to be get
  *
  * Inline UCFG API to be used by HDD/OSIF callers to get the
  * ignore_peer_ht_opmode flag value
@@ -2979,9 +3096,9 @@ ucfg_mlme_get_sta_rx_nss(struct wlan_objmgr_psoc *psoc,
  * Return: QDF_STATUS_SUCCESS or QDF_STATUS_FAILURE
  */
 static inline QDF_STATUS
-ucfg_mlme_get_vht_enable2x2(struct wlan_objmgr_psoc *psoc, bool *value)
+ucfg_mlme_get_vht_mimo_cap(struct wlan_objmgr_psoc *psoc, uint8_t *value)
 {
-	return wlan_mlme_get_vht_enable2x2(psoc, value);
+	return wlan_mlme_get_vht_mimo_cap(psoc, value);
 }
 
 /**
@@ -3000,7 +3117,7 @@ ucfg_mlme_get_force_sap_enabled(struct wlan_objmgr_psoc *psoc, bool *value)
 }
 
 /**
- * ucfg_mlme_set_vht_enable2x2() - Enables/disables VHT Tx/Rx MCS values for 2x2
+ * ucfg_mlme_set_vht_mimo_cap() - Enables/disables Tx/Rx MCS values for MIMO
  * @psoc: psoc context
  * @value: data to be set
  *
@@ -3010,9 +3127,9 @@ ucfg_mlme_get_force_sap_enabled(struct wlan_objmgr_psoc *psoc, bool *value)
  * Return: QDF_STATUS_SUCCESS or QDF_STATUS_FAILURE
  */
 static inline QDF_STATUS
-ucfg_mlme_set_vht_enable2x2(struct wlan_objmgr_psoc *psoc, bool value)
+ucfg_mlme_set_vht_mimo_cap(struct wlan_objmgr_psoc *psoc, uint8_t value)
 {
-	return wlan_mlme_set_vht_enable2x2(psoc, value);
+	return wlan_mlme_set_vht_mimo_cap(psoc, value);
 }
 
 /**
@@ -3090,6 +3207,7 @@ ucfg_mlme_get_vendor_vht_for_24ghz(struct wlan_objmgr_psoc *psoc, bool *value)
  * ucfg_mlme_update_vht_cap() - Update vht capabilities
  * @psoc: psoc context
  * @cfg: data to be set
+ * @num_rf_chains: Num of RF chains supported
  *
  * Inline UCFG API to be used by HDD/OSIF callers to get the
  * ignore_peer_ht_opmode flag value
@@ -3098,9 +3216,10 @@ ucfg_mlme_get_vendor_vht_for_24ghz(struct wlan_objmgr_psoc *psoc, bool *value)
  */
 static inline
 QDF_STATUS ucfg_mlme_update_vht_cap(struct wlan_objmgr_psoc *psoc,
-				    struct wma_tgt_vht_cap *cfg)
+				    struct wma_tgt_vht_cap *cfg,
+				    uint32_t num_rf_chains)
 {
-	return mlme_update_vht_cap(psoc, cfg);
+	return mlme_update_vht_cap(psoc, cfg, num_rf_chains);
 }
 
 /**
@@ -3894,6 +4013,7 @@ QDF_STATUS ucfg_mlme_cfg_get_wlm_reset(struct wlan_objmgr_psoc *psoc,
  *
  * @psoc: pointer to psoc object
  * @cfg: pointer to config params from target
+ * @num_rf_chains: Num of RF chains supported
  *
  * Inline UCFG API to be used by HDD/OSIF callers to update
  * he caps in mlme.
@@ -3902,9 +4022,9 @@ QDF_STATUS ucfg_mlme_cfg_get_wlm_reset(struct wlan_objmgr_psoc *psoc,
  */
 static inline QDF_STATUS
 ucfg_mlme_update_tgt_he_cap(struct wlan_objmgr_psoc *psoc,
-			    struct wma_tgt_cfg *cfg)
+			    struct wma_tgt_cfg *cfg, uint8_t num_rf_chains)
 {
-	return mlme_update_tgt_he_caps_in_cfg(psoc, cfg);
+	return mlme_update_tgt_he_caps_in_cfg(psoc, cfg, num_rf_chains);
 }
 
 /**
@@ -3976,6 +4096,13 @@ QDF_STATUS ucfg_mlme_cfg_get_enable_ul_ofdm(struct wlan_objmgr_psoc *psoc,
 {
 	return wlan_mlme_cfg_get_enable_ul_ofdm(psoc, value);
 }
+#else
+static inline
+QDF_STATUS ucfg_mlme_cfg_get_he_caps(struct wlan_objmgr_psoc *psoc,
+				     tDot11fIEhe_cap *he_cap)
+{
+	return QDF_STATUS_SUCCESS;
+}
 #endif
 
 #ifdef WLAN_FEATURE_11BE
@@ -4028,6 +4155,12 @@ void ucfg_mlme_set_usr_disable_sta_eht(struct wlan_objmgr_psoc *psoc,
 {
 	wlan_mlme_set_usr_disable_sta_eht(psoc, disable);
 }
+
+static inline QDF_STATUS
+ucfg_mlme_update_dual_sap_sta_support(struct wlan_objmgr_psoc *psoc)
+{
+	return wlan_mlme_update_dual_sap_sta_cap(psoc);
+}
 #else
 static inline QDF_STATUS
 ucfg_mlme_update_tgt_mlo_cap(struct wlan_objmgr_psoc *psoc)
@@ -4045,6 +4178,12 @@ static inline
 void ucfg_mlme_set_usr_disable_sta_eht(struct wlan_objmgr_psoc *psoc,
 				       bool disable)
 {
+}
+
+static inline QDF_STATUS
+ucfg_mlme_update_dual_sap_sta_support(struct wlan_objmgr_psoc *psoc)
+{
+	return QDF_STATUS_SUCCESS;
 }
 #endif
 
@@ -4079,6 +4218,26 @@ ucfg_mlme_set_eht_mld_id(struct wlan_objmgr_psoc *psoc,
 {
 	return wlan_mlme_set_eht_mld_id(psoc, value);
 }
+
+/**
+ * ucfg_mlme_update_mlo_recfg_info() - Update ML reconfiguration request
+ * information
+ * @psoc: pointer to psoc object
+ * @vdev_id: vdev ID
+ * @recfg_info: Link reconfiguration request information
+ *
+ * This wrapper API invokes wlan API that updates the ML reconfiguration
+ * request information onto MLO dev context.
+ *
+ * Return: QDF_STATUS
+ */
+static inline QDF_STATUS
+ucfg_mlme_update_mlo_recfg_info(struct wlan_objmgr_psoc *psoc,
+				uint8_t vdev_id,
+				struct wlan_link_recfg_info *recfg_info)
+{
+	return wlan_mlme_update_mlo_recfg_info(psoc, vdev_id, recfg_info);
+}
 #else
 static inline uint8_t
 ucfg_mlme_get_eht_mld_id(struct wlan_objmgr_psoc *psoc)
@@ -4088,6 +4247,14 @@ ucfg_mlme_get_eht_mld_id(struct wlan_objmgr_psoc *psoc)
 
 static inline QDF_STATUS
 ucfg_mlme_set_eht_mld_id(struct wlan_objmgr_psoc *psoc, uint8_t value)
+{
+	return QDF_STATUS_E_NOSUPPORT;
+}
+
+static inline QDF_STATUS
+ucfg_mlme_update_mlo_recfg_info(struct wlan_objmgr_psoc *psoc,
+				uint8_t vdev_id,
+				struct wlan_link_recfg_info *recfg_info)
 {
 	return QDF_STATUS_E_NOSUPPORT;
 }
@@ -4673,7 +4840,7 @@ ucfg_mlme_get_indoor_channel_support(struct wlan_objmgr_psoc *psoc,
  * @vdev_id: vdev for which the RSO disable request bitmap is requested
  * @reqs: RSO start/stop requestor
  *
- * Return: true or flase
+ * Return: true or false
  */
 bool
 ucfg_mlme_check_bit_in_rso_disabled_bitmap(struct wlan_objmgr_psoc *psoc,
@@ -5670,6 +5837,18 @@ uint16_t ucfg_mlme_get_keepalive_period(struct wlan_objmgr_vdev *vdev)
 QDF_STATUS
 ucfg_mlme_get_dfs_discard_mode(struct wlan_objmgr_psoc *psoc,
 			       uint8_t *val);
+
+/*
+ * ucfg_mlme_get_passive_discard_mode() - Get the passive discard mode
+ * @psoc: pointer to psoc object
+ * @val:  bit mask of mode for which passive channel need to discard
+ *
+ * Return: QDF Status
+ */
+QDF_STATUS
+ucfg_mlme_get_passive_discard_mode(struct wlan_objmgr_psoc *psoc,
+				   uint8_t *val);
+
 /**
  * ucfg_mlme_set_p2p_device_mac_addr - set p2p device interface mac
  * address to stat vdev mlme object
@@ -5730,6 +5909,53 @@ static inline uint32_t
 ucfg_mlme_get_beacon_interval(struct wlan_objmgr_vdev *vdev)
 {
 	return wlan_mlme_get_beacon_interval(vdev);
+}
+
+/**
+ * ucfg_mlme_is_dual_sap_sta_supported() - Get is dual sap supported
+ * @psoc: psoc ctx
+ *
+ * Return: return is sap supported
+ */
+static inline bool ucfg_mlme_is_dual_sap_sta_supported(
+				struct wlan_objmgr_psoc *psoc)
+{
+	return wlan_mlme_is_dual_sap_sta_enabled(psoc);
+}
+
+/**
+ * ucfg_mlme_start_miracast_opt() - Start timer and wakelock for miracast
+ * optimization
+ * @psoc: psoc
+ * Return: QDF_STATUS
+ */
+static inline
+QDF_STATUS ucfg_mlme_start_miracast_opt(struct wlan_objmgr_psoc *psoc)
+{
+	return wlan_mlme_start_miracast_opt(psoc);
+}
+
+/**
+ * ucfg_mlme_stop_miracast_opt() - Stop timer and wakelock for miracast
+ * optimization
+ * @psoc: psoc
+ * Return: QDF_STATUS
+ */
+static inline
+QDF_STATUS ucfg_mlme_stop_miracast_opt(struct wlan_objmgr_psoc *psoc)
+{
+	return wlan_mlme_stop_miracast_opt(psoc);
+}
+
+/**
+ * ucfg_mlme_update_mcc_cck_support() - Update MCC CCK support
+ * @psoc: psoc
+ * Return: QDF_STATUS
+ */
+static inline QDF_STATUS
+ucfg_mlme_update_mcc_cck_support(struct wlan_objmgr_psoc *psoc)
+{
+	return wlan_mlme_update_mcc_cck_support(psoc);
 }
 
 /**

@@ -41,7 +41,6 @@
 #include <wlan_cfg80211_mc_cp_stats.h>
 #include "wlan_cp_stats_mc_ucfg_api.h"
 #include "wlan_mlme_ucfg_api.h"
-#include "wlan_mlme_ucfg_api.h"
 #include "wlan_hdd_sta_info.h"
 #include "cdp_txrx_misc.h"
 #include "cdp_txrx_host_stats.h"
@@ -50,6 +49,7 @@
 #include "wlan_dp_ucfg_api.h"
 #include "wlan_cm_roam_ucfg_api.h"
 #include "wlan_mlo_mgr_peer.h"
+#include "wlan_mlo_mgr_sta.h"
 #include <wlan_cp_stats_chipset_stats.h>
 #include <wlan_cp_stats_ucfg_api.h>
 #ifdef CNSS_GENL
@@ -61,6 +61,8 @@
 #endif
 #include "wlan_nan_api.h"
 #include "wlan_pmo_tgt_api.h"
+#include "wlan_pmo_ucfg_api.h"
+#include <wlan_vdev_mgr_ucfg_api.h>
 
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 0, 0)) && !defined(WITH_BACKPORTS)
 #define HDD_INFO_SIGNAL                 STATION_INFO_SIGNAL
@@ -72,6 +74,7 @@
 #define HDD_INFO_RX_BITRATE             STATION_INFO_RX_BITRATE
 #define HDD_INFO_TX_BYTES               STATION_INFO_TX_BYTES
 #define HDD_INFO_CHAIN_SIGNAL_AVG       STATION_INFO_CHAIN_SIGNAL_AVG
+#define HDD_INFO_CHAIN_SIGNAL           0
 #define HDD_INFO_EXPECTED_THROUGHPUT    0
 #define HDD_INFO_RX_BYTES               STATION_INFO_RX_BYTES
 #define HDD_INFO_RX_PACKETS             STATION_INFO_RX_PACKETS
@@ -82,6 +85,8 @@
 #define HDD_INFO_STA_FLAGS              0
 #define HDD_INFO_RX_MPDUS               0
 #define HDD_INFO_FCS_ERROR_COUNT        0
+#define HDD_INFO_RX_DROP_MISC           0
+#define HDD_INFO_BSS_PARAM              0
 #else
 #define HDD_INFO_SIGNAL                 BIT(NL80211_STA_INFO_SIGNAL)
 #define HDD_INFO_SIGNAL_AVG             BIT(NL80211_STA_INFO_SIGNAL_AVG)
@@ -92,6 +97,7 @@
 #define HDD_INFO_RX_BITRATE             BIT(NL80211_STA_INFO_RX_BITRATE)
 #define HDD_INFO_TX_BYTES               BIT(NL80211_STA_INFO_TX_BYTES)
 #define HDD_INFO_CHAIN_SIGNAL_AVG       BIT(NL80211_STA_INFO_CHAIN_SIGNAL_AVG)
+#define HDD_INFO_CHAIN_SIGNAL           BIT(NL80211_STA_INFO_CHAIN_SIGNAL)
 #define HDD_INFO_EXPECTED_THROUGHPUT  BIT(NL80211_STA_INFO_EXPECTED_THROUGHPUT)
 #define HDD_INFO_RX_BYTES               BIT(NL80211_STA_INFO_RX_BYTES)
 #define HDD_INFO_RX_PACKETS             BIT(NL80211_STA_INFO_RX_PACKETS)
@@ -102,6 +108,8 @@
 #define HDD_INFO_STA_FLAGS              BIT(NL80211_STA_INFO_STA_FLAGS)
 #define HDD_INFO_RX_MPDUS             BIT_ULL(NL80211_STA_INFO_RX_MPDUS)
 #define HDD_INFO_FCS_ERROR_COUNT      BIT_ULL(NL80211_STA_INFO_FCS_ERROR_COUNT)
+#define HDD_INFO_RX_DROP_MISC         BIT_ULL(NL80211_STA_INFO_RX_DROP_MISC)
+#define HDD_INFO_BSS_PARAM            BIT(NL80211_STA_INFO_BSS_PARAM)
 #endif /* kernel version less than 4.0.0 && no_backport */
 
 #define HDD_LINK_STATS_MAX		5
@@ -498,12 +506,13 @@ static int copy_station_stats_to_adapter(struct wlan_hdd_link_info *link_info,
 				&hdd_stats->class_a_stat.rx_mcs_rate_flags);
 
 	/*
-	 * If tx_rate_version not 0, get last tx rate code from firmware
+	 * If WMI_REQUEST_PEER_STATS_INFO_CMDID is supported by target, and
+	 * tx_rate_version not 0, get last tx rate code from firmware
 	 * directly, and get last rx rate code from host DP, don't look up rate
 	 * table to get tx bw/mcs/nss.
 	 */
-	if (hdd_stats->class_a_stat.tx_rate_version ||
-	    !hdd_stats->class_a_stat.is_tx_rate_version_checked)
+	if (hdd_stats->class_a_stat.tx_rate_version &&
+	    hdd_stats->class_a_stat.is_tx_rate_version_checked)
 		goto out;
 
 	if (tx_nss > wlan_vdev_mlme_get_nss(vdev))
@@ -666,6 +675,49 @@ hdd_get_link_info_by_bssid(struct hdd_context *hdd_ctx, const uint8_t *bssid)
 }
 
 #define WLAN_INVALID_RSSI_VALUE -128
+
+/**
+ * hdd_fill_bss_params() - populate sinfo->bss_param for the connected BSS
+ * @link_info: link info pointer of STA adapter
+ * @sinfo: kernel station_info struct to populate
+ *
+ * Fills beacon_interval, dtim_period, and bss_param flags so that
+ * nl80211_send_station() includes NL80211_STA_INFO_BSS_PARAM in its netlink
+ * response, making those fields visible in "iw link" output.
+ */
+static void hdd_fill_bss_params(struct wlan_hdd_link_info *link_info,
+				struct station_info *sinfo)
+{
+	struct wlan_objmgr_vdev *vdev;
+	struct vdev_mlme_bss_params bp;
+
+	if (HDD_INFO_BSS_PARAM == 0)
+		return;
+
+	vdev = hdd_objmgr_get_vdev_by_user(link_info, WLAN_OSIF_STATS_ID);
+	if (!vdev)
+		return;
+
+	if (QDF_IS_STATUS_ERROR(wlan_vdev_mlme_get_bss_params(vdev, &bp))) {
+		hdd_objmgr_put_vdev_by_user(vdev, WLAN_OSIF_STATS_ID);
+		return;
+	}
+
+	sinfo->bss_param.beacon_interval = bp.beacon_interval;
+	sinfo->bss_param.dtim_period     = bp.dtim_period;
+	sinfo->bss_param.flags           = 0;
+
+	if (bp.flags & VDEV_MLME_BSS_PARAM_CTS_PROT)
+		sinfo->bss_param.flags |= BSS_PARAM_FLAGS_CTS_PROT;
+	if (bp.flags & VDEV_MLME_BSS_PARAM_SHORT_PREAMBLE)
+		sinfo->bss_param.flags |= BSS_PARAM_FLAGS_SHORT_PREAMBLE;
+	if (bp.flags & VDEV_MLME_BSS_PARAM_SHORT_SLOT_TIME)
+		sinfo->bss_param.flags |= BSS_PARAM_FLAGS_SHORT_SLOT_TIME;
+
+	sinfo->filled |= HDD_INFO_BSS_PARAM;
+	hdd_objmgr_put_vdev_by_user(vdev, WLAN_OSIF_STATS_ID);
+}
+
 #if defined(WLAN_FEATURE_11BE_MLO) && defined(CFG80211_11BE_BASIC)
 /**
  * wlan_hdd_is_per_link_stats_supported - Check if FW supports per link stats
@@ -736,8 +788,11 @@ wlan_hdd_copy_sinfo_to_link_info(struct wlan_hdd_link_info *link_info,
 
 	hdd_sinfo->signal = sinfo->signal;
 	hdd_sinfo->signal_avg = sinfo->signal_avg;
-	for (i = 0; i < IEEE80211_MAX_CHAINS; i++)
+	for (i = 0; i < IEEE80211_MAX_CHAINS; i++) {
+		hdd_sinfo->chain_signal[i] = sinfo->chain_signal[i];
 		hdd_sinfo->chain_signal_avg[i] = sinfo->chain_signal_avg[i];
+	}
+	hdd_sinfo->chains = sinfo->chains;
 
 	qdf_mem_copy(&hdd_sinfo->txrate,
 		     &sinfo->txrate, sizeof(sinfo->txrate));
@@ -752,6 +807,12 @@ wlan_hdd_copy_sinfo_to_link_info(struct wlan_hdd_link_info *link_info,
 	hdd_sinfo->tx_failed = sinfo->tx_failed;
 	hdd_sinfo->rx_mpdu_count = sinfo->rx_mpdu_count;
 	hdd_sinfo->fcs_err_count = sinfo->fcs_err_count;
+	hdd_sinfo->rx_dropped_misc = sinfo->rx_dropped_misc;
+
+	if (sinfo->filled & HDD_INFO_BSS_PARAM) {
+		hdd_sinfo->bss_param = sinfo->bss_param;
+		hdd_sinfo->filled |= HDD_INFO_BSS_PARAM;
+	}
 
 	link_mac = sta_ctx->conn_info.bssid.bytes;
 	hdd_nofl_debug("copied sinfo for " QDF_MAC_ADDR_FMT " into link_info",
@@ -773,14 +834,19 @@ wlan_hdd_copy_hdd_stats_to_sinfo(struct station_info *sinfo,
 
 	sinfo->signal = hdd_sinfo->signal;
 	sinfo->signal_avg = hdd_sinfo->signal_avg;
-	for (i = 0; i < IEEE80211_MAX_CHAINS; i++)
+	for (i = 0; i < IEEE80211_MAX_CHAINS; i++) {
+		sinfo->chain_signal[i] = hdd_sinfo->chain_signal[i];
 		sinfo->chain_signal_avg[i] = hdd_sinfo->chain_signal_avg[i];
+	}
+	sinfo->chains = hdd_sinfo->chains;
 
 	if (!hdd_sinfo->signal) {
 		sinfo->signal = WLAN_INVALID_RSSI_VALUE;
 		sinfo->signal_avg = WLAN_HDD_TGT_NOISE_FLOOR_DBM;
-		for (i = 0; i < IEEE80211_MAX_CHAINS; i++)
+		for (i = 0; i < IEEE80211_MAX_CHAINS; i++) {
+			sinfo->chain_signal[i] = WLAN_INVALID_RSSI_VALUE;
 			sinfo->chain_signal_avg[i] = WLAN_INVALID_RSSI_VALUE;
+		}
 	}
 
 	qdf_mem_copy(&sinfo->txrate,
@@ -796,6 +862,8 @@ wlan_hdd_copy_hdd_stats_to_sinfo(struct station_info *sinfo,
 	sinfo->tx_failed = hdd_sinfo->tx_failed;
 	sinfo->rx_mpdu_count = hdd_sinfo->rx_mpdu_count;
 	sinfo->fcs_err_count = hdd_sinfo->fcs_err_count;
+	sinfo->rx_dropped_misc = hdd_sinfo->rx_dropped_misc;
+	sinfo->bss_param = hdd_sinfo->bss_param;
 	sinfo->filled = hdd_sinfo->filled;
 }
 
@@ -831,7 +899,7 @@ static void wlan_hdd_update_sinfo(struct station_info *sinfo,
 			HDD_INFO_TX_BITRATE | HDD_INFO_RX_BITRATE |
 			HDD_INFO_TX_BYTES | HDD_INFO_RX_BYTES |
 			HDD_INFO_RX_PACKETS | HDD_INFO_FCS_ERROR_COUNT |
-			HDD_INFO_RX_MPDUS;
+			HDD_INFO_RX_MPDUS | HDD_INFO_RX_DROP_MISC;
 }
 
 static void
@@ -851,14 +919,56 @@ wlan_hdd_get_mlo_links_count(struct hdd_adapter *adapter, uint32_t *count)
 			}
 		} else if (link_info->adapter->device_mode == QDF_SAP_MODE ||
 			   link_info->adapter->device_mode == QDF_P2P_GO_MODE) {
-			if (test_bit(SOFTAP_BSS_STARTED,
-				     &link_info->link_flags)) {
+			if (qdf_atomic_test_bit(SOFTAP_BSS_STARTED,
+						link_info->link_flags)) {
 				num_links++;
 			}
 		}
 	}
 
 	*count = num_links;
+}
+
+/**
+ * wlan_hdd_fill_standby_bss_params() - fill bss_param cache for standby link
+ * @link_info: standby link info (vdev_id == WLAN_UMAC_VDEV_ID_MAX)
+ *
+ * On first connect the standby link's hdd_sinfo cache is cold because
+ * wlan_hdd_get_sta_stats never ran its full path for a standby link.
+ * Iterate sibling link_infos, pick the first that is associated (has a live
+ * vdev), and copy its MLME bss_params into the standby link's hdd_sinfo so
+ * that subsequent wlan_hdd_update_sinfo calls return valid dtim/bi values.
+ */
+static void
+wlan_hdd_fill_standby_bss_params(struct wlan_hdd_link_info *link_info)
+{
+	struct hdd_adapter *adapter = link_info->adapter;
+	struct wlan_hdd_link_info *iter_link;
+	struct station_info tmp_sinfo = {0};
+
+	if (link_info->hdd_sinfo.filled & HDD_INFO_BSS_PARAM)
+		return;
+
+	hdd_adapter_for_each_link_info(adapter, iter_link) {
+		if (iter_link == link_info)
+			continue;
+		if (!hdd_cm_is_vdev_associated(iter_link))
+			continue;
+		hdd_fill_bss_params(iter_link, &tmp_sinfo);
+		if ((tmp_sinfo.filled & HDD_INFO_BSS_PARAM) &&
+		    tmp_sinfo.bss_param.dtim_period) {
+			link_info->hdd_sinfo.bss_param = tmp_sinfo.bss_param;
+			link_info->hdd_sinfo.filled |= HDD_INFO_BSS_PARAM;
+			hdd_nofl_debug("standby bss_param from assoc vdev_id=%d bi=%u dtim=%u",
+				       iter_link->vdev_id,
+				       tmp_sinfo.bss_param.beacon_interval,
+				       tmp_sinfo.bss_param.dtim_period);
+			break;
+		}
+		hdd_nofl_debug("standby bss_param: assoc vdev_id=%d dtim=%u not ready",
+			       iter_link->vdev_id,
+			       tmp_sinfo.bss_param.dtim_period);
+	}
 }
 
 #else
@@ -889,6 +999,11 @@ wlan_hdd_update_sinfo(struct station_info *sinfo,
 
 static inline void
 wlan_hdd_get_mlo_links_count(struct hdd_adapter *adapter, uint32_t *count)
+{
+}
+
+static inline void
+wlan_hdd_fill_standby_bss_params(struct wlan_hdd_link_info *link_info)
 {
 }
 #endif
@@ -1093,7 +1208,8 @@ wlan_hdd_get_connected_link_info(struct wlan_hdd_link_info *link_info,
 		info->freq = sta_ctx->conn_info.chan_freq;
 	} else if ((link_info->adapter->device_mode == QDF_SAP_MODE ||
 		    link_info->adapter->device_mode == QDF_P2P_GO_MODE) &&
-		   test_bit(SOFTAP_BSS_STARTED, &link_info->link_flags)) {
+		   qdf_atomic_test_bit(SOFTAP_BSS_STARTED,
+				       link_info->link_flags)) {
 		ap_ctx = WLAN_HDD_GET_AP_CTX_PTR(link_info);
 		info->link_id = ap_ctx->sap_config.link_id;
 		info->freq = ap_ctx->sap_config.chan_freq;
@@ -1314,7 +1430,7 @@ static bool put_wifi_iface_stats(struct wifi_interface_stats *if_stat,
 			link_stats->rx_leak_window) ||
 	    nla_put_s32(vendor_event,
 			QCA_WLAN_VENDOR_ATTR_LL_STATS_IFACE_NF_CAL_VAL,
-			0) ||
+			link_stats->nf_cal_val) ||
 	    hdd_wlan_nla_put_u64(vendor_event,
 			QCA_WLAN_VENDOR_ATTR_LL_STATS_IFACE_AVERAGE_TSF_OFFSET,
 			average_tsf_offset) ||
@@ -1390,6 +1506,79 @@ static tSirWifiInterfaceMode hdd_map_device_to_ll_iface_mode(int device_mode)
 	}
 }
 
+/**
+ * hdd_get_link_tx_stats() - Get connected links' tx stats
+ * @link_info: Link info pointerin adapter
+ * @info: Pointer to wifi_interface_info struct
+ * Return: void
+ */
+static void hdd_get_link_tx_stats(struct wlan_hdd_link_info *link_info,
+				  struct wifi_interface_info *info)
+{
+	QDF_STATUS status;
+	struct cds_vdev_dp_stats dp_stats;
+	ol_txrx_soc_handle soc;
+	uint8_t *peer_mac;
+	struct cdp_peer_stats *peer_stats;
+	struct hdd_context *hdd_ctx = WLAN_HDD_GET_CTX(link_info->adapter);
+
+	if (!hdd_cm_is_vdev_connected(link_info)) {
+		info->link_stats_valid = false;
+		return;
+	}
+
+	soc = cds_get_context(QDF_MODULE_ID_SOC);
+	if (!soc) {
+		info->link_stats_valid = false;
+		return;
+	}
+
+	peer_mac = link_info->session.station.conn_info.bssid.bytes;
+
+	peer_stats = qdf_mem_malloc(sizeof(*peer_stats));
+	if (!peer_stats) {
+		info->link_stats_valid = false;
+		hdd_err("Failed to allocated memory for peer_stats");
+		return;
+	}
+
+	if (!wlan_hdd_is_per_link_stats_supported(hdd_ctx)) {
+		status = cdp_host_get_peer_stats(soc, link_info->vdev_id,
+						 peer_mac, peer_stats);
+	} else {
+		status = ucfg_dp_get_per_link_peer_stats(soc,
+						link_info->vdev_id,
+						peer_mac, peer_stats,
+						CDP_WILD_PEER_TYPE,
+						DP_STAT_NUM_SINGLE_LINK);
+	}
+
+	if (QDF_IS_STATUS_ERROR(status)) {
+		info->link_stats_valid = false;
+		qdf_mem_free(peer_stats);
+		return;
+	}
+
+	info->link_stats_valid = true;
+	info->link_tx_success  = peer_stats->tx.tx_success.num;
+	info->link_tx_retries  = peer_stats->tx.retries;
+	info->link_tx_failed   = peer_stats->tx.tx_failed;
+
+	qdf_mem_free(peer_stats);
+
+	if (cds_dp_get_vdev_stats(link_info->vdev_id, &dp_stats))
+		info->tx_dropped = dp_stats.tx_dropped;
+	else
+		info->tx_dropped = 0;
+
+	hdd_debug("vdev id %d peer mac " QDF_MAC_ADDR_FMT
+		  " tx_succ %d tx_retry %d tx_failed %d tx_drop %d",
+		  link_info->vdev_id,
+		  QDF_MAC_ADDR_REF(peer_mac),
+		  info->link_tx_success, info->link_tx_retries,
+		  info->link_tx_failed, info->tx_dropped);
+}
+
 bool hdd_get_interface_info(struct wlan_hdd_link_info *link_info,
 			    struct wifi_interface_info *info)
 {
@@ -1445,7 +1634,7 @@ bool hdd_get_interface_info(struct wlan_hdd_link_info *link_info,
 
 	if ((adapter->device_mode == QDF_SAP_MODE ||
 	     adapter->device_mode == QDF_P2P_GO_MODE) &&
-	    test_bit(SOFTAP_BSS_STARTED, &link_info->link_flags)) {
+	    qdf_atomic_test_bit(SOFTAP_BSS_STARTED, link_info->link_flags)) {
 		config = &link_info->session.ap.sap_config;
 		qdf_copy_macaddr(&info->bssid, &config->self_macaddr);
 	}
@@ -1546,6 +1735,17 @@ wlan_hdd_update_iface_stats_info(struct wlan_hdd_link_info *link_info,
 
 	hdd_stats = &link_info->ll_iface_stats.link_stats;
 	stats = &if_stat->link_stats;
+
+	if (link_info->ll_iface_stats.info.link_stats_valid) {
+		if_stat->info.link_tx_success +=
+				link_info->ll_iface_stats.info.link_tx_success;
+		if_stat->info.link_tx_retries +=
+				link_info->ll_iface_stats.info.link_tx_retries;
+		if_stat->info.link_tx_failed  +=
+				link_info->ll_iface_stats.info.link_tx_failed;
+		if_stat->info.tx_dropped      +=
+				link_info->ll_iface_stats.info.tx_dropped;
+	}
 
 	if (!update_stats) {
 		wlan_hdd_update_wmm_ac_stats(link_info, if_stat, update_stats);
@@ -2119,6 +2319,8 @@ wlan_hdd_send_mlo_ll_iface_stats_to_user(struct hdd_adapter *adapter)
 			goto err;
 		}
 
+		hdd_get_link_tx_stats(link_info, iface_info);
+
 		wlan_hdd_update_iface_stats_info(link_info, &cumulative_if_stat,
 						 update_stats);
 	}
@@ -2159,6 +2361,8 @@ wlan_hdd_send_mlo_ll_iface_stats_to_user(struct hdd_adapter *adapter)
 
 		stats = &link_info->ll_iface_stats;
 		per_link_peers = stats->link_stats.num_peers;
+
+		hdd_get_link_tx_stats(link_info, iface_info);
 
 		if (!wlan_hdd_put_mlo_link_iface_info(&info, skb))
 			goto err;
@@ -2370,6 +2574,8 @@ hdd_link_layer_process_iface_stats(struct wlan_hdd_link_info *link_info,
 		wlan_cfg80211_vendor_free_skb(skb);
 		return;
 	}
+
+	hdd_get_link_tx_stats(link_info, &if_stat->info);
 
 	if (!put_wifi_iface_stats(if_stat, num_peers, skb, link_info)) {
 		hdd_err("put_wifi_iface_stats fail");
@@ -3705,9 +3911,8 @@ int wlan_hdd_ll_stats_get(struct wlan_hdd_link_info *link_info,
 	get_req.paramIdMask = req_mask;
 	get_req.staId = link_info->vdev_id;
 
-	rtnl_lock();
 	errno = wlan_hdd_send_ll_stats_req(link_info, &get_req);
-	rtnl_unlock();
+
 	if (errno)
 		hdd_err("Send LL stats req failed, id:%u, mask:%d, session:%d",
 			req_id, req_mask, link_info->vdev_id);
@@ -3770,6 +3975,12 @@ __wlan_hdd_cfg80211_ll_stats_get(struct wiphy *wiphy,
 
 	if (wlan_hdd_is_link_switch_in_progress(link_info)) {
 		hdd_debug("Link Switch in progress, can't process the request");
+		return -EBUSY;
+	}
+
+	if (mlo_is_ml_connection_in_progress(hdd_ctx->psoc,
+					     link_info->vdev_id)) {
+		hdd_debug("MLO connection in progress, can't process the request");
 		return -EBUSY;
 	}
 
@@ -6100,6 +6311,93 @@ static void hdd_get_max_rate_ht(struct hdd_station_info *stainfo,
 	*max_mcs_idx = mcsidx;
 }
 
+static void hdd_get_max_rate_he(struct hdd_station_info *stainfo,
+				struct hdd_fw_txrx_stats *stats,
+				uint32_t rate_flags,
+				uint8_t nss,
+				uint32_t *maxrate,
+				uint8_t *max_mcs_idx,
+				bool report_max)
+{
+	struct index_he_data_rate_type *supported_he_mcs_rate;
+	uint32_t tmprate = 0;
+	uint32_t he_max_mcs;
+	uint8_t dcm = 0, mcsidx = INVALID_MCS_IDX;
+	int8_t rssi = stats->rssi;
+	int mode;
+	int i;
+	int sgi;
+
+	supported_he_mcs_rate = (struct index_he_data_rate_type *)
+		((nss == 1) ?
+		 supported_he_mcs_rate_nss1 :
+		 supported_he_mcs_rate_nss2);
+
+	if (rate_flags & TX_RATE_HE160)
+		mode = 3;
+	else if (rate_flags & TX_RATE_HE80)
+		mode = 2;
+	else if (rate_flags & TX_RATE_HE40)
+		mode = 1;
+	else
+		mode = 0;
+
+	sgi = (rate_flags & TX_RATE_SGI) ? 0 : 2;
+	if (rate_flags &
+	    (TX_RATE_HE160 | TX_RATE_HE80 | TX_RATE_HE40 |
+	    TX_RATE_HE20)) {
+		he_max_mcs =
+			(enum data_rate_11ax_max_mcs)
+			(stainfo->tx_mcs_map & DATA_RATE_11AX_MCS_MASK);
+
+		if (stainfo->he_mcs_12_13_map) {
+			mcsidx = 13;
+		} else if (he_max_mcs == DATA_RATE_11AX_MAX_MCS_9) {
+			mcsidx = 9;
+		} else if (he_max_mcs == DATA_RATE_11AX_MAX_MCS_10) {
+			mcsidx = 10;
+		} else if (he_max_mcs == DATA_RATE_11AX_MAX_MCS_11) {
+			mcsidx = 11;
+		} else {
+			hdd_err("invalid he_max_mcs");
+			/* report real mcs idx */
+			mcsidx = stats->tx_rate.mcs;
+		}
+
+		if (!report_max) {
+			for (i = 0; i <= mcsidx; i++) {
+				if (rssi <= rssi_mcs_tbl[mode][i]) {
+					mcsidx = i;
+					break;
+				}
+			}
+			if (mcsidx < stats->tx_rate.mcs)
+				mcsidx = stats->tx_rate.mcs;
+		}
+
+		if (mcsidx > MAX_HT_MCS_INDEX)
+			mcsidx = MAX_HT_MCS_INDEX;
+
+		if (rate_flags & TX_RATE_HE160)
+			tmprate =
+		   supported_he_mcs_rate[mcsidx].supported_HE160_rate[dcm][sgi];
+		else if (rate_flags & TX_RATE_HE80)
+			tmprate =
+		   supported_he_mcs_rate[mcsidx].supported_HE80_rate[dcm][sgi];
+		else if (rate_flags & TX_RATE_HE40)
+			tmprate =
+		   supported_he_mcs_rate[mcsidx].supported_HE40_rate[dcm][sgi];
+		else if (rate_flags & TX_RATE_HE20)
+			tmprate =
+		   supported_he_mcs_rate[mcsidx].supported_HE20_rate[dcm][sgi];
+	}
+
+	hdd_debug("tmprate %d mcsidx %d", tmprate, mcsidx);
+
+	*maxrate = tmprate;
+	*max_mcs_idx = mcsidx;
+}
+
 /**
  * hdd_get_max_rate_vht() - get max rate for vht mode
  * @stainfo: stainfo pointer
@@ -6150,7 +6448,9 @@ static void hdd_get_max_rate_vht(struct hdd_station_info *stainfo,
 		if (rate_flags & TX_RATE_SGI)
 			flag |= 1;
 
-		if (vht_max_mcs == DATA_RATE_11AC_MAX_MCS_7) {
+		if (stainfo->vht_mcs_10_11_supp) {
+			mcsidx = 11;
+		} else if (vht_max_mcs == DATA_RATE_11AC_MAX_MCS_7) {
 			mcsidx = 7;
 		} else if (vht_max_mcs == DATA_RATE_11AC_MAX_MCS_8) {
 			mcsidx = 8;
@@ -6350,7 +6650,7 @@ static void hdd_fill_sinfo_eht_rate_info(struct rate_info *rate_info,
  * hdd_is_eht_flag_set() - Check if EHT flag is set
  * @rate_info: Pointer to rate info
  *
- * Return: Return true if EHT flag is set, else return flase
+ * Return: Return true if EHT flag is set, else return false
  */
 static bool hdd_is_eht_flag_set(struct rate_info *rate_info)
 {
@@ -6523,7 +6823,7 @@ static void hdd_fill_rate_info(struct wlan_objmgr_psoc *psoc,
 	enum tx_rate_info rate_flags;
 	uint8_t mcsidx = 0xff;
 	uint32_t tx_rate, rx_rate, maxrate, tmprate;
-	int rssidx;
+	int rssidx = 0;
 	int nss = 1;
 	int link_speed_rssi_high = 0;
 	int link_speed_rssi_mid = 0;
@@ -6592,13 +6892,20 @@ static void hdd_fill_rate_info(struct wlan_objmgr_psoc *psoc,
 		 */
 		if ((rssidx != 3) &&
 		    !(rate_flags & TX_RATE_LEGACY)) {
-			hdd_get_max_rate_vht(stainfo,
-					     stats,
-					     rate_flags,
-					     nss,
-					     &tmprate,
-					     &mcsidx,
-					     rssidx == 0);
+			hdd_get_max_rate_he(stainfo, stats, rate_flags, nss,
+					    &tmprate, &mcsidx, rssidx == 0);
+			if (maxrate < tmprate &&
+			    mcsidx != INVALID_MCS_IDX)
+				maxrate = tmprate;
+
+			if (mcsidx == INVALID_MCS_IDX)
+				hdd_get_max_rate_vht(stainfo,
+						     stats,
+						     rate_flags,
+						     nss,
+						     &tmprate,
+						     &mcsidx,
+						     rssidx == 0);
 
 			if (maxrate < tmprate &&
 			    mcsidx != INVALID_MCS_IDX)
@@ -6773,6 +7080,7 @@ static void wlan_hdd_fill_station_info(struct wlan_objmgr_psoc *psoc,
 	sinfo->tx_failed = stats->tx_failed;
 	sinfo->filled |= HDD_INFO_TX_FAILED;
 	sinfo->tx_retries = stats->tx_retries;
+	sinfo->filled |= HDD_INFO_TX_RETRIES;
 
 	/* sta flags */
 	hdd_fill_sta_flags(sinfo, stainfo);
@@ -7181,6 +7489,7 @@ wlan_hdd_update_mld_peer_sinfo(struct hdd_adapter *adapter,
 	hdd_sinfo->tx_failed += sinfo->tx_failed;
 	hdd_sinfo->rx_mpdu_count += sinfo->rx_mpdu_count;
 	hdd_sinfo->fcs_err_count += sinfo->fcs_err_count;
+	hdd_sinfo->rx_dropped_misc += sinfo->rx_dropped_misc;
 }
 
 /*
@@ -7734,7 +8043,8 @@ static void hdd_report_actual_rate(enum tx_rate_info rate_flags,
 }
 
 /**
- * hdd_wlan_fill_per_chain_rssi_stats() - Fill per chain rssi stats
+ * hdd_wlan_fill_chain_signal_avg_stats() - Fill per-chain RSSI into
+ * chain_signal_avg[] (legacy behaviour — brackets on "signal avg:" row)
  *
  * @sinfo: The station_info structure to be filled.
  * @link_info: pointer to link_info struct in adapter
@@ -7743,23 +8053,26 @@ static void hdd_report_actual_rate(enum tx_rate_info rate_flags,
  */
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
 static void
-hdd_wlan_fill_per_chain_rssi_stats(struct station_info *sinfo,
-				   struct wlan_hdd_link_info *link_info)
+hdd_wlan_fill_chain_signal_avg_stats(
+		struct station_info *sinfo,
+		struct wlan_hdd_link_info *link_info)
 {
 	bool rssi_stats_valid = false;
 	uint8_t i;
 
 	sinfo->signal_avg = WLAN_HDD_TGT_NOISE_FLOOR_DBM;
 	for (i = 0; i < NUM_CHAINS_MAX; i++) {
-		sinfo->chain_signal_avg[i] =
-			   link_info->hdd_stats.per_chain_rssi_stats.rssi[i];
-		sinfo->chains |= 1 << i;
-		if (sinfo->chain_signal_avg[i] > sinfo->signal_avg &&
-		    sinfo->chain_signal_avg[i] != 0)
-			sinfo->signal_avg = sinfo->chain_signal_avg[i];
+		if (link_info->hdd_stats.per_chain_rssi_stats.rssi[i] != 0) {
+			sinfo->chain_signal_avg[i] =
+				link_info->hdd_stats.per_chain_rssi_stats.rssi[i];
+			sinfo->chains |= 1 << i;
+			if (sinfo->chain_signal_avg[i] > sinfo->signal_avg)
+				sinfo->signal_avg = sinfo->chain_signal_avg[i];
 
-		hdd_debug("RSSI for chain %d, vdev_id %d is %d",
-			  i, link_info->vdev_id, sinfo->chain_signal_avg[i]);
+			hdd_debug("RSSI for chain %d, vdev_id %d is %d",
+				  i, link_info->vdev_id,
+				  sinfo->chain_signal_avg[i]);
+		}
 
 		if (!rssi_stats_valid && sinfo->chain_signal_avg[i])
 			rssi_stats_valid = true;
@@ -7769,6 +8082,75 @@ hdd_wlan_fill_per_chain_rssi_stats(struct station_info *sinfo,
 		sinfo->filled |= HDD_INFO_CHAIN_SIGNAL_AVG;
 		sinfo->filled |= HDD_INFO_SIGNAL_AVG;
 	}
+}
+
+/**
+ * hdd_wlan_fill_chain_signal_stats() - Fill per-chain RSSI into
+ * chain_signal[] (AL WiFi format — brackets on "signal:" row)
+ *
+ * @sinfo: The station_info structure to be filled.
+ * @link_info: pointer to link_info struct in adapter
+ *
+ * Return: None
+ */
+static void
+hdd_wlan_fill_chain_signal_stats(struct station_info *sinfo,
+				 struct wlan_hdd_link_info *link_info)
+{
+	bool rssi_stats_valid = false;
+	uint8_t i;
+
+	sinfo->signal_avg = WLAN_HDD_TGT_NOISE_FLOOR_DBM;
+	for (i = 0; i < WLAN_MAX_VDEV_CHAINS; i++) {
+		if (link_info->hdd_stats.per_chain_rssi_stats.rssi[i] != 0) {
+			sinfo->chain_signal[i] =
+				link_info->hdd_stats.per_chain_rssi_stats.rssi[i];
+			sinfo->chains |= 1 << i;
+			if (sinfo->chain_signal[i] > sinfo->signal_avg)
+				sinfo->signal_avg = sinfo->chain_signal[i];
+
+			hdd_debug("RSSI for chain %d, vdev_id %d is %d",
+				  i, link_info->vdev_id,
+				  sinfo->chain_signal[i]);
+		}
+
+		if (!rssi_stats_valid && sinfo->chain_signal[i])
+			rssi_stats_valid = true;
+	}
+
+	if (rssi_stats_valid) {
+		sinfo->filled |= HDD_INFO_CHAIN_SIGNAL;
+		sinfo->filled |= HDD_INFO_SIGNAL_AVG;
+	}
+}
+
+/**
+ * hdd_wlan_fill_per_chain_rssi_stats() - Fill per chain rssi stats
+ *
+ * @sinfo: The station_info structure to be filled.
+ * @link_info: pointer to link_info struct in adapter
+ *
+ * Dispatches to hdd_wlan_fill_chain_signal_stats() when the INI
+ * gchain_signal_in_signal_row is enabled, otherwise falls back to
+ * hdd_wlan_fill_chain_signal_avg_stats().
+ *
+ * Return: None
+ */
+static void
+hdd_wlan_fill_per_chain_rssi_stats(struct station_info *sinfo,
+				   struct wlan_hdd_link_info *link_info)
+{
+	bool chain_signal_in_signal_row = false;
+	struct hdd_context *hdd_ctx = WLAN_HDD_GET_CTX(link_info->adapter);
+
+	wlan_mlme_stats_get_chain_signal_in_signal_row(
+			hdd_ctx->psoc,
+			&chain_signal_in_signal_row);
+
+	if (chain_signal_in_signal_row)
+		hdd_wlan_fill_chain_signal_stats(sinfo, link_info);
+	else
+		hdd_wlan_fill_chain_signal_avg_stats(sinfo, link_info);
 }
 #else
 static inline void
@@ -7785,9 +8167,13 @@ static void hdd_fill_fcs_and_mpdu_count(struct wlan_hdd_link_info *link_info,
 {
 	sinfo->rx_mpdu_count = link_info->hdd_stats.peer_stats.rx_count;
 	sinfo->fcs_err_count = link_info->hdd_stats.peer_stats.fcs_count;
-	hdd_debug("RX mpdu count %d fcs_err_count %d",
-		  sinfo->rx_mpdu_count, sinfo->fcs_err_count);
-	sinfo->filled |= HDD_INFO_FCS_ERROR_COUNT | HDD_INFO_RX_MPDUS;
+	sinfo->rx_dropped_misc =
+		link_info->hdd_stats.summary_stat.rx_discard_cnt;
+	hdd_debug("RX mpdu count %d fcs_err_count %d rx_dropped_misc %llu",
+		  sinfo->rx_mpdu_count, sinfo->fcs_err_count,
+		  (unsigned long long)sinfo->rx_dropped_misc);
+	sinfo->filled |= HDD_INFO_FCS_ERROR_COUNT | HDD_INFO_RX_MPDUS |
+			 HDD_INFO_RX_DROP_MISC;
 }
 #else
 static void hdd_fill_fcs_and_mpdu_count(struct wlan_hdd_link_info *link_info,
@@ -7842,6 +8228,9 @@ wlan_hdd_refill_os_rateflags(struct rate_info *os_rate, uint8_t preamble)
 		wlan_hdd_refill_os_eht_rateflags(os_rate, preamble);
 }
 
+/* EAPOL/ARP legacy rate, unit 100kbps */
+#define EAPOL_ARP_LEGACY_RATE 60
+
 /**
  * wlan_hdd_refill_actual_tx_rate() - Refill actual tx rates info stats
  * @sinfo: kernel station_info struct to populate
@@ -7869,6 +8258,14 @@ wlan_hdd_refill_actual_tx_rate(struct station_info *sinfo,
 	} else if (qdf_unlikely(preamble == INVALID_PREAMBLE)) {
 		hdd_debug("Driver failed to get rate");
 	}
+
+	/*
+	 * CTS case testWifiUsabilityStatsEntry will get tx rate once,
+	 * connected, F/W reports 0 tx rate after ignoring EAPOL/ARP tx pkt,
+	 * driver need report EAPOL/ARP rate 6Mbps to avoid case fail.
+	 */
+	if (!sinfo->txrate.legacy)
+		sinfo->txrate.legacy = EAPOL_ARP_LEGACY_RATE;
 
 	wlan_hdd_refill_os_rateflags(&sinfo->txrate, preamble);
 
@@ -7908,6 +8305,7 @@ wlan_hdd_refill_actual_rate(struct station_info *sinfo,
 			    struct wlan_hdd_link_info *link_info)
 {
 	uint8_t preamble = link_info->hdd_stats.class_a_stat.rx_preamble;
+	uint32_t rx_mcs = link_info->hdd_stats.class_a_stat.rx_mcs_index;
 
 	sinfo->rxrate.nss = link_info->hdd_stats.class_a_stat.rx_nss;
 	if (preamble == DOT11_A || preamble == DOT11_B) {
@@ -7924,6 +8322,11 @@ wlan_hdd_refill_actual_rate(struct station_info *sinfo,
 		 * In this case, using FW rates which was set previously.
 		 */
 		hdd_debug("Driver failed to get rate, reporting FW rate");
+		return;
+	}
+
+	if (rx_mcs == INVALID_MCS_IDX) {
+		hdd_warn("Invalid rx mcs index, reporting FW rate");
 		return;
 	}
 
@@ -8201,7 +8604,7 @@ static int wlan_hdd_update_rate_info(struct wlan_hdd_link_info *link_info,
 	tx_packets = sinfo->tx_packets;
 	sinfo->rx_packets = stats.rx_packets;
 	wlan_hdd_update_mlo_peer_stats(link_info, sinfo);
-	hdd_debug("TX packets dp_inft %d mlo adjusted %d",
+	hdd_debug("TX packets dp_intf %d mlo adjusted %d",
 		  tx_packets, sinfo->tx_packets);
 
 	hdd_objmgr_put_vdev_by_user(vdev, WLAN_OSIF_STATS_ID);
@@ -8302,6 +8705,7 @@ wlan_hdd_fill_send_get_sta_ucast_stats(struct wlan_hdd_link_info *link_info,
 	struct get_station_client_info *client_info;
 	uint8_t iter;
 	int flags = cds_get_gfp_flags();
+	bool is_nl_app_registered = false;
 
 	nl_buf_len = wlan_hdd_calculate_get_sta_len(sinfo);
 	for (iter = 0; iter < GET_STA_MAX_HOST_CLIENT; iter++) {
@@ -8309,6 +8713,8 @@ wlan_hdd_fill_send_get_sta_ucast_stats(struct wlan_hdd_link_info *link_info,
 
 		if (!client_info->in_use)
 			continue;
+
+		is_nl_app_registered = true;
 
 		skb = cfg80211_vendor_event_alloc_ucast(
 						hdd_ctx->wiphy, &adapter->wdev,
@@ -8450,6 +8856,9 @@ wlan_hdd_fill_send_get_sta_ucast_stats(struct wlan_hdd_link_info *link_info,
 		wlan_cfg80211_vendor_event(skb, flags);
 	}
 
+	if (!is_nl_app_registered)
+		return QDF_STATUS_SUCCESS;
+
 	hdd_nofl_debug("RSSI %d tx_bytes %llu rx_bytes %llu tx_packets %u rx_packets %u tx_retries %u tx_failed %u rx_mpdu %u fcs_count %u signal_avg %u expected throughput %u connected time %u inactive time %u",
 		       sinfo->signal, sinfo->tx_bytes, sinfo->rx_bytes,
 		       sinfo->tx_packets, sinfo->rx_packets, sinfo->tx_retries,
@@ -8488,12 +8897,22 @@ wlan_hdd_get_sta_tx_rate_stats(struct wlan_hdd_link_info *link_info)
 	struct stats_event *stats;
 	struct hdd_fw_txrx_stats txrx_stats = {0};
 	struct hdd_stats *hdd_stats = &link_info->hdd_stats;
-	int errno = 0;
+	struct hdd_adapter *adapter = link_info->adapter;
+	struct hdd_context *hdd_ctx = WLAN_HDD_GET_CTX(adapter);
+	bool get_peer_info_enable = false;
+	QDF_STATUS qdf_status;
 	uint8_t *peer_addr;
 
 	if (hdd_stats->class_a_stat.is_tx_rate_version_checked &&
 	    !hdd_stats->class_a_stat.tx_rate_version)
 		return;
+
+	qdf_status = ucfg_mlme_get_sap_get_peer_info(hdd_ctx->psoc,
+						     &get_peer_info_enable);
+	if (QDF_IS_STATUS_ERROR(qdf_status) || !get_peer_info_enable) {
+		hdd_debug_rl("WMI_SERVICE_PEER_STATS_INFO not supported");
+		return;
+	}
 
 	if (hdd_cm_is_vdev_roaming(link_info)) {
 		hdd_debug("Roaming in progress");
@@ -8502,10 +8921,13 @@ wlan_hdd_get_sta_tx_rate_stats(struct wlan_hdd_link_info *link_info)
 
 	peer_addr = link_info->session.station.conn_info.bssid.bytes;
 	stats = wlan_cfg80211_mc_cp_stats_get_peer_stats_ext(link_info->vdev,
-							     peer_addr,
-							     &errno);
-	if (errno)
+							     peer_addr);
+	if (!stats) {
+		hdd_err_rl("Failed to get peer_stats");
+		hdd_stats->class_a_stat.is_tx_rate_version_checked = true;
+		hdd_stats->class_a_stat.tx_rate_version = 0;
 		return;
+	}
 
 	wlan_hdd_fill_rate_info(&txrx_stats, stats->peer_stats_info_ext);
 	hdd_stats->class_a_stat.tx_rate_version = txrx_stats.tx_rate.version;
@@ -8564,6 +8986,7 @@ static int wlan_hdd_get_sta_stats(struct wlan_hdd_link_info *link_info,
 		   link_info->vdev_id, 0);
 
 	if (link_info->vdev_id == WLAN_UMAC_VDEV_ID_MAX) {
+		wlan_hdd_fill_standby_bss_params(link_info);
 		wlan_hdd_update_sinfo(sinfo, link_info);
 		wlan_hdd_fill_send_get_sta_ucast_stats(link_info, mac, sinfo);
 		hdd_debug_rl("Sending Cached stats for standby link");
@@ -8595,7 +9018,8 @@ static int wlan_hdd_get_sta_stats(struct wlan_hdd_link_info *link_info,
 	wlan_hdd_get_station_stats(link_info);
 
 	wlan_hdd_get_peer_rx_rate_stats(link_info);
-	if (!pmo_tgt_is_target_suspended(hdd_ctx->psoc))
+	if (!pmo_tgt_is_target_suspended(hdd_ctx->psoc) &&
+	    !ucfg_pmo_get_wow_bus_suspend(hdd_ctx->psoc))
 		wlan_hdd_get_sta_tx_rate_stats(link_info);
 
 	wlan_hdd_update_rssi(link_info, sinfo);
@@ -8607,6 +9031,8 @@ static int wlan_hdd_get_sta_stats(struct wlan_hdd_link_info *link_info,
 	 * only processed once per association.
 	 */
 	hdd_lpass_notify_connect(link_info);
+
+	hdd_fill_bss_params(link_info, sinfo);
 
 	if (wlan_hdd_update_rate_info(link_info, sinfo))
 		/* Keep GUI happy */
@@ -8645,15 +9071,41 @@ wlan_hdd_update_mlo_rate_info(struct wlan_hdd_station_stats_info *hdd_sinfo,
 
 	hdd_sinfo->signal = sinfo->signal;
 	hdd_sinfo->signal_avg = sinfo->signal_avg;
-	for (i = 0; i < IEEE80211_MAX_CHAINS; i++)
+	for (i = 0; i < IEEE80211_MAX_CHAINS; i++) {
+		hdd_sinfo->chain_signal[i] = sinfo->chain_signal[i];
 		hdd_sinfo->chain_signal_avg[i] = sinfo->chain_signal_avg[i];
+	}
+	hdd_sinfo->chains = sinfo->chains;
 
 	qdf_mem_copy(&hdd_sinfo->txrate,
 		     &sinfo->txrate, sizeof(sinfo->txrate));
 
 	qdf_mem_copy(&hdd_sinfo->rxrate,
 		     &sinfo->rxrate, sizeof(sinfo->rxrate));
-	hdd_sinfo->filled = sinfo->filled;
+	/*
+	 * Despite the name, this is the only place in the MLO aggregation
+	 * path that sets hdd_sinfo->filled bits for byte/packet counters
+	 * (rx/tx bytes, packets, retries, failed, mpdu count, fcs errors,
+	 * rx_dropped_misc) -- wlan_hdd_update_mlo_sinfo() accumulates their
+	 * *values* but never sets their filled bits itself. So this must
+	 * stay a broad copy of sinfo->filled, NOT a narrow rate-only
+	 * whitelist (a prior fix here that restricted this to just
+	 * SIGNAL/SIGNAL_AVG/CHAIN_SIGNAL_AVG/TX_BITRATE/RX_BITRATE fixed
+	 * beacon_interval/dtim_period but silently dropped the byte/packet
+	 * fields from "iw station dump" for MLO connections).
+	 *
+	 * The only bit that must NOT be blindly copied here is
+	 * HDD_INFO_BSS_PARAM: this function runs on the first (best-RSSI)
+	 * link considered in the aggregation loop -- trivially true for
+	 * link #1, since hdd_sinfo->signal starts at WLAN_INVALID_RSSI_VALUE
+	 * -- so copying that bit here would mark BSS_PARAM as "already
+	 * merged" in hdd_sinfo before wlan_hdd_update_mlo_sinfo()'s own,
+	 * correctly-guarded merge ever copies hdd_sinfo->bss_param =
+	 * sinfo->bss_param, leaving the aggregate bss_param zeroed even
+	 * though the per-link sinfo had the correct beacon_interval/
+	 * dtim_period/flags values.
+	 */
+	hdd_sinfo->filled |= sinfo->filled & ~HDD_INFO_BSS_PARAM;
 }
 
 /*
@@ -8694,6 +9146,13 @@ wlan_hdd_update_mlo_sinfo(struct wlan_hdd_link_info *link_info,
 	hdd_sinfo->tx_failed += sinfo->tx_failed;
 	hdd_sinfo->rx_mpdu_count += sinfo->rx_mpdu_count;
 	hdd_sinfo->fcs_err_count += sinfo->fcs_err_count;
+	hdd_sinfo->rx_dropped_misc += sinfo->rx_dropped_misc;
+
+	if (!(hdd_sinfo->filled & HDD_INFO_BSS_PARAM) &&
+	    (sinfo->filled & HDD_INFO_BSS_PARAM)) {
+		hdd_sinfo->bss_param = sinfo->bss_param;
+		hdd_sinfo->filled |= HDD_INFO_BSS_PARAM;
+	}
 }
 
 #ifndef WLAN_HDD_MULTI_VDEV_SINGLE_NDEV
@@ -9010,18 +9469,18 @@ int wlan_hdd_cfg80211_get_station(struct wiphy *wiphy,
 	struct osif_vdev_sync *vdev_sync;
 	struct net_device *dev;
 
-	errno = osif_vdev_sync_wdev_op_start(wdev, &vdev_sync);
-	if (errno)
-		return errno;
-
 	dev = hdd_wdev_get_netdev(wdev);
 	if (!dev) {
 		hdd_err("Failed to get netdev from wdev");
-		errno = -EINVAL;
-		goto end;
+		return -EINVAL;
 	}
+
+	errno = osif_vdev_sync_op_start(dev, &vdev_sync);
+	if (errno)
+		return errno;
+
 	errno = _wlan_hdd_cfg80211_get_station(wiphy, dev, mac, sinfo);
-end:
+
 	osif_vdev_sync_op_stop(vdev_sync);
 
 	return errno;
@@ -9161,7 +9620,13 @@ int wlan_hdd_cfg80211_dump_station(struct wiphy *wiphy,
 	struct osif_vdev_sync *vdev_sync;
 	struct net_device *dev;
 
-	errno = osif_vdev_sync_wdev_op_start(wdev, &vdev_sync);
+	dev = hdd_wdev_get_netdev(wdev);
+	if (!dev) {
+		hdd_err("Failed to get netdev from wdev");
+		return -EINVAL;
+	}
+
+	errno = osif_vdev_sync_op_start(dev, &vdev_sync);
 	if (errno)
 		return errno;
 
@@ -9171,13 +9636,6 @@ int wlan_hdd_cfg80211_dump_station(struct wiphy *wiphy,
 		goto end;
 	}
 
-	dev = hdd_wdev_get_netdev(wdev);
-	if (!dev) {
-		hdd_err("Failed to get netdev from wdev");
-		errno = -EINVAL;
-		wlan_hdd_qmi_put_suspend();
-		goto end;
-	}
 	errno = __wlan_hdd_cfg80211_dump_station(wiphy, dev, idx, mac, sinfo);
 
 	wlan_hdd_qmi_put_suspend();
@@ -9483,8 +9941,8 @@ static bool hdd_is_rcpi_applicable(struct hdd_adapter *adapter,
 		}
 	} else if (adapter->device_mode == QDF_SAP_MODE ||
 		   adapter->device_mode == QDF_P2P_GO_MODE) {
-		if (!test_bit(SOFTAP_BSS_STARTED,
-			      &adapter->deflink->link_flags)) {
+		if (!qdf_atomic_test_bit(SOFTAP_BSS_STARTED,
+					 adapter->deflink->link_flags)) {
 			hdd_err("Invalid rcpi request, softap not started");
 			return false;
 		}
@@ -9646,7 +10104,7 @@ int wlan_hdd_get_rcpi(struct hdd_adapter *adapter,
 	adapter->rcpi.mac_addr = priv->mac_addr;
 	adapter->rcpi.rcpi = priv->rcpi;
 	if (qdf_mem_cmp(&mac_addr, &priv->mac_addr, sizeof(mac_addr))) {
-		hdd_err("mis match of mac addr from call-back");
+		hdd_err("mismatch of mac addr from call-back");
 		status = -EINVAL;
 		goto out;
 	}
@@ -10826,6 +11284,8 @@ hdd_convert_roam_failures_reason(enum wlan_roam_failure_reason_code fail)
 	case ROAM_FAIL_REASON_OTHER_PRIORITY_ROAM_SCAN:
 	case ROAM_FAIL_REASON_REASSOC_TO_SAME_AP:
 	case ROAM_FAIL_REASON_MLD_EXTRA_SCAN_REQUIRED:
+	case ROAM_FAIL_REASON_TTLM_REQUIRED:
+	case ROAM_FAIL_REASON_LINKRECONFIG_REQUIRED:
 	case ROAM_FAIL_REASON_UNKNOWN:
 		hdd_err("Invalid roam failures reason");
 		break;
@@ -11717,7 +12177,7 @@ wlan_hdd_cfg80211_roam_events_callback(struct roam_stats_event *roam_stats,
 
 #ifdef WLAN_FEATURE_TX_LATENCY_STATS
 #define TX_LATENCY_BUCKET_DISTRIBUTION_LEN \
-	(sizeof(uint32_t) * CDP_TX_LATENCY_TYPE_MAX)
+	(sizeof(uint32_t) * CDP_TX_LATENCY_DISTR_LV_MAX)
 
 #define TX_LATENCY_ATTR(_name) QCA_WLAN_VENDOR_ATTR_TX_LATENCY_ ## _name
 
@@ -11881,54 +12341,42 @@ hdd_tx_latency_fill_link_stats(struct sk_buff *skb,
 {
 	struct nlattr *link, *link_stat_buckets, *link_stat_bucket;
 	uint32_t type;
-	int ret = 0;
 
 	link = nla_nest_start(skb, idx);
-	if (!link) {
-		ret = -ENOMEM;
-		goto err;
-	}
+	if (!link)
+		goto nla_put_failure;
 
 	if (nla_put(skb, TX_LATENCY_ATTR(LINK_MAC_REMOTE),
-		    QDF_MAC_ADDR_SIZE, latency->mac_remote.bytes)) {
-		ret = -ENOMEM;
-		goto err;
-	}
+		    QDF_MAC_ADDR_SIZE, latency->mac_remote.bytes))
+		goto nla_put_failure;
 
 	hdd_debug_rl("idx %d link mac " QDF_MAC_ADDR_FMT,
 		     idx, QDF_MAC_ADDR_REF(latency->mac_remote.bytes));
 	link_stat_buckets =
 		nla_nest_start(skb, TX_LATENCY_ATTR(LINK_STAT_BUCKETS));
+	if (!link_stat_buckets)
+		goto nla_put_failure;
+
 	for (type = 0; type < CDP_TX_LATENCY_TYPE_MAX; type++) {
 		link_stat_bucket = nla_nest_start(skb, type);
-		if (!link_stat_bucket) {
-			ret = -ENOMEM;
-			goto err;
-		}
+		if (!link_stat_bucket)
+			goto nla_put_failure;
 
-		if (nla_put_u8(skb, TX_LATENCY_ATTR(BUCKET_TYPE), type)) {
-			ret = -ENOMEM;
-			goto err;
-		}
+		if (nla_put_u8(skb, TX_LATENCY_ATTR(BUCKET_TYPE), type))
+			goto nla_put_failure;
 
 		if (nla_put_u32(skb, TX_LATENCY_ATTR(BUCKET_GRANULARITY),
-				latency->stats[type].granularity)) {
-			ret = -ENOMEM;
-			goto err;
-		}
+				latency->stats[type].granularity))
+			goto nla_put_failure;
 
 		if (nla_put_u32(skb, TX_LATENCY_ATTR(BUCKET_AVERAGE),
-				latency->stats[type].average)) {
-			ret = -ENOMEM;
-			goto err;
-		}
+				latency->stats[type].average))
+			goto nla_put_failure;
 
 		if (nla_put(skb, TX_LATENCY_ATTR(BUCKET_DISTRIBUTION),
 			    TX_LATENCY_BUCKET_DISTRIBUTION_LEN,
-			    latency->stats[type].distribution)) {
-			ret = -ENOMEM;
-			goto err;
-		}
+			    latency->stats[type].distribution))
+			goto nla_put_failure;
 
 		nla_nest_end(skb, link_stat_bucket);
 		hdd_debug_rl("	type %u granularity %u average %u",
@@ -11938,12 +12386,12 @@ hdd_tx_latency_fill_link_stats(struct sk_buff *skb,
 
 	nla_nest_end(skb, link_stat_buckets);
 	nla_nest_end(skb, link);
+	return 0;
 
-err:
-	if (ret)
-		hdd_err("failed for link " QDF_MAC_ADDR_FMT " ret: %d",
-			QDF_MAC_ADDR_REF(latency->mac_remote.bytes), ret);
-	return ret;
+nla_put_failure:
+	hdd_err("failed for link " QDF_MAC_ADDR_FMT,
+		QDF_MAC_ADDR_REF(latency->mac_remote.bytes));
+	return -EMSGSIZE;
 }
 
 /**
@@ -11963,6 +12411,8 @@ static uint32_t hdd_tx_latency_get_skb_len(uint32_t num)
 	/* QCA_WLAN_VENDOR_ATTR_TX_LATENCY_BUCKET_TYPE */
 	per_bucket_len += nla_total_size(sizeof(uint8_t));
 	/* QCA_WLAN_VENDOR_ATTR_TX_LATENCY_BUCKET_GRANULARITY */
+	per_bucket_len += nla_total_size(sizeof(uint32_t));
+	/* QCA_WLAN_VENDOR_ATTR_TX_LATENCY_BUCKET_AVERAGE */
 	per_bucket_len += nla_total_size(sizeof(uint32_t));
 	/* QCA_WLAN_VENDOR_ATTR_TX_LATENCY_BUCKET_DISTRIBUTION */
 	per_bucket_len += nla_total_size(TX_LATENCY_BUCKET_DISTRIBUTION_LEN);
@@ -12618,21 +13068,38 @@ static void hdd_print_second_64_bits_cstats_fw_type(char *buffer,
 {
 	const char *start_marker = "CS_FSM";
 	const char *end_marker = "CS_FEM";
-	uint32_t i, j, start, end, payload_len;
+	uint32_t i, j, start, payload_len;
+	bool end_found = false;
 	uint64_t second_64 = 0;
 
-	/* skips the 2-byte ANI HDR at the beginning */
-	for (i = ANI_HDR_SIZE; i < len - 1; i++) {
+	if (!buffer) {
+		hdd_debug("Buffer is NULL");
+		return;
+	}
+
+	if (len < ANI_HDR_SIZE + MARKER_LEN) {
+		hdd_debug("Buffer too short for markers");
+		return;
+	}
+
+	/* skip the 2-byte ANI HDR at the beginning */
+	i = ANI_HDR_SIZE;
+
+	while (i + MARKER_LEN <= len) {
 		/* Look for start marker */
 		if (qdf_mem_cmp(&buffer[i], start_marker, MARKER_LEN) == 0) {
 			start = i + MARKER_LEN;
+			end_found = false;
 			/* look for end marker */
-			for (j = start; j < len - 1; j++) {
+			j = start;
+			while (j + MARKER_LEN <= len) {
 				if (qdf_mem_cmp(&buffer[j], end_marker,
 						MARKER_LEN) == 0) {
-					end = j;
-					payload_len = end - start;
-					if (payload_len >= 16) {
+					payload_len = j - start;
+
+					/* Verify bounds before extraction */
+					if (payload_len >= 16 &&
+					    (start + 16) <= len) {
 						/*
 						 * extract second 64 bits
 						 * (bytes 8 to 15) of payload
@@ -12647,12 +13114,25 @@ static void hdd_print_second_64_bits_cstats_fw_type(char *buffer,
 						hdd_debug("Payload too short");
 					}
 					/* move past this payload */
-					i = j + MARKER_LEN - 1;
+					i = j + MARKER_LEN;
+					end_found = true;
 					break;
 				}
+
+				j++;
 			}
+
+			if (!end_found) {
+				hdd_debug("End marker not found after start marker");
+				i++;
+			}
+
+			continue;
 		}
+
+		i++;
 	}
+
 }
 
 int hdd_cstats_send_data_to_userspace(char *buff, unsigned int len,

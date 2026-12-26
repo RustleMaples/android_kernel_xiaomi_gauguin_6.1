@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -23,6 +23,7 @@
 #include "sch_api.h"
 #include "utils_api.h"
 #include "lim_utils.h"
+#include "lim_api.h"
 #include "lim_assoc_utils.h"
 #include "lim_security_utils.h"
 #include "lim_ser_des_utils.h"
@@ -50,6 +51,10 @@
 #include "utils_mlo.h"
 #include "wlan_mlo_mgr_roam.h"
 #include "wlan_mlme_api.h"
+#ifdef WLAN_FEATURE_11BE_MLO
+#include <wlan_mlo_link_recfg.h>
+#endif
+#include <wlan_mlo_mgr_link_switch.h>
 
 #define MAX_SUPPORTED_PEERS_WEP 16
 
@@ -676,7 +681,7 @@ void lim_process_mlm_assoc_cnf(struct mac_context *mac_ctx,
 	if (session_entry->limSmeState != eLIM_SME_WT_ASSOC_STATE ||
 		 LIM_IS_AP_ROLE(session_entry)) {
 		/*
-		 * Should not have received Assocication confirm
+		 * Should not have received Association confirm
 		 * from MLM in other states OR on AP.
 		 * Log error
 		 */
@@ -753,7 +758,7 @@ static void lim_update_connected_links(struct pe_session *session)
 {
 	mlo_update_connected_links(session->vdev, 1);
 	mlo_update_connected_links_bmap(session->vdev->mlo_dev_ctx,
-					session->ml_partner_info);
+					&session->ml_partner_info);
 }
 #else /* WLAN_FEATURE_11BE_MLO */
 static inline void
@@ -1283,6 +1288,8 @@ void lim_process_mlm_set_keys_cnf(struct mac_context *mac, uint32_t *msg_buf)
 	/* Prepare and send SME_SETCONTEXT_RSP message */
 	tLimMlmSetKeysCnf *pMlmSetKeysCnf;
 	struct pe_session *pe_session;
+	uint16_t aid;
+	tpDphHashNode sta_ds = NULL;
 
 	if (!msg_buf) {
 		pe_err("Buffer is Pointing to NULL");
@@ -1296,11 +1303,22 @@ void lim_process_mlm_set_keys_cnf(struct mac_context *mac, uint32_t *msg_buf)
 		       pMlmSetKeysCnf->sessionId);
 		return;
 	}
-	pe_debug("vdev %d: " QDF_MAC_ADDR_FMT " Status %d key_len_nonzero %d",
+	/* if the status is success keys are installed in the
+	* Firmware so we can set the protection bit
+	*/
+	if (eSIR_SME_SUCCESS == pMlmSetKeysCnf->resultCode) {
+		sta_ds = dph_lookup_hash_entry(mac,
+				pMlmSetKeysCnf->peer_macaddr.bytes,
+				&aid, &pe_session->dph.dphHashTable);
+		if (sta_ds && pMlmSetKeysCnf->key_len_nonzero)
+			sta_ds->is_key_installed = 1;
+	}
+	pe_debug("vdev %d: " QDF_MAC_ADDR_FMT " Status %d key_len_nonzero %d key installed %d",
 		 pe_session->vdev_id,
 		 QDF_MAC_ADDR_REF(pMlmSetKeysCnf->peer_macaddr.bytes),
 		 pMlmSetKeysCnf->resultCode,
-		 pMlmSetKeysCnf->key_len_nonzero);
+		 pMlmSetKeysCnf->key_len_nonzero,
+		 sta_ds ? sta_ds->is_key_installed : 0);
 
 	lim_send_sme_set_context_rsp(mac,
 				     pMlmSetKeysCnf->peer_macaddr,
@@ -1971,7 +1989,7 @@ void lim_process_mlm_del_sta_rsp(struct mac_context *mac_ctx,
  *
  * Process WMA_DEL_STA_RSP for AP role
  *
- * Retunrn: None
+ * Return: None
  */
 void lim_process_ap_mlm_del_sta_rsp(struct mac_context *mac_ctx,
 					   struct scheduler_msg *msg,
@@ -2200,6 +2218,7 @@ static void lim_process_ap_mlm_add_bss_rsp(struct mac_context *mac,
 	tLimMlmStartCnf mlmStartCnf;
 	struct pe_session *pe_session;
 	uint8_t isWepEnabled = false;
+	uint32_t akm;
 
 	if (!add_bss_rsp) {
 		pe_err("Encountered NULL Pointer");
@@ -2227,6 +2246,10 @@ static void lim_process_ap_mlm_add_bss_rsp(struct mac_context *mac,
 
 		lim_fill_dfs_p2p_group_params(pe_session);
 
+		/* Reset HT and HE SMPS caps as it's not required for SAP */
+		lim_disable_ht_he_dynamic_smps(pe_session,
+					       pe_session->curr_op_freq);
+
 		sch_edca_profile_update(mac, pe_session, NULL);
 		/* For dual AP case, delete pre auth node if any */
 		lim_delete_pre_auth_list(mac);
@@ -2234,9 +2257,10 @@ static void lim_process_ap_mlm_add_bss_rsp(struct mac_context *mac,
 		 * WEP then max clients supported is 16
 		 */
 		if (pe_session->privacy) {
-			if ((pe_session->gStartBssRSNIe.present)
-			    || (pe_session->gStartBssWPAIe.present))
-				pe_debug("WPA/WPA2 SAP configuration");
+			akm = wlan_crypto_get_param(pe_session->vdev,
+						    WLAN_CRYPTO_PARAM_KEY_MGMT);
+			if (akm && !(akm & (1 << WLAN_CRYPTO_KEY_MGMT_NONE)))
+				pe_debug("WPA/RSN SAP configuration");
 			else {
 				if (mac->mlme_cfg->sap_cfg.assoc_sta_limit >
 				    MAX_SUPPORTED_PEERS_WEP) {
@@ -2500,15 +2524,77 @@ static void lim_process_sta_mlm_add_bss_rsp(struct mac_context *mac_ctx,
 	}
 }
 
+/**
+ * lim_set_tpc_for_sap_go() - Set SAP/Go TPC
+ * @mac_ctx: Mac context pointer
+ * @session_entry: Pe session pointer
+ * @mlme_obj: MLME object pointer
+ *
+ * Return: None
+ */
+static void
+lim_set_tpc_for_sap_go(struct mac_context *mac_ctx,
+		       struct pe_session *session_entry)
+{
+	struct wlan_lmac_if_reg_tx_ops *tx_ops;
+	uint32_t ap_power_type_6g;
+	struct pe_session *sta_session;
+	struct vdev_mlme_obj *mlme_obj;
+
+	mlme_obj = wlan_vdev_mlme_get_cmpt_obj(session_entry->vdev);
+	if (!mlme_obj) {
+		pe_err("vdev component object is NULL");
+		return;
+	}
+
+	tx_ops = wlan_reg_get_tx_ops(mac_ctx->psoc);
+	if (!tx_ops)
+		return;
+
+	wlan_reg_get_cur_6g_ap_pwr_type(mac_ctx->pdev, &ap_power_type_6g);
+	if (wlan_reg_is_6ghz_chan_freq(session_entry->curr_op_freq) &&
+	    ap_power_type_6g == REG_INDOOR_ENABLED_AP) {
+		lim_calculate_tpc(mac_ctx, session_entry, true);
+		if (tx_ops->set_tpc_power)
+			tx_ops->set_tpc_power(mac_ctx->psoc,
+					      session_entry->vdev_id,
+					      &mlme_obj->reg_tpc_obj);
+
+		if (policy_mgr_is_vdev_ll_lt_sap(mac_ctx->psoc,
+						 session_entry->vdev_id))
+			goto update_sta_tpc;
+	}
+
+	lim_calculate_tpc(mac_ctx, session_entry, false);
+	if (tx_ops->set_tpc_power)
+		tx_ops->set_tpc_power(mac_ctx->psoc,
+				      session_entry->vdev_id,
+				      &mlme_obj->reg_tpc_obj);
+
+update_sta_tpc:
+	if (wlan_get_tpc_update_required_for_sta(session_entry->vdev)) {
+		sta_session = lim_get_concurrent_session(
+							mac_ctx,
+							session_entry->vdev_id,
+							session_entry->opmode);
+		if (!sta_session) {
+			pe_err("TPC update required is set, but concurrent session doesn't exist");
+			wlan_set_tpc_update_required_for_sta(
+						session_entry->vdev,
+						false);
+		} else {
+			lim_update_tx_power(mac_ctx, session_entry,
+					    sta_session, false);
+		}
+	}
+}
+
 void lim_handle_add_bss_rsp(struct mac_context *mac_ctx,
 			    struct add_bss_rsp *add_bss_rsp)
 {
 	tLimMlmStartCnf mlm_start_cnf;
 	struct pe_session *session_entry;
 	enum bss_type bss_type;
-	struct wlan_lmac_if_reg_tx_ops *tx_ops;
-	struct vdev_mlme_obj *mlme_obj;
-	struct pe_session *sta_session;
 
 	if (!add_bss_rsp) {
 		pe_err("add_bss_rsp is NULL");
@@ -2531,41 +2617,11 @@ void lim_handle_add_bss_rsp(struct mac_context *mac_ctx,
 		       add_bss_rsp->vdev_id);
 		goto err;
 	}
-	if (LIM_IS_AP_ROLE(session_entry)) {
-		if (wlan_reg_is_ext_tpc_supported(mac_ctx->psoc)) {
-			mlme_obj =
-			wlan_vdev_mlme_get_cmpt_obj(session_entry->vdev);
-			if (!mlme_obj) {
-				pe_err("vdev component object is NULL");
-				goto err;
-			}
-			tx_ops = wlan_reg_get_tx_ops(mac_ctx->psoc);
 
-			lim_calculate_tpc(mac_ctx, session_entry);
+	if (LIM_IS_AP_ROLE(session_entry))
+		if (wlan_reg_is_ext_tpc_supported(mac_ctx->psoc))
+			lim_set_tpc_for_sap_go(mac_ctx, session_entry);
 
-			if (tx_ops->set_tpc_power)
-				tx_ops->set_tpc_power(mac_ctx->psoc,
-						      session_entry->vdev_id,
-						      &mlme_obj->reg_tpc_obj);
-			if (wlan_get_tpc_update_required_for_sta(
-							session_entry->vdev)) {
-				sta_session =
-					lim_get_concurrent_session(mac_ctx,
-							   session_entry->vdev_id,
-							   session_entry->opmode);
-				if (!sta_session) {
-					pe_err("TPC update required is set, but concurrent session doesn't exist");
-					wlan_set_tpc_update_required_for_sta(
-							session_entry->vdev,
-							false);
-				} else {
-					lim_update_tx_power(mac_ctx,
-						    session_entry, sta_session,
-						    false);
-				}
-			}
-		}
-	}
 	bss_type = session_entry->bssType;
 	/* update PE session Id */
 	mlm_start_cnf.sessionId = session_entry->peSessionId;
@@ -2870,7 +2926,7 @@ lim_process_switch_channel_join_mlo(struct pe_session *session_entry,
 {
 	QDF_STATUS status = QDF_STATUS_SUCCESS;
 	struct mlo_partner_info *partner_info;
-	struct element_info assoc_rsp, link_assoc_rsp;
+	struct element_info assoc_rsp, link_assoc_rsp, cached_rsp;
 	tLimMlmJoinCnf mlm_join_cnf;
 	tLimMlmAssocCnf assoc_cnf;
 	uint8_t *frame_ie_buf, *mlie;
@@ -2919,6 +2975,21 @@ lim_process_switch_channel_join_mlo(struct pe_session *session_entry,
 		 link_id);
 
 	if (wlan_vdev_mlme_is_mlo_link_switch_in_progress(session_entry->vdev)) {
+		status = mlo_get_cache_link_assoc_rsp(
+				session_entry->vdev, link_id,
+				&cached_rsp);
+		if (QDF_IS_STATUS_SUCCESS(status)) {
+			pe_debug("found link id %d in cached link assoc rsp, len %d",
+				 link_id, cached_rsp.len);
+			qdf_mem_free(link_assoc_rsp.ptr);
+			link_assoc_rsp.ptr = cached_rsp.ptr;
+			link_assoc_rsp.len = cached_rsp.len;
+			goto process_assoc_rsp;
+		} else {
+			pe_debug("no found link id %d in cached link assoc rsp",
+				 link_id);
+		}
+
 		frame_ie_buf = assoc_rsp.ptr + WLAN_ASSOC_RSP_IES_OFFSET;
 		frame_ie_len = assoc_rsp.len - SIR_MAC_HDR_LEN_3A -
 			       WLAN_ASSOC_RSP_IES_OFFSET;
@@ -2965,19 +3036,34 @@ gen_link_assoc_rsp:
 					 false, link_id, sta_link_addr,
 					 link_assoc_rsp.ptr, assoc_rsp.len,
 					 (qdf_size_t *)&link_assoc_rsp.len);
+	if (QDF_IS_STATUS_SUCCESS(status))
+		mlo_update_cache_link_assoc_rsp(
+					session_entry->vdev,
+					link_id, &link_assoc_rsp);
+	else
+		mlo_free_cache_link_assoc_rsp(session_entry->vdev, link_id);
 process_assoc_rsp:
 	if (QDF_IS_STATUS_SUCCESS(status)) {
-		pe_debug("MLO: process assoc rsp for link vdev");
+		pe_debug("MLO vdev %d: process assoc rsp for link %d",
+			 session_entry->vdev_id, link_id);
 		mgmt_txrx_frame_hex_dump(link_assoc_rsp.ptr,
 					 link_assoc_rsp.len, false);
+		status =
 		lim_process_assoc_rsp_frame(mac_ctx, link_assoc_rsp.ptr,
 					    link_assoc_rsp.len, LIM_ASSOC,
 					    session_entry);
-		goto mem_free;
+		if (QDF_IS_STATUS_ERROR(status)) {
+			status = QDF_STATUS_E_INVAL;
+			pe_debug("err in assc rsp frame process vdev %d",
+				 session_entry->vdev_id);
+		} else {
+			goto mem_free;
+		}
 	}
 
 rsp_gen_fail:
-	pe_debug("MLO: link vdev assoc rsp generation failed");
+	pe_debug("MLO vdev %d link %d vdev assoc rsp generation failed",
+		 session_entry->vdev_id, link_id);
 	assoc_cnf.resultCode = eSIR_SME_INVALID_PARAMETERS;
 	assoc_cnf.protStatusCode = STATUS_UNSPECIFIED_FAILURE;
 	/* Update PE sessionId */
@@ -3064,26 +3150,39 @@ lim_process_switch_channel_join_mlo_roam(struct pe_session *session_entry,
 	if (QDF_IS_STATUS_ERROR(status)) {
 		pe_err("MLO_ROAM: link vdev:%d link_id:%d assoc rsp generation failed",
 		       session_entry->vdev_id, link_id);
-		assoc_cnf.resultCode = eSIR_SME_INVALID_PARAMETERS;
-		assoc_cnf.protStatusCode = STATUS_UNSPECIFIED_FAILURE;
-		/* Update PE sessionId */
-		assoc_cnf.sessionId = session_entry->peSessionId;
-		lim_post_sme_message(mac_ctx, LIM_MLM_ASSOC_CNF,
-				     (uint32_t *)&assoc_cnf);
-
-		qdf_mem_free(link_assoc_rsp.ptr);
-
-		return status;
+		goto assoc_fail;
 	}
-
-	pe_debug("MLO_ROAM: process reassoc rsp for link vdev");
+	mlo_update_cache_link_assoc_rsp(session_entry->vdev,
+					link_id, &link_assoc_rsp);
 	mgmt_txrx_frame_hex_dump(link_assoc_rsp.ptr, link_assoc_rsp.len, false);
+	status =
 	lim_process_assoc_rsp_frame(mac_ctx, link_assoc_rsp.ptr,
 				    link_assoc_rsp.len, LIM_REASSOC,
 				    session_entry);
+	if (QDF_IS_STATUS_ERROR(status)) {
+		pe_err("MLO_ROAM: link vdev:%d link_id:%d assoc rsp process failed",
+		       session_entry->vdev_id, link_id);
+		status = QDF_STATUS_E_INVAL;
+		goto assoc_fail;
+	}
+
 	qdf_mem_free(link_assoc_rsp.ptr);
 
 	return QDF_STATUS_SUCCESS;
+
+assoc_fail:
+	mlo_free_cache_link_assoc_rsp(session_entry->vdev,
+				      link_id);
+	assoc_cnf.resultCode = eSIR_SME_INVALID_PARAMETERS;
+	assoc_cnf.protStatusCode = STATUS_UNSPECIFIED_FAILURE;
+	/* Update PE sessionId */
+	assoc_cnf.sessionId = session_entry->peSessionId;
+	lim_post_sme_message(mac_ctx, LIM_MLM_ASSOC_CNF,
+			     (uint32_t *)&assoc_cnf);
+
+	qdf_mem_free(link_assoc_rsp.ptr);
+
+	return status;
 }
 #else /* (WLAN_FEATURE_ROAM_OFFLOAD) && (WLAN_FEATURE_11BE_MLO) */
 static QDF_STATUS
@@ -3095,7 +3194,7 @@ lim_process_switch_channel_join_mlo_roam(struct pe_session *session_entry,
 #endif /* (WLAN_FEATURE_ROAM_OFFLOAD) && (WLAN_FEATURE_11BE_MLO) */
 
 #ifdef WLAN_FEATURE_11BE_MLO
-static void
+static QDF_STATUS
 lim_update_mlo_mgr_ap_link_info_mbssid_connect(struct mac_context *mac_ctx,
 					       struct pe_session *session)
 {
@@ -3104,39 +3203,50 @@ lim_update_mlo_mgr_ap_link_info_mbssid_connect(struct mac_context *mac_ctx,
 	struct wlan_channel channel = {0};
 	struct mlo_link_switch_context *link_ctx;
 	uint8_t i = 0;
+	QDF_STATUS status;
+	uint8_t cb_mode;
 
 	if (!session->vdev) {
 		pe_err("vdev:%d is NULL", session->vdev_id);
-		return;
+		return QDF_STATUS_E_INVAL;
 	}
 
 	if (!wlan_vdev_mlme_is_mlo_vdev(session->vdev))
-		return;
+		return QDF_STATUS_SUCCESS;
 
 	if (!session->lim_join_req) {
 		pe_err("vdev:%d lim_join_req is NULL", session->vdev_id);
-		return;
+		return QDF_STATUS_E_INVAL;
 	}
 
 	link_ctx = session->vdev->mlo_dev_ctx->link_ctx;
 	if (!link_ctx) {
 		pe_err("vdev:%d MLO Link_ctx not found",
 		       session->vdev_id);
-		return;
+		return QDF_STATUS_E_INVAL;
 	}
 
 	/* Populating Assoc Link Band info */
 	channel.ch_freq = (uint16_t)session->curr_op_freq;
 
 	mlo_mgr_reset_ap_link_info(session->vdev);
+
+	cb_mode = lim_get_cb_mode_for_freq(mac_ctx, session, channel.ch_freq);
 	mlo_mgr_update_ap_link_info(session->vdev,
 				    wlan_vdev_get_link_id(session->vdev),
-				    session->bssId, channel);
+				    session->bssId, channel,
+				    cb_mode);
+	status =
 	lim_update_mlo_mgr_info(mac_ctx,
 				session->vdev,
 				(struct qdf_mac_addr *)session->bssId,
 				wlan_vdev_get_link_id(session->vdev),
 				channel.ch_freq);
+	if (QDF_IS_STATUS_ERROR(status)) {
+		pe_err("unable to update mlo info for link id %d freq %d",
+		       wlan_vdev_get_link_id(session->vdev), channel.ch_freq);
+		return status;
+	}
 	/* Populating Partner link band Info */
 	partner_info = &session->lim_join_req->partner_info;
 	for (i = 0; i < partner_info->num_partner_links; i++) {
@@ -3144,23 +3254,272 @@ lim_update_mlo_mgr_ap_link_info_mbssid_connect(struct mac_context *mac_ctx,
 
 		qdf_mem_zero(&channel, sizeof(channel));
 		channel.ch_freq = partner_link_info->chan_freq;
-
+		cb_mode = lim_get_cb_mode_for_freq(mac_ctx, session,
+						   channel.ch_freq);
 		mlo_mgr_update_ap_link_info(session->vdev,
 					    partner_link_info->link_id,
 					    partner_link_info->link_addr.bytes,
-					    channel);
-		lim_update_mlo_mgr_info(mac_ctx,
-					session->vdev,
-					&partner_link_info->link_addr,
-					partner_link_info->link_id,
-					channel.ch_freq);
+					    channel,
+					    cb_mode);
+		status = lim_update_mlo_mgr_info(mac_ctx,
+						 session->vdev,
+						 &partner_link_info->link_addr,
+						 partner_link_info->link_id,
+						 channel.ch_freq);
+		if (QDF_IS_STATUS_ERROR(status)) {
+			pe_err("failed %d to update mlo_mgr link id %d freq %d",
+			       status, partner_link_info->link_id,
+			       partner_link_info->chan_freq);
+			lim_clear_ml_partner_info(session, i);
+		}
+
 	}
+
+	lim_remove_invalid_partner_links(session);
+
+	return QDF_STATUS_SUCCESS;
 }
 #else
-static void
+static QDF_STATUS
 lim_update_mlo_mgr_ap_link_info_mbssid_connect(struct mac_context *mac_ctx,
 					       struct pe_session *session)
-{}
+{
+	return QDF_STATUS_SUCCESS;
+}
+#endif
+
+/**
+ * lim_process_bcn_tpe_and_set_tpc() - Process tpe ie in beacon and calculate
+ * tpc and send to FW
+ * @mac_ctx - A pointer to Global MAC structure
+ * @pe_session - session related information.
+ *
+ * Return: None.
+ */
+static void
+lim_process_bcn_tpe_and_set_tpc(struct mac_context *mac_ctx,
+				struct pe_session *session_entry)
+{
+	struct pe_session *sap_session;
+	struct wlan_lmac_if_reg_tx_ops *tx_ops;
+	struct vdev_mlme_obj *mlme_obj;
+	struct bss_description *bss = NULL;
+	bool tpe_change = false;
+
+	sap_session = lim_get_concurrent_session(mac_ctx,
+						 session_entry->vdev_id,
+						 session_entry->opmode);
+
+	/*
+	 * STA LPI + SAP VLP is supported. For this, STA should move to
+	 * VLP power.
+	 * If there is a concurrent SAP operating on VLP in the same channel,
+	 * then do not update the TPC if the connecting AP is in LPI.
+	 */
+	if (sap_session &&
+	    lim_is_power_change_required_for_sta(mac_ctx, session_entry,
+						 sap_session))
+		lim_update_tx_power(mac_ctx, sap_session, session_entry,
+				    false);
+
+	if (wlan_reg_is_ext_tpc_supported(mac_ctx->psoc) &&
+	    !session_entry->sta_follows_sap_power) {
+		tx_ops = wlan_reg_get_tx_ops(mac_ctx->psoc);
+		if (!tx_ops)
+			return;
+
+		if (session_entry->lim_join_req)
+			bss = &session_entry->lim_join_req->bssDescription;
+		if (!bss) {
+			pe_err("bss descriptor is NULL");
+			return;
+		}
+
+		lim_process_tpe_ie_from_beacon(mac_ctx, session_entry, bss,
+					       &tpe_change);
+
+		mlme_obj = wlan_vdev_mlme_get_cmpt_obj(session_entry->vdev);
+		if (!mlme_obj) {
+			pe_err("vdev component object is NULL");
+			return;
+		}
+
+		if (wlan_reg_is_6ghz_chan_freq(session_entry->curr_op_freq) &&
+		    session_entry->best_6g_power_type == REG_INDOOR_ENABLED_AP) {
+			/**
+			 * If STA-AP intersected power type is Indoor enabled AP
+			 * power then first send VLP TPC to FW and then send
+			 * indoor enabled AP TPC, so that FW can cache VLP TPC
+			 * and use during system suspend
+			 */
+			lim_calculate_tpc(mac_ctx, session_entry, true);
+			if (tx_ops->set_tpc_power)
+				tx_ops->set_tpc_power(mac_ctx->psoc,
+						      session_entry->vdev_id,
+						      &mlme_obj->reg_tpc_obj);
+		}
+		lim_calculate_tpc(mac_ctx, session_entry, false);
+
+		if (tx_ops->set_tpc_power)
+			tx_ops->set_tpc_power(mac_ctx->psoc,
+					      session_entry->vdev_id,
+					      &mlme_obj->reg_tpc_obj);
+	}
+}
+
+#ifdef WLAN_FEATURE_11BE_MLO
+static QDF_STATUS
+lim_mlo_link_recfg_add_process_assoc_rsp(struct mac_context *mac_ctx,
+					 struct pe_session *session_entry)
+{
+	QDF_STATUS status;
+	uint8_t link_id;
+	struct element_info link_assoc_rsp = {0};
+
+	link_id = wlan_vdev_get_link_id(session_entry->vdev);
+	status = mlo_get_cache_link_assoc_rsp(session_entry->vdev,
+					      link_id,
+					      &link_assoc_rsp);
+	if (QDF_IS_STATUS_ERROR(status)) {
+		pe_debug("vdev %d link_id %d assoc rsp get failed status %d",
+			 session_entry->vdev_id, link_id,
+			 status);
+		return QDF_STATUS_E_INVAL;
+	}
+
+	pe_debug("process assoc rsp for link vdev %d link id %d len %d",
+		 session_entry->vdev_id, link_id, link_assoc_rsp.len);
+	mgmt_txrx_frame_hex_dump(link_assoc_rsp.ptr,
+				 link_assoc_rsp.len, false);
+	status =
+	lim_process_assoc_rsp_frame(mac_ctx, link_assoc_rsp.ptr,
+				    link_assoc_rsp.len, LIM_ASSOC,
+				    session_entry);
+	qdf_mem_free(link_assoc_rsp.ptr);
+	if (QDF_IS_STATUS_ERROR(status)) {
+		status = QDF_STATUS_E_INVAL;
+		pe_debug("err in assc rsp frame process vdev %d",
+			 session_entry->vdev_id);
+		return status;
+	}
+
+	lim_process_bcn_tpe_and_set_tpc(mac_ctx,
+					session_entry);
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS lim_mlo_link_add_join_continue(struct wlan_objmgr_psoc *psoc,
+					  uint8_t vdev_id,
+					  QDF_STATUS recfg_rsp_status)
+{
+	tLimMlmJoinCnf join_cnf = {0};
+	tLimMlmAssocCnf assoc_cnf = {0};
+	struct pe_session *session_entry;
+	struct mac_context *mac_ctx;
+	QDF_STATUS status;
+
+	mac_ctx = cds_get_context(QDF_MODULE_ID_PE);
+	if (!mac_ctx)
+		return QDF_STATUS_E_INVAL;
+
+	session_entry = pe_find_session_by_vdev_id(mac_ctx, vdev_id);
+	if (!session_entry) {
+		pe_debug("no find session by vdev %d", vdev_id);
+		return QDF_STATUS_E_INVAL;
+	}
+	pe_debug("vdev %d limMlmState %d recfg_rsp_status %d",
+		 vdev_id, session_entry->limMlmState,
+		 recfg_rsp_status);
+
+	if (session_entry->limMlmState != eLIM_MLM_WT_ASSOC_RSP_STATE) {
+		pe_debug("unexpected limMlmState %d vdev %d",
+			 session_entry->limMlmState, vdev_id);
+		return QDF_STATUS_E_INVAL;
+	}
+	if (QDF_IS_STATUS_ERROR(recfg_rsp_status))
+		goto err;
+
+	status = lim_mlo_link_recfg_add_process_assoc_rsp(
+					mac_ctx, session_entry);
+	if (QDF_IS_STATUS_SUCCESS(status))
+		return QDF_STATUS_SUCCESS;
+err:
+	assoc_cnf.resultCode = eSIR_SME_INVALID_PARAMETERS;
+	assoc_cnf.protStatusCode = STATUS_UNSPECIFIED_FAILURE;
+	/* Update PE sessionId */
+	assoc_cnf.sessionId = session_entry->peSessionId;
+	lim_post_sme_message(mac_ctx, LIM_MLM_ASSOC_CNF,
+			     (uint32_t *)&assoc_cnf);
+
+	if (session_entry) {
+		if (session_entry->pLimMlmJoinReq) {
+			qdf_mem_free(session_entry->pLimMlmJoinReq);
+			session_entry->pLimMlmJoinReq = NULL;
+		}
+		if (session_entry->lim_join_req) {
+			qdf_mem_free(session_entry->lim_join_req);
+			session_entry->lim_join_req = NULL;
+		}
+		join_cnf.sessionId = session_entry->peSessionId;
+	} else {
+		join_cnf.sessionId = 0;
+	}
+	join_cnf.resultCode = eSIR_SME_RESOURCES_UNAVAILABLE;
+	join_cnf.protStatusCode = STATUS_UNSPECIFIED_FAILURE;
+	lim_post_sme_message(mac_ctx, LIM_MLM_JOIN_CNF, (uint32_t *)&join_cnf);
+
+	return QDF_STATUS_E_FAILURE;
+}
+
+static QDF_STATUS
+lim_process_switch_channel_join_link_add(
+				struct pe_session *session_entry,
+				struct mac_context *mac_ctx)
+{
+	QDF_STATUS status;
+	tLimMlmJoinCnf mlm_join_cnf = {0};
+	tLimMlmAssocCnf assoc_cnf = {0};
+
+	mlm_join_cnf.resultCode = eSIR_SME_SUCCESS;
+	mlm_join_cnf.protStatusCode = STATUS_SUCCESS;
+	/* Update PE sessionId */
+	mlm_join_cnf.sessionId = session_entry->peSessionId;
+	lim_post_sme_message(mac_ctx, LIM_MLM_JOIN_CNF,
+			     (uint32_t *)&mlm_join_cnf);
+	session_entry->limSmeState = eLIM_SME_WT_ASSOC_STATE;
+	session_entry->limMlmState = eLIM_MLM_WT_ASSOC_RSP_STATE;
+	status = mlo_link_recfg_link_add_join_req(session_entry->vdev);
+	if (status == QDF_STATUS_E_PENDING) {
+		pe_debug("vdev %d wait link_recfg rsp - no comm link",
+			 wlan_vdev_get_id(session_entry->vdev));
+		return QDF_STATUS_E_PENDING;
+	}
+	if (QDF_IS_STATUS_ERROR(status)) {
+		status = QDF_STATUS_E_INVAL;
+		goto err;
+	}
+	status = lim_mlo_link_recfg_add_process_assoc_rsp(
+						mac_ctx, session_entry);
+	if (QDF_IS_STATUS_SUCCESS(status))
+		return status;
+err:
+	assoc_cnf.resultCode = eSIR_SME_INVALID_PARAMETERS;
+	assoc_cnf.protStatusCode = STATUS_UNSPECIFIED_FAILURE;
+	/* Update PE sessionId */
+	assoc_cnf.sessionId = session_entry->peSessionId;
+	lim_post_sme_message(mac_ctx, LIM_MLM_ASSOC_CNF,
+			     (uint32_t *)&assoc_cnf);
+
+	return QDF_STATUS_E_INVAL;
+}
+#else
+static QDF_STATUS
+lim_process_switch_channel_join_link_add(
+				struct pe_session *session_entry,
+				struct mac_context *mac_ctx)
+{
+	return QDF_STATUS_SUCCESS;
+}
 #endif
 
 /**
@@ -3179,15 +3538,10 @@ static void lim_process_switch_channel_join_req(
 	struct mac_context *mac_ctx, struct pe_session *session_entry,
 	QDF_STATUS status)
 {
-	tSirMacSSid ssId;
 	tLimMlmJoinCnf join_cnf;
 	uint8_t nontx_bss_id = 0;
 	struct bss_description *bss;
-	struct vdev_mlme_obj *mlme_obj;
-	struct wlan_lmac_if_reg_tx_ops *tx_ops;
-	bool tpe_change = false;
 	QDF_STATUS mlo_status;
-	struct pe_session *sap_session;
 
 	if (status != QDF_STATUS_SUCCESS) {
 		pe_err("Change channel failed!!");
@@ -3224,14 +3578,25 @@ static void lim_process_switch_channel_join_req(
 						      session_entry->vdev_id))
 			mlo_status = lim_process_switch_channel_join_mlo_roam(session_entry,
 									      mac_ctx);
+		else if (wlan_cm_is_link_add_connecting(session_entry->vdev) ||
+			 mlo_mgr_is_link_add_link_switch(session_entry->vdev))
+			mlo_status =
+			lim_process_switch_channel_join_link_add(
+								session_entry,
+								mac_ctx);
 		else
 			mlo_status = lim_process_switch_channel_join_mlo(session_entry,
 									 mac_ctx);
 
-		if (mlo_status == QDF_STATUS_E_INVAL)
+		if (mlo_status == QDF_STATUS_E_INVAL) {
 			goto error;
-		else
+		} else if (mlo_status == QDF_STATUS_E_PENDING) {
 			return;
+		} else {
+			lim_process_bcn_tpe_and_set_tpc(mac_ctx,
+							session_entry);
+			return;
+		}
 	}
 	/*
 	* If deauth_before_connection is enabled, Send Deauth first to AP if
@@ -3271,13 +3636,17 @@ static void lim_process_switch_channel_join_req(
 	 */
 	if (nontx_bss_id) {
 		pe_debug("Skip sending join probe for MBSS candidate");
+
+		mlo_status =
+		lim_update_mlo_mgr_ap_link_info_mbssid_connect(mac_ctx,
+							       session_entry);
+		if (QDF_IS_STATUS_ERROR(mlo_status))
+			goto error;
+
 		session_entry->limMlmState = eLIM_MLM_JOINED_STATE;
 		join_cnf.sessionId = session_entry->peSessionId;
 		join_cnf.resultCode = eSIR_SME_SUCCESS;
 		join_cnf.protStatusCode = STATUS_SUCCESS;
-
-		lim_update_mlo_mgr_ap_link_info_mbssid_connect(mac_ctx,
-							       session_entry);
 
 		lim_post_sme_message(mac_ctx, LIM_MLM_JOIN_CNF,
 				     (uint32_t *)&join_cnf);
@@ -3285,10 +3654,6 @@ static void lim_process_switch_channel_join_req(
 	}
 
 	/* Wait for Beacon to announce join success */
-	qdf_mem_copy(ssId.ssId,
-		session_entry->ssId.ssId, session_entry->ssId.length);
-	ssId.length = session_entry->ssId.length;
-
 	lim_deactivate_and_change_timer(mac_ctx,
 		eLIM_PERIODIC_JOIN_PROBE_REQ_TIMER);
 
@@ -3296,9 +3661,9 @@ static void lim_process_switch_channel_join_req(
 	mac_ctx->lim.lim_timers.gLimPeriodicJoinProbeReqTimer.sessionId =
 		session_entry->peSessionId;
 	pe_debug("vdev %d Send Probe req on freq %d " QDF_SSID_FMT " " QDF_MAC_ADDR_FMT,
-		 session_entry->vdev_id,
-		 session_entry->curr_op_freq,
-		 QDF_SSID_REF(ssId.length, ssId.ssId),
+		 session_entry->vdev_id, session_entry->curr_op_freq,
+		 QDF_SSID_REF(session_entry->ssId.length,
+			      session_entry->ssId.ssId),
 		 QDF_MAC_ADDR_REF(
 		 session_entry->pLimMlmJoinReq->bssDescription.bssId));
 
@@ -3319,46 +3684,10 @@ static void lim_process_switch_channel_join_req(
 		goto error;
 	}
 
-	sap_session =
-		lim_get_concurrent_session(mac_ctx, session_entry->vdev_id,
-					   session_entry->opmode);
+	lim_process_bcn_tpe_and_set_tpc(mac_ctx, session_entry);
 
-	/*
-	 * STA LPI + SAP VLP is supported. For this, STA should move to
-	 * VLP power.
-	 * If there is a concurrent SAP operating on VLP in the same channel,
-	 * then do not update the TPC if the connecting AP is in LPI.
-	 */
-	if (sap_session &&
-	    lim_is_power_change_required_for_sta(mac_ctx, session_entry, sap_session))
-		lim_update_tx_power(mac_ctx, sap_session, session_entry, false);
-
-	if (wlan_reg_is_ext_tpc_supported(mac_ctx->psoc) &&
-	    !session_entry->sta_follows_sap_power) {
-		tx_ops = wlan_reg_get_tx_ops(mac_ctx->psoc);
-
-		lim_process_tpe_ie_from_beacon(mac_ctx, session_entry, bss,
-					       &tpe_change);
-
-		mlme_obj = wlan_vdev_mlme_get_cmpt_obj(session_entry->vdev);
-		if (!mlme_obj) {
-			pe_err("vdev component object is NULL");
-			goto error;
-		}
-
-		lim_calculate_tpc(mac_ctx, session_entry);
-
-		if (tx_ops->set_tpc_power)
-			tx_ops->set_tpc_power(mac_ctx->psoc,
-					      session_entry->vdev_id,
-					      &mlme_obj->reg_tpc_obj);
-	}
 	/* include additional IE if there is */
-	lim_send_probe_req_mgmt_frame(mac_ctx, &ssId,
-		session_entry->pLimMlmJoinReq->bssDescription.bssId,
-		session_entry->curr_op_freq,
-		session_entry->self_mac_addr,
-		session_entry->dot11mode,
+	lim_send_probe_req_mgmt_frame(mac_ctx, session_entry,
 		&session_entry->lim_join_req->addIEScan.length,
 		session_entry->lim_join_req->addIEScan.addIEdata);
 
@@ -3426,7 +3755,7 @@ static void lim_handle_mon_switch_channel_rsp(struct pe_session *session,
 	    scheduler_post_message(QDF_MODULE_ID_PE,
 				   QDF_MODULE_ID_SME,
 				   QDF_MODULE_ID_SME, &message)) {
-		pe_err("Failed to post message montior mode vdev up");
+		pe_err("Failed to post message monitor mode vdev up");
 	}
 }
 
@@ -3453,22 +3782,28 @@ void lim_process_switch_channel_rsp(struct mac_context *mac,
 				    struct vdev_start_response *rsp)
 {
 	QDF_STATUS status;
-	uint16_t channelChangeReasonCode;
+	uint16_t csa_reason_code;
 	struct pe_session *pe_session;
 	struct wlan_channel *vdev_chan;
+	uint32_t ap_power_type_6g;
 	/* we need to process the deferred message since the initiating req. there might be nested request. */
 	/* in the case of nested request the new request initiated from the response will take care of resetting */
 	/* the deferred flag. */
 	SET_LIM_PROCESS_DEFD_MESGS(mac, true);
-	status = rsp->status;
 
+	if (!rsp) {
+		pe_err("Vdev start response is NULL");
+		return;
+	}
+
+	status = rsp->status;
 	pe_session = pe_find_session_by_vdev_id(mac, rsp->vdev_id);
 	if (!pe_session) {
 		pe_err("session does not exist for given sessionId");
 		return;
 	}
 	pe_session->ch_switch_in_progress = false;
-	channelChangeReasonCode = pe_session->channelChangeReasonCode;
+	csa_reason_code = pe_session->channelChangeReasonCode;
 	/* initialize it back to invalid id */
 	pe_session->chainMask = rsp->chain_mask;
 	pe_session->smpsMode = rsp->smps_mode;
@@ -3487,8 +3822,9 @@ void lim_process_switch_channel_rsp(struct mac_context *mac,
 
 	lim_fill_dfs_p2p_group_params(pe_session);
 
-	pe_debug("new network type for peer: %d", pe_session->nwType);
-	switch (channelChangeReasonCode) {
+	pe_debug("new network type for peer: %d, csa_reason_code = %d",
+		 pe_session->nwType, csa_reason_code);
+	switch (csa_reason_code) {
 	case LIM_SWITCH_CHANNEL_REASSOC:
 		lim_process_switch_channel_re_assoc_req(mac, pe_session, status);
 		break;
@@ -3528,9 +3864,18 @@ void lim_process_switch_channel_rsp(struct mac_context *mac,
 			ucfg_pkt_capture_record_channel(pe_session->vdev);
 		break;
 	case LIM_SWITCH_CHANNEL_SAP_DFS:
-		if (QDF_IS_STATUS_SUCCESS(status))
-			lim_set_tpc_power(mac, pe_session, NULL);
-
+		if (QDF_IS_STATUS_SUCCESS(status)) {
+			wlan_reg_get_cur_6g_ap_pwr_type(mac->pdev,
+							&ap_power_type_6g);
+			if (wlan_reg_is_6ghz_chan_freq(pe_session->curr_op_freq) &&
+			    ap_power_type_6g == REG_INDOOR_ENABLED_AP) {
+				lim_set_tpc_power(mac, pe_session, NULL, true);
+				if (policy_mgr_is_vdev_ll_lt_sap(
+					mac->psoc, pe_session->vdev_id))
+					goto next;
+			}
+			lim_set_tpc_power(mac, pe_session, NULL, false);
+		}
 		/* Note: This event code specific to SAP mode
 		 * When SAP session issues channel change as performing
 		 * DFS, we will come here. Other sessions, for e.g. P2P
@@ -3539,6 +3884,7 @@ void lim_process_switch_channel_rsp(struct mac_context *mac,
 		 * require completely different information for P2P unlike
 		 * SAP.
 		 */
+next:
 		lim_send_sme_ap_channel_switch_resp(mac, pe_session, rsp);
 		/* If MCC upgrade/DBS downgrade happened during channel switch,
 		 * the policy manager connection table needs to be updated.
@@ -3548,6 +3894,12 @@ void lim_process_switch_channel_rsp(struct mac_context *mac,
 		policy_mgr_update_connection_info(mac->psoc,
 						pe_session->smeSessionId);
 		lim_check_conc_power_for_csa(mac, pe_session);
+
+		/* Channel Switch completed, prepare timer to wait for
+		 * OCV Check SA Query request from stations.
+		 */
+		lim_post_csa_ocv_sa_query_check(mac, pe_session,
+						QDF_IS_STATUS_SUCCESS(status));
 		break;
 	case LIM_SWITCH_CHANNEL_MONITOR:
 		lim_handle_mon_switch_channel_rsp(pe_session, status);
@@ -3563,6 +3915,8 @@ void lim_process_switch_channel_rsp(struct mac_context *mac,
 	default:
 		break;
 	}
+
+	pe_debug("updated session bandwidth: %d", pe_session->ch_width);
 }
 
 QDF_STATUS lim_send_beacon_ind(struct mac_context *mac,

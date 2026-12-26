@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2011-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -50,6 +50,7 @@
 #include "parser_api.h"
 #include "wlan_twt_cfg_ext_api.h"
 #include "wlan_mlo_mgr_roam.h"
+#include "wlan_mlme_api.h"
 
 /**
  * lim_update_stads_htcap() - Updates station Descriptor HT capability
@@ -139,6 +140,7 @@ void lim_update_assoc_sta_datas(struct mac_context *mac_ctx,
 	tpDphHashNode sta_ds, tpSirAssocRsp assoc_rsp,
 	struct pe_session *session_entry, tSchBeaconStruct *beacon)
 {
+	uint8_t idx;
 	uint32_t phy_mode;
 	bool qos_mode;
 	tDot11fIEVHTCaps *vht_caps = NULL;
@@ -211,7 +213,6 @@ void lim_update_assoc_sta_datas(struct mac_context *mac_ctx,
 				 session_entry, beacon);
 
 	lim_update_stads_eht_caps(mac_ctx, sta_ds, assoc_rsp, session_entry);
-
 	if (lim_is_sta_he_capable(sta_ds))
 		he_cap = &assoc_rsp->he_cap;
 
@@ -230,9 +231,15 @@ void lim_update_assoc_sta_datas(struct mac_context *mac_ctx,
 		pe_err("could not get rateset and extended rate set");
 		return;
 	}
-	sta_ds->vhtSupportedRxNss =
-		((sta_ds->supportedRates.vhtTxMCSMap & MCSMAPMASK2x2)
-		 == MCSMAPMASK2x2) ? 1 : 2;
+
+	sta_ds->vhtSupportedRxNss = NSS_1x1_MODE;
+	for (idx = WLAN_MAX_VDEV_NSS; idx >= NSS_2x2_MODE; idx--) {
+		if (VHT_MCS_IS_NSS_ENABLED(sta_ds->supportedRates.vhtTxMCSMap,
+					   idx)) {
+			sta_ds->vhtSupportedRxNss = idx;
+			break;
+		}
+	}
 
 	/* If one of the rates is 11g rates, set the ERP mode. */
 	if ((phy_mode == WNI_CFG_PHY_MODE_11G) &&
@@ -340,13 +347,19 @@ void lim_update_assoc_sta_datas(struct mac_context *mac_ctx,
 		 * OMN IE is present in the Assoc response, but the channel
 		 * width/Rx NSS update will happen through the peer_assoc cmd.
 		 */
+		QDF_STATUS status;
+
 		omn_ie_ch_width =
 			lim_get_omn_channel_width(&assoc_rsp->oper_mode_ntf);
 		pe_debug("OMN IE in (re)assoc rsp, ie width %d ch_width %d",
 			 assoc_rsp->oper_mode_ntf.chanWidth, omn_ie_ch_width);
 
-		lim_update_omn_ie_ch_width(session_entry->vdev,
-					   omn_ie_ch_width);
+		status = wlan_mlme_update_cur_ch_width(session_entry->vdev,
+						       omn_ie_ch_width, true);
+		if (status != QDF_STATUS_SUCCESS) {
+			pe_err("Failed to update channel width");
+			return;
+		}
 	}
 
 	if (lim_process_srp_ie(assoc_rsp, sta_ds) == QDF_STATUS_SUCCESS)
@@ -1203,6 +1216,162 @@ void lim_send_join_fail_on_vdev(struct mac_context *mac_ctx,
 			session_entry);
 }
 
+static void lim_update_vdev_bss_params(struct pe_session *session_entry,
+				       tpSirAssocRsp assoc_rsp,
+				       tSchBeaconStruct *beacon)
+{
+	struct vdev_mlme_obj *mlme_obj;
+	struct vdev_mlme_bss_params *bp;
+	struct bss_description *bss_desc;
+
+	if (!session_entry->vdev)
+		return;
+
+	mlme_obj = wlan_vdev_mlme_get_cmpt_obj(session_entry->vdev);
+	if (!mlme_obj)
+		return;
+
+	bss_desc = &session_entry->lim_join_req->bssDescription;
+	bp = &mlme_obj->mgmt.sta.bss_params;
+	bp->flags = 0;
+	if (beacon->erpPresent &&
+	    beacon->erpIEInfo.useProtection)
+		bp->flags |= VDEV_MLME_BSS_PARAM_CTS_PROT;
+	if (assoc_rsp->capabilityInfo.shortPreamble)
+		bp->flags |= VDEV_MLME_BSS_PARAM_SHORT_PREAMBLE;
+	if (assoc_rsp->capabilityInfo.shortSlotTime)
+		bp->flags |= VDEV_MLME_BSS_PARAM_SHORT_SLOT_TIME;
+	bp->dtim_period = beacon->tim.dtimPeriod;
+	bp->beacon_interval = bss_desc->beaconInterval;
+}
+
+#ifdef WLAN_FEATURE_11BE_MLO
+/**
+ * lim_update_bss_params_from_session() - populate bss_params.beacon_interval
+ * for a single link session from that session's OWN bssDescription
+ * @session: link pe_session (assoc link or MLO partner link)
+ *
+ * lim_update_vdev_bss_params() cannot be reused for partner links: it takes
+ * assoc_rsp/beacon inputs that only exist for the link that processes the
+ * (Re)Association Response frame (the assoc link). This helper reads only
+ * session-owned state (session->lim_join_req->bssDescription), so it is
+ * safe to call for the assoc link or any MLO partner link. Only
+ * beacon_interval is populated here, since it has no self-heal path
+ * elsewhere (dtim_period self-heals per-link via
+ * lim_update_vdev_bss_param_dtim() on every beacon that link processes;
+ * BSS-param flags are not populated here as they have no verified per-link
+ * source at this point and must not be copied from the assoc link).
+ *
+ * Return: None
+ */
+static void lim_update_bss_params_from_session(struct pe_session *session)
+{
+	struct vdev_mlme_obj *mlme_obj;
+	struct vdev_mlme_bss_params *bp;
+	struct bss_description *bss_desc;
+
+	if (!session || !session->vdev || !session->lim_join_req)
+		return;
+
+	mlme_obj = wlan_vdev_mlme_get_cmpt_obj(session->vdev);
+	if (!mlme_obj)
+		return;
+
+	bss_desc = &session->lim_join_req->bssDescription;
+	if (!bss_desc->beaconInterval) {
+		pe_debug("vdev %d: zero beaconInterval in own bssDescription, skip",
+			 session->vdev_id);
+		return;
+	}
+
+	bp = &mlme_obj->mgmt.sta.bss_params;
+	bp->beacon_interval = bss_desc->beaconInterval;
+}
+
+/**
+ * lim_update_partner_vdev_bss_params() - populate bss_params.beacon_interval
+ * for every MLO partner link of this connection
+ * @mac_ctx: Global MAC context
+ * @session_entry: assoc-link pe_session (the session processing the
+ *                 (Re)Association Response frame)
+ *
+ * Partner links never process their own assoc-response frame, so
+ * lim_update_vdev_bss_params() never runs for them and their own
+ * vdev_mlme_obj->mgmt.sta.bss_params.beacon_interval is otherwise never
+ * populated. The negotiated partner link/vdev set is read from
+ * session_entry->lim_join_req->partner_info, which is populated at join
+ * time (before the OTA auth/assoc exchange begins) and is therefore already
+ * valid by the time the assoc link's assoc-response is processed.
+ *
+ * Return: None
+ */
+static void lim_update_partner_vdev_bss_params(struct mac_context *mac_ctx,
+					       struct pe_session *session_entry)
+{
+	struct mlo_partner_info *partner_info;
+	struct pe_session *partner_session;
+	uint8_t i;
+
+	if (!session_entry || !session_entry->lim_join_req)
+		return;
+
+	partner_info = &session_entry->lim_join_req->partner_info;
+	for (i = 0; i < partner_info->num_partner_links; i++) {
+		partner_session = pe_find_session_by_vdev_id(
+			mac_ctx,
+			partner_info->partner_link_info[i].vdev_id);
+		if (!partner_session) {
+			pe_debug("no pe_session for partner vdev %d (link_id %d)",
+				 partner_info->partner_link_info[i].vdev_id,
+				 partner_info->partner_link_info[i].link_id);
+			continue;
+		}
+		lim_update_bss_params_from_session(partner_session);
+	}
+}
+#else
+static inline void
+lim_update_partner_vdev_bss_params(struct mac_context *mac_ctx,
+				   struct pe_session *session_entry)
+{
+}
+#endif
+
+void lim_update_vdev_bss_param_dtim(struct pe_session *session,
+				    uint8_t dtim_period)
+{
+	struct vdev_mlme_obj *mlme_obj;
+
+	if (!session->vdev)
+		return;
+
+	mlme_obj = wlan_vdev_mlme_get_cmpt_obj(session->vdev);
+	if (!mlme_obj)
+		return;
+
+	mlme_obj->mgmt.sta.bss_params.dtim_period = dtim_period;
+}
+
+void lim_update_vdev_bss_param_use_prot(struct pe_session *session,
+					bool use_prot)
+{
+	struct vdev_mlme_obj *mlme_obj;
+
+	if (!session->vdev)
+		return;
+
+	mlme_obj = wlan_vdev_mlme_get_cmpt_obj(session->vdev);
+	if (!mlme_obj)
+		return;
+
+	if (use_prot)
+		mlme_obj->mgmt.sta.bss_params.flags |=
+					VDEV_MLME_BSS_PARAM_CTS_PROT;
+	else
+		mlme_obj->mgmt.sta.bss_params.flags &=
+					~VDEV_MLME_BSS_PARAM_CTS_PROT;
+}
+
 /**
  * lim_process_assoc_rsp_frame() - Processes assoc response
  * @mac_ctx: Pointer to Global MAC structure
@@ -1215,9 +1384,9 @@ void lim_send_join_fail_on_vdev(struct mac_context *mac_ctx,
  * This function is called by limProcessMessageQueue() upon
  * Re/Association Response frame reception.
  *
- * Return: None
+ * Return: QDF_STATUS
  */
-void
+QDF_STATUS
 lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 			    uint32_t frame_body_len,
 			    uint8_t subtype, struct pe_session *session_entry)
@@ -1234,9 +1403,9 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 	uint8_t ap_nss;
 	uint16_t aid;
 	int8_t rssi;
-	QDF_STATUS status;
+	QDF_STATUS status = QDF_STATUS_SUCCESS;
 	enum ani_akm_type auth_type;
-	bool sha384_akm, twt_support_in_11n = false;
+	bool sha384_akm, twt_req_ht_vht = false;
 	struct s_ext_cap *ext_cap;
 
 	assoc_cnf.resultCode = eSIR_SME_SUCCESS;
@@ -1250,11 +1419,16 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 		 */
 		pe_err("Should not received Re/Assoc Response in role: %d",
 			GET_LIM_SYSTEM_ROLE(session_entry));
-		return;
+		return QDF_STATUS_E_INVAL;
 	}
 
 	if (lim_is_roam_synch_in_progress(mac_ctx->psoc, session_entry) ||
 	    wlan_vdev_mlme_is_mlo_link_vdev(session_entry->vdev)) {
+		if (frame_body_len <= SIR_MAC_HDR_LEN_3A) {
+			pe_err("LFR3: Invalid Reassoc response length %u",
+			       frame_body_len);
+			return QDF_STATUS_E_INVAL;
+		}
 		hdr = (tpSirMacMgmtHdr)rx_pkt_info;
 		rssi = 0;
 	} else {
@@ -1264,7 +1438,7 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 
 	if (!hdr) {
 		pe_err("LFR3: Reassoc response packet header is NULL");
-		return;
+		return QDF_STATUS_E_INVAL;
 	}
 
 	pe_nofl_rl_info("Assoc rsp RX: subtype %d vdev %d sys role %d lim state %d rssi %d from " QDF_MAC_ADDR_FMT,
@@ -1296,7 +1470,7 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 				mac_ctx->lim.retry_packet_cnt++;
 			}
 		}
-		return;
+		return QDF_STATUS_E_INVAL;
 	}
 	sir_copy_mac_addr(current_bssid, session_entry->bssId);
 	if (subtype == LIM_ASSOC) {
@@ -1310,17 +1484,17 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 			pe_warn("received AssocRsp from unexpected peer "QDF_MAC_ADDR_FMT,
 				QDF_MAC_ADDR_REF(hdr->sa));
 
-			if (lim_is_roam_synch_in_progress(mac_ctx->psoc, session_entry)) {
-				session_entry->is_unexpected_peer_error = true;
-				return;
-			}
+			if (lim_is_roam_synch_in_progress(mac_ctx->psoc,
+							  session_entry))
+				return QDF_STATUS_E_INVAL;
+
 			/*
 			 * Send Assoc failure to avoid connection in
 			 * progress state for link vdev.
 			 */
 			lim_send_join_fail_on_vdev(mac_ctx, session_entry,
 						   eSIR_SME_ASSOC_REFUSED);
-			return;
+			return QDF_STATUS_SUCCESS;
 		}
 	} else {
 		if (qdf_mem_cmp
@@ -1334,10 +1508,9 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 			pe_warn("received ReassocRsp from unexpected peer "QDF_MAC_ADDR_FMT,
 				QDF_MAC_ADDR_REF(hdr->sa));
 
-			if (lim_is_roam_synch_in_progress(mac_ctx->psoc, session_entry)) {
-				session_entry->is_unexpected_peer_error = true;
-				return;
-			}
+			if (lim_is_roam_synch_in_progress(mac_ctx->psoc,
+							  session_entry))
+				return QDF_STATUS_E_INVAL;
 
 			/*
 			 * Send Reassoc failure to avoid connection in
@@ -1345,13 +1518,13 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 			 */
 			lim_send_join_fail_on_vdev(mac_ctx, session_entry,
 						   eSIR_SME_REASSOC_REFUSED);
-			return;
+			return QDF_STATUS_SUCCESS;
 		}
 	}
 
 	assoc_rsp = qdf_mem_malloc(sizeof(*assoc_rsp));
 	if (!assoc_rsp) {
-		return;
+		return QDF_STATUS_E_NOMEM;
 	}
 
 	/* Get pointer to Re/Association Response frame body */
@@ -1368,6 +1541,7 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 		frame_body_len, assoc_rsp) == QDF_STATUS_E_FAILURE) {
 		pe_err("Parse error Assoc resp subtype: %d" "length: %d",
 			frame_body_len, subtype);
+		status = QDF_STATUS_E_INVAL;
 		goto free_mem;
 	}
 
@@ -1405,6 +1579,7 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 
 		if (frame_body_len < ies_offset) {
 			pe_err("frame body length is < ies_offset");
+			status = QDF_STATUS_E_INVAL;
 			goto free_mem;
 		}
 
@@ -1418,6 +1593,7 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 
 		if (status != QDF_STATUS_SUCCESS) {
 			pe_err("Failed to extract eht op");
+			status = QDF_STATUS_E_INVAL;
 			goto free_mem;
 		}
 
@@ -1429,6 +1605,7 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 						      false);
 		if (status != QDF_STATUS_SUCCESS) {
 			pe_err("Failed to extract eht cap");
+			status = QDF_STATUS_E_INVAL;
 			goto free_mem;
 		}
 	}
@@ -1472,6 +1649,7 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 	if (lim_get_capability_info(mac_ctx, &caps, session_entry)
 		!= QDF_STATUS_SUCCESS) {
 		pe_err("could not retrieve Capabilities");
+		status = QDF_STATUS_E_INVAL;
 		goto free_mem;
 	}
 	lim_copy_u16((uint8_t *) &mac_capab, caps);
@@ -1601,9 +1779,9 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 				&assoc_rsp->he_op);
 
 	} else {
-		wlan_twt_cfg_get_support_in_11n(mac_ctx->psoc,
-						&twt_support_in_11n);
-		if (twt_support_in_11n && session_entry->htCapability &&
+		wlan_twt_cfg_get_req_support_for_ht_vht(mac_ctx->psoc,
+							&twt_req_ht_vht);
+		if (twt_req_ht_vht && session_entry->htCapability &&
 		    assoc_rsp->HTCaps.present && assoc_rsp->ExtCap.present) {
 			ext_cap = (struct s_ext_cap *)assoc_rsp->ExtCap.bytes;
 			lim_set_twt_ext_capabilities(
@@ -1711,7 +1889,7 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 				lim_cache_emlsr_params(session_entry,
 						       assoc_rsp);
 			}
-			return;
+			return QDF_STATUS_SUCCESS;
 		}
 
 		/*
@@ -1743,10 +1921,10 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 				goto assocReject;
 			}
 		}
-		if (!mlo_roam_is_auth_status_connected(mac_ctx->psoc,
-						       wlan_vdev_get_id(session_entry->vdev))) {
-			return;
-		}
+		if (!mlo_roam_is_auth_status_connected(
+					mac_ctx->psoc,
+					wlan_vdev_get_id(session_entry->vdev)))
+			return QDF_STATUS_E_INVAL;
 	}
 	pe_debug("Successfully Associated with BSS " QDF_MAC_ADDR_FMT,
 		 QDF_MAC_ADDR_REF(hdr->sa));
@@ -1777,7 +1955,7 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 		 */
 		if (session_entry->limAssocResponseData != assoc_rsp)
 			qdf_mem_free(assoc_rsp);
-		return;
+		return QDF_STATUS_SUCCESS;
 	}
 	/* Delete Pre-auth context for the associated BSS */
 	if (lim_search_pre_auth_list(mac_ctx, hdr->sa))
@@ -1817,7 +1995,8 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 		clean_up_ft_sha384(assoc_rsp, sha384_akm);
 		if (session_entry->limAssocResponseData != assoc_rsp)
 			qdf_mem_free(assoc_rsp);
-		return;
+
+		return QDF_STATUS_E_NOMEM;
 	}
 	ie_len = lim_get_ielen_from_bss_description(
 		&session_entry->lim_join_req->bssDescription);
@@ -1880,6 +2059,9 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 			session_entry->beaconParams.fShortPreamble = true;
 	}
 
+	lim_update_vdev_bss_params(session_entry, assoc_rsp, beacon);
+	lim_update_partner_vdev_bss_params(mac_ctx, session_entry);
+
 #ifdef FEATURE_WLAN_DIAG_SUPPORT
 	lim_diag_event_report(mac_ctx, WLAN_PE_DIAG_CONNECTED, session_entry,
 			      QDF_STATUS_SUCCESS, QDF_STATUS_SUCCESS);
@@ -1897,7 +2079,7 @@ lim_process_assoc_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 
 		qdf_mem_free(beacon);
 
-		return;
+		return QDF_STATUS_SUCCESS;
 	}
 
 	pe_err("vdev:%d could not update the bss entry",
@@ -1947,5 +2129,5 @@ free_mem:
 		session_entry->limAssocResponseData = NULL;
 	qdf_mem_free(assoc_rsp);
 
-	return;
+	return status;
 }

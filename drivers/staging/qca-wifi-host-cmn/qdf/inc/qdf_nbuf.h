@@ -96,6 +96,7 @@
 #define QDF_NBUF_TRAC_IP_OFFSET		14
 #define QDF_NBUF_TRAC_VLAN_IP_OFFSET		18
 #define QDF_NBUF_TRAC_DOUBLE_VLAN_IP_OFFSET	22
+#define QDF_NBUF_TRAC_ICMPV6_MLQ_TYPE       0x36
 /* One dword for IPv4 header size unit */
 #define QDF_NBUF_IPV4_HDR_SIZE_UNIT	4
 #define QDF_NBUF_TRAC_IPV4_TOTAL_LEN_OFFSET 16
@@ -830,6 +831,8 @@ struct qdf_radiotap_ext2 {
 #define ICMPV6_RA                     0x86
 #define ICMPV6_NS                     0x87
 #define ICMPV6_NA                     0x88
+#define ICMPV6_MLQ		      0x82
+#define ICMPV6_MLQ_OFFSET	      0x3e
 
 #define QDF_NBUF_IPA_CHECK_MASK		0x80000000
 
@@ -1565,11 +1568,14 @@ qdf_nbuf_unmap_nbytes_single_paddr(qdf_device_t osdev, qdf_nbuf_t buf,
 {
 	__qdf_record_nbuf_nbytes(__qdf_nbuf_get_end_offset(buf), dir, false);
 
-	if (qdf_skip_dma_map_unmap(osdev, buf, dir))
+	if (qdf_skip_dma_map_unmap(osdev, buf, dir)) {
 		dma_sync_single_for_cpu(osdev->dev, phy_addr,
 					nbytes, __qdf_dma_dir_to_os(dir));
-	else
+		if (QDF_DMA_FROM_DEVICE == dir || QDF_DMA_BIDIRECTIONAL == dir)
+			qdf_page_pool_dec_buf_count(buf);
+	} else {
 		__qdf_mem_unmap_nbytes_single(osdev, phy_addr, dir, nbytes);
+	}
 }
 
 static inline QDF_STATUS
@@ -3932,6 +3938,18 @@ qdf_nbuf_data_get_dhcp_subtype(uint8_t *data)
 }
 
 /**
+ * qdf_nbuf_get_dhcp_transaction_id() - get DHCP transaction ID from nbuf
+ * @buf: skb pointer
+ *
+ * Return: DHCP transaction ID
+ */
+static inline uint32_t
+qdf_nbuf_get_dhcp_transaction_id(qdf_nbuf_t buf)
+{
+	return __qdf_nbuf_get_dhcp_transaction_id(buf);
+}
+
+/**
  * qdf_nbuf_get_eapol_subtype() - get the subtype
  *            of EAPOL packet.
  * @buf: Pointer to EAPOL packet buffer
@@ -4171,6 +4189,21 @@ static inline uint8_t
 qdf_nbuf_data_get_ipv6_proto(uint8_t *data)
 {
 	return __qdf_nbuf_data_get_ipv6_proto(data);
+}
+
+/**
+ * qdf_nbuf_data_get_ipv6_proto_mlq() - get the proto type
+ *            of IPV6 mlq packet.
+ * @data: Pointer to IPV6 mlq packet data buffer
+ *
+ * This func. returns the proto type of IPV6 mlq packet.
+ *
+ * Return: proto type of IPV6 mlq packet.
+ */
+static inline uint8_t
+qdf_nbuf_data_get_ipv6_proto_mlq(uint8_t *data)
+{
+	return __qdf_nbuf_data_get_ipv6_proto_mlq(data);
 }
 
 /**
@@ -5798,6 +5831,12 @@ void qdf_nbuf_tx_desc_count_display(void);
  * Return: none
  */
 void qdf_nbuf_tx_desc_count_clear(void);
+
+static inline qdf_nbuf_t
+qdf_nbuf_realloc_headroom_no_free(qdf_nbuf_t buf, uint32_t headroom)
+{
+	return __qdf_nbuf_realloc_headroom_no_free(buf, headroom);
+}
 
 static inline qdf_nbuf_t
 qdf_nbuf_realloc_headroom(qdf_nbuf_t buf, uint32_t headroom)

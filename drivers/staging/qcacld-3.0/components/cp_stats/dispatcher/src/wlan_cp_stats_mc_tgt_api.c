@@ -115,9 +115,7 @@ static void tgt_mc_cp_stats_extract_tx_power(struct wlan_objmgr_psoc *psoc,
 					struct stats_event *ev,
 					bool is_station_stats)
 {
-	int32_t max_pwr = 0;
 	uint8_t pdev_id;
-	uint8_t mac_id = 0;
 	QDF_STATUS status;
 	struct wlan_objmgr_pdev *pdev;
 	struct request_info last_req = {0};
@@ -170,15 +168,13 @@ static void tgt_mc_cp_stats_extract_tx_power(struct wlan_objmgr_psoc *psoc,
 		goto end;
 	}
 
-	mac_id = policy_mgr_mode_get_macid_by_vdev_id(psoc, last_req.vdev_id);
-
 	wlan_cp_stats_pdev_obj_lock(pdev_cp_stats_priv);
 	pdev_mc_stats = &pdev_cp_stats_priv->pdev_stats[ev->mac_seq_num];
-	if (mac_id == ev->mac_seq_num)
-		max_pwr = pdev_mc_stats->max_pwr =
-			ev->pdev_stats[pdev_id].max_pwr;
-
+	pdev_mc_stats->max_pwr = ev->pdev_stats[pdev_id].max_pwr;
 	wlan_cp_stats_pdev_obj_unlock(pdev_cp_stats_priv);
+
+	cp_stats_debug("mac id:%d max pwr:%d", ev->mac_seq_num,
+		       ev->pdev_stats[pdev_id].max_pwr);
 
 end:
 	if (vdev)
@@ -1215,10 +1211,6 @@ tgt_send_vdev_mc_cp_stats(struct wlan_objmgr_psoc *psoc,
 		     &vdev_mc_stats->vdev_extd_stats,
 		     sizeof(vdev_mc_stats->vdev_extd_stats));
 
-	if (ev->bcn_stats)
-		qdf_mem_copy(&ev->bcn_stats[0], &vdev_mc_stats->bcn_stats,
-			     sizeof(vdev_mc_stats->bcn_stats));
-
 	wlan_cp_stats_vdev_obj_unlock(vdev_cp_stats_priv);
 	wlan_objmgr_vdev_release_ref(vdev, WLAN_CP_STATS_ID);
 
@@ -1380,7 +1372,7 @@ tgt_mc_cp_stats_get_tx_power(struct wlan_objmgr_vdev *vdev, int *dbm)
 	mac_id = policy_mgr_mode_get_macid_by_vdev_id(psoc,
 					vdev->vdev_objmgr.vdev_id);
 	if (mac_id >= MAX_MAC) {
-		cp_stats_err("invalid mac_id %d", mac_id);
+		cp_stats_rl_err("invalid mac_id %d", mac_id);
 		return QDF_STATUS_E_INVAL;
 	}
 
@@ -1468,13 +1460,6 @@ tgt_mc_cp_stats_send_raw_station_stats(struct wlan_objmgr_psoc *psoc,
 	if (!info.vdev_summary_stats || !info.vdev_chain_rssi ||
 	    !info.vdev_extd_stats)
 		goto end;
-
-	if (wlan_cp_stats_is_bcn_rssi_history_report_cfg_enable(psoc)) {
-		info.num_recv_bcn_stats = 1;
-		info.bcn_stats = qdf_mem_malloc(sizeof(*info.bcn_stats));
-		if (!info.bcn_stats)
-			goto end;
-	}
 
 	status = tgt_send_vdev_mc_cp_stats(psoc, &info, last_req);
 	if (QDF_IS_STATUS_ERROR(status)) {

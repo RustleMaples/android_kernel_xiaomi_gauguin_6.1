@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2013-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -688,6 +688,126 @@ int wma_smps_mode_to_force_mode_param(uint8_t smps_mode)
 
 #ifdef WLAN_FEATURE_STATS_EXT
 #ifdef FEATURE_STATS_EXT_V2
+#define EXT_STATS_BUF_SIZE 500
+#define EXT_STATS_SINGLE_LINE_SIZE 100
+static void wma_stats_ext_print(wmi_stats_ext_event_vdev_ext_t *vdev_ext_stats)
+{
+	uint8_t i;
+	uint8_t *buf;
+	uint16_t len = 0;
+
+	wma_debug("mpdu_enque 0x%x mpdu_requeue 0x%x rssi %d tx_bytes 0x%x rx_bytes 0x%x freq %d vdev_id %d",
+		  vdev_ext_stats->mpdu_enqueue,
+		  vdev_ext_stats->mpdu_requeued,
+		  vdev_ext_stats->beacon_rssi, vdev_ext_stats->tx_bytes,
+		  vdev_ext_stats->rx_bytes,
+		  vdev_ext_stats->freq,
+		  vdev_ext_stats->vdev_id);
+
+	wma_debug(
+	"BW counts: 20MHz tx %d rx %d, 40MHz tx %d rx %d, 80MHz tx %d rx %d, 160MHz tx %d rx %d, 320MHz tx %d rx %d",
+	vdev_ext_stats->tx_bw[WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_20MHz],
+	vdev_ext_stats->rx_bw[WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_20MHz],
+	vdev_ext_stats->tx_bw[WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_40MHz],
+	vdev_ext_stats->rx_bw[WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_40MHz],
+	vdev_ext_stats->tx_bw[WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_80MHz],
+	vdev_ext_stats->rx_bw[WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_80MHz],
+	vdev_ext_stats->tx_bw[WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_160MHz],
+	vdev_ext_stats->rx_bw[WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_160MHz],
+	vdev_ext_stats->tx_bw[WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_320MHz],
+	vdev_ext_stats->rx_bw[WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_320MHz]);
+
+	buf = qdf_mem_malloc(EXT_STATS_BUF_SIZE);
+	if (!buf)
+		return;
+
+	for (i = 0; i < MAX_MCS; i++) {
+		len += qdf_scnprintf(buf + len, EXT_STATS_BUF_SIZE - len,
+				     "MCS%d: tx %d rx %d, ",
+				      i, vdev_ext_stats->tx_mcs[i],
+				      vdev_ext_stats->rx_mcs[i]);
+
+		if (len > EXT_STATS_SINGLE_LINE_SIZE) {
+			wma_debug("%s", buf);
+			len = 0;
+		}
+	}
+
+	if (len)
+		wma_debug("%s", buf);
+
+	qdf_mem_free(buf);
+}
+
+static void wma_stats_vdev_ext2_print(
+			wmi_stats_ext_event_vdev_ext2_t *vdev_ext2_stats,
+			uint32_t vdev_id)
+{
+	uint8_t i;
+	uint8_t *buf;
+	uint16_t len = 0;
+
+	if (!vdev_ext2_stats) {
+		wma_err("vdev_ext2_stats is NULL");
+		return;
+	}
+
+	wma_nofl_debug(
+	"MPDU BW: 20MHz tx %d rx %d, 40MHz tx %d rx %d, 80MHz tx %d rx %d, 160MHz tx %d rx %d, 320MHz tx %d rx %d vdev_id %d",
+	vdev_ext2_stats->tx_bw_mpdu[
+			WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_20MHz],
+	vdev_ext2_stats->rx_bw_mpdu[
+			WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_20MHz],
+	vdev_ext2_stats->tx_bw_mpdu[
+			WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_40MHz],
+	vdev_ext2_stats->rx_bw_mpdu[
+			WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_40MHz],
+	vdev_ext2_stats->tx_bw_mpdu[
+			WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_80MHz],
+	vdev_ext2_stats->rx_bw_mpdu[
+			WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_80MHz],
+	vdev_ext2_stats->tx_bw_mpdu[
+			WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_160MHz],
+	vdev_ext2_stats->rx_bw_mpdu[
+			WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_160MHz],
+	vdev_ext2_stats->tx_bw_mpdu[
+			WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_320MHz],
+	vdev_ext2_stats->rx_bw_mpdu[
+			WMI_STATS_EXT_EVENT_VDEV_EXT_BW_COUNTERS_320MHz],
+	vdev_id);
+
+	wma_nofl_debug("MPDU NSS0: tx %d rx %d NSS1: tx %d rx %d NSS2: tx %d rx %d NSS3: tx %d rx %d",
+		       vdev_ext2_stats->tx_nss_mpdu[0],
+		       vdev_ext2_stats->rx_nss_mpdu[0],
+		       vdev_ext2_stats->tx_nss_mpdu[1],
+		       vdev_ext2_stats->rx_nss_mpdu[1],
+		       vdev_ext2_stats->tx_nss_mpdu[2],
+		       vdev_ext2_stats->rx_nss_mpdu[2],
+		       vdev_ext2_stats->tx_nss_mpdu[3],
+		       vdev_ext2_stats->rx_nss_mpdu[3]);
+
+	buf = qdf_mem_malloc(EXT_STATS_BUF_SIZE);
+	if (!buf)
+		return;
+
+	for (i = 0; i < MAX_MCS; i++) {
+		len += qdf_scnprintf(buf + len, EXT_STATS_BUF_SIZE - len,
+				     "MPDU MCS %u: tx %u rx %u, ",
+				     i, vdev_ext2_stats->tx_mcs_mpdu[i],
+				     vdev_ext2_stats->rx_mcs_mpdu[i]);
+
+		if (len > EXT_STATS_SINGLE_LINE_SIZE) {
+			wma_nofl_debug("%s", buf);
+			len = 0;
+		}
+	}
+
+	if (len)
+		wma_nofl_debug("%s", buf);
+
+	qdf_mem_free(buf);
+}
+
 int wma_stats_ext_event_handler(void *handle, uint8_t *event_buf,
 				uint32_t len)
 {
@@ -702,6 +822,8 @@ int wma_stats_ext_event_handler(void *handle, uint8_t *event_buf,
 	size_t event_data_capacity = 0;
 	struct cdp_soc_t *soc_hdl = cds_get_context(QDF_MODULE_ID_SOC);
 	wmi_partner_link_stats *link_stats;
+	wmi_stats_ext_event_vdev_ext_t *vdev_ext_stats;
+	wmi_stats_ext_event_vdev_ext2_t *vdev_ext2_stats;
 
 	wma_debug("Posting stats ext event to SME");
 
@@ -767,6 +889,15 @@ int wma_stats_ext_event_handler(void *handle, uint8_t *event_buf,
 			stats_ext_info->data_len, param_buf->num_data);
 		return -EINVAL;
 	}
+
+	if ((param_buf->num_partner_link_stats + 1) !=
+	    param_buf->num_stats_ext2_data) {
+		wma_err("Invalid num_stats_ext2_data:%d num_partner_link_stats %d",
+			param_buf->num_stats_ext2_data,
+			param_buf->num_partner_link_stats);
+		return -EINVAL;
+	}
+
 	stats_ext_event = qdf_mem_malloc(alloc_len);
 	if (!stats_ext_event)
 		return -ENOMEM;
@@ -861,6 +992,60 @@ int wma_stats_ext_event_handler(void *handle, uint8_t *event_buf,
 						sizeof(struct cdp_txrx_ext_stats));
 				stats_ext_event->event_data_len +=
 					sizeof(struct cdp_txrx_ext_stats);
+				link_stats++;
+			}
+		}
+	}
+
+	if (stats_ext_info->data_type ==
+	    WMI_STATS_EXT_EVENT_DATA_TYPE_VDEV_EXT) {
+		vdev_ext_stats = (wmi_stats_ext_event_vdev_ext_t *)buf_ptr;
+		wma_stats_ext_print(vdev_ext_stats);
+
+		link_stats = param_buf->partner_link_stats;
+		if (param_buf->num_partner_link_stats && link_stats) {
+			for (i = 0; i < param_buf->num_partner_link_stats; i++) {
+				/* Guard partner_link_data dereference */
+				if (!param_buf->partner_link_data) {
+					wma_err("partner_link_data is NULL, skip partner link vdev ext print");
+				} else if (link_stats->offset >
+					   param_buf->num_partner_link_data ||
+					   link_stats->data_length >
+					   (param_buf->num_partner_link_data -
+					    link_stats->offset)) {
+					wma_err("partner_link_data print out of bounds: offset %u len %u avail %u",
+						link_stats->offset,
+						link_stats->data_length,
+						param_buf->num_partner_link_data);
+				} else {
+					vdev_ext_stats =
+					(wmi_stats_ext_event_vdev_ext_t *)
+					(param_buf->partner_link_data +
+					 link_stats->offset);
+					wma_stats_ext_print(vdev_ext_stats);
+				}
+				link_stats++;
+			}
+		}
+
+	} else {
+		wma_debug("Legacy data structure");
+	}
+
+	if (param_buf->num_stats_ext2_data) {
+		vdev_ext2_stats =
+				(wmi_stats_ext_event_vdev_ext2_t *)
+				param_buf->stats_ext2_data;
+		wma_stats_vdev_ext2_print(vdev_ext2_stats,
+					  stats_ext_info->vdev_id);
+
+		link_stats = param_buf->partner_link_stats;
+		if (param_buf->num_partner_link_stats && link_stats) {
+			for (i = 0; i < param_buf->num_partner_link_stats;
+			     i++) {
+				vdev_ext2_stats++;
+				wma_stats_vdev_ext2_print(vdev_ext2_stats,
+							  link_stats->vdev_id);
 				link_stats++;
 			}
 		}
@@ -2284,6 +2469,37 @@ static int wma_copy_chan_stats(uint32_t num_chan,
  */
 #define WMI_MAX_RADIO_SINGLE_STATS_LEN 72
 
+static void wma_log_chan_stats(char *info, uint32_t *stats_len,
+			       wmi_channel_stats *cs)
+{
+	int ret;
+
+	ret = qdf_scnprintf(info + *stats_len,
+			    WMI_MAX_RADIO_STATS_LOGS - *stats_len,
+			    " %d[%d][%d][%d]",
+			    cs->center_freq, cs->channel_width,
+			    cs->center_freq0, cs->center_freq1);
+	if (ret <= 0)
+		return;
+	*stats_len += ret;
+
+	ret = qdf_scnprintf(info + *stats_len,
+			    WMI_MAX_RADIO_STATS_LOGS - *stats_len,
+			    "[%d][%d][%d][%d]",
+			    cs->radio_awake_time, cs->cca_busy_time,
+			    cs->tx_time, cs->rx_time);
+	if (ret <= 0)
+		return;
+	*stats_len += ret;
+
+	if (*stats_len >= (WMI_MAX_RADIO_STATS_LOGS -
+			   WMI_MAX_RADIO_SINGLE_STATS_LEN)) {
+		wmi_nofl_debug("freq[width][freq0][freq1][awake][cca busy][tx][rx] :%s",
+			       info);
+		*stats_len = 0;
+	}
+}
+
 static int
 __wma_unified_link_radio_stats_event_handler(tp_wma_handle wma_handle,
 					     uint8_t *cmd_param_info,
@@ -2306,22 +2522,12 @@ __wma_unified_link_radio_stats_event_handler(tp_wma_handle wma_handle,
 	int32_t status;
 	uint8_t *info;
 	uint32_t stats_len = 0;
-	int ret;
 	struct mac_context *mac = cds_get_context(QDF_MODULE_ID_PE);
-	struct wma_ini_config *cfg = wma_get_ini_handle(wma_handle);
-	bool exclude_selftx_from_cca_busy;
 
 	if (!mac) {
 		wma_debug("NULL mac ptr. Exiting");
 		return -EINVAL;
 	}
-
-	if (!cfg) {
-		wma_err("NULL WMA ini handle");
-		return 0;
-	}
-
-	exclude_selftx_from_cca_busy = cfg->exclude_selftx_from_cca_busy;
 
 	if (!mac->sme.link_layer_stats_cb) {
 		wma_debug("HDD callback is null");
@@ -2470,8 +2676,11 @@ __wma_unified_link_radio_stats_event_handler(tp_wma_handle wma_handle,
 		channels_in_this_event = qdf_mem_malloc(
 					radio_stats->num_channels *
 					chan_stats_size);
-		if (!channels_in_this_event)
-			return -ENOMEM;
+		if (!channels_in_this_event) {
+			wma_warn("radio %d: chan stats alloc failed, skipping channel data",
+				 radio_stats->radio_id);
+			goto link_radio_stats_cb;
+		}
 
 		chn_results =
 			(struct wifi_channel_stats *)&channels_in_this_event[0];
@@ -2480,46 +2689,14 @@ __wma_unified_link_radio_stats_event_handler(tp_wma_handle wma_handle,
 			  radio_stats->radio_id, radio_stats->num_channels);
 
 		info = qdf_mem_malloc(WMI_MAX_RADIO_STATS_LOGS);
-		if (!info) {
-			qdf_mem_free(channels_in_this_event);
-			return -ENOMEM;
-		}
+		if (!info)
+			wma_warn("radio %d: debug log buffer alloc failed, skipping channel log",
+				 radio_stats->radio_id);
 
 		for (count = 0; count < radio_stats->num_channels; count++) {
-			if (exclude_selftx_from_cca_busy &&
-			    channel_stats->cca_busy_time >=
-			    channel_stats->tx_time)
-				channel_stats->cca_busy_time -=
-						channel_stats->tx_time;
-
-			ret = qdf_scnprintf(info + stats_len,
-					WMI_MAX_RADIO_STATS_LOGS - stats_len,
-					" %d[%d][%d][%d]",
-					channel_stats->center_freq,
-					channel_stats->channel_width,
-					channel_stats->center_freq0,
-					channel_stats->center_freq1);
-			if (ret <= 0)
-				break;
-			stats_len += ret;
-
-			ret = qdf_scnprintf(info + stats_len,
-					WMI_MAX_RADIO_STATS_LOGS - stats_len,
-					"[%d][%d][%d][%d]",
-					channel_stats->radio_awake_time,
-					channel_stats->cca_busy_time,
-					channel_stats->tx_time,
-					channel_stats->rx_time);
-			if (ret <= 0)
-				break;
-			stats_len += ret;
-
-			if (stats_len >= (WMI_MAX_RADIO_STATS_LOGS -
-					WMI_MAX_RADIO_SINGLE_STATS_LEN)) {
-				wmi_nofl_debug("freq[width][freq0][freq1][awake time][cca busy time][tx time][rx time] :%s",
-					       info);
-				stats_len = 0;
-			}
+			if (info)
+				wma_log_chan_stats(info, &stats_len,
+						   channel_stats);
 
 			channel_stats++;
 
@@ -2531,18 +2708,20 @@ __wma_unified_link_radio_stats_event_handler(tp_wma_handle wma_handle,
 			next_chan_offset += sizeof(*channel_stats);
 		}
 
-		if (stats_len)
-			wmi_nofl_debug("freq[width][freq0][freq1][awake time][cca busy time][tx time][rx time] :%s",
-				       info);
-
-		qdf_mem_free(info);
+		if (info) {
+			if (stats_len)
+				wmi_nofl_debug("freq[width][freq0][freq1][awake][cca busy][tx][rx] :%s",
+					       info);
+			qdf_mem_free(info);
+		}
 
 		status = wma_copy_chan_stats(num_chan_in_this_event,
 					     channels_in_this_event,
 					     rs_results);
 		if (status) {
-			wma_err("Failed to copy channel stats");
-			return status;
+			wma_warn("radio %d: chan stats copy failed, skipping channel data",
+				 radio_stats->radio_id);
+			goto link_radio_stats_cb;
 		}
 	}
 

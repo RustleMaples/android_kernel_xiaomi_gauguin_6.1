@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -227,6 +227,7 @@ enum wmamsgtype {
 
 #ifdef FEATURE_WLAN_TDLS
 	WMA_UPDATE_TDLS_PEER_STATE = SIR_HAL_UPDATE_TDLS_PEER_STATE,
+	WMA_UPDATE_TDLS_OFF_CHAN = SIR_HAL_UPDATE_TDLS_OFF_CHAN_MODE,
 #endif
 	WMA_SET_SAP_INTRABSS_DIS = SIR_HAL_SET_SAP_INTRABSS_DIS,
 
@@ -508,6 +509,15 @@ typedef int (*wma_tgt_cfg_cb)(hdd_handle_t handle, struct wma_tgt_cfg *cfg);
 typedef void (*wma_get_tsf_timer_cb)(void *ctx, void *response_ptr);
 
 /**
+ * typedef wma_chan_hop_status_cb - Channel hop status callback
+ * @ctx: Callback context
+ * @response: Response structure pointer
+ *
+ * Callback function type for channel hop status response.
+ */
+typedef void (*wma_chan_hop_status_cb)(void *ctx, void *response);
+
+/**
  * struct wma_cli_set_cmd_t - set command parameters
  * @param_id: parameter id
  * @param_value: parameter value
@@ -594,7 +604,7 @@ void wma_tx_abort(uint8_t vdev_id);
  * @tx_frame: frame buffer
  * @frmLen: frame length
  * @frmType: frame type
- * @txDir: tx diection
+ * @txDir: tx direction
  * @tid: TID
  * @tx_frm_download_comp_cb: tx download callback handler
  * @pData: tx packet

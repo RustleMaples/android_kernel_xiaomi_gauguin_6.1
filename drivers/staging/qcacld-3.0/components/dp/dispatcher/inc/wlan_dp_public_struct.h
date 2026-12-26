@@ -98,22 +98,63 @@ struct dp_dhcp_stats {
 };
 
 #ifdef TX_MULTIQ_PER_AC
-#define TX_GET_QUEUE_IDX(ac, off) (((ac) * TX_QUEUES_PER_AC) + (off))
 #define TX_QUEUES_PER_AC 4
 #else
-#define TX_GET_QUEUE_IDX(ac, off) (ac)
 #define TX_QUEUES_PER_AC 1
 #endif
 
-/** Number of Tx Queues */
+#define TX_HI_PRIO_QUEUE_IDX  0
+
 #if defined(QCA_LL_TX_FLOW_CONTROL_V2) || \
 	defined(QCA_HL_NETDEV_FLOW_CONTROL) || \
 	defined(QCA_LL_PDEV_TX_FLOW_CONTROL)
 /* Only one HI_PRIO queue */
-#define NUM_TX_QUEUES (4 * TX_QUEUES_PER_AC + 1)
+#define NUM_HI_PRIO_TX_QUEUES 1
 #else
-#define NUM_TX_QUEUES (4 * TX_QUEUES_PER_AC)
+#define NUM_HI_PRIO_TX_QUEUES 0
 #endif
+
+/** Number of Tx Queues */
+#define NUM_TX_QUEUES (4 * TX_QUEUES_PER_AC + NUM_HI_PRIO_TX_QUEUES)
+#define NDP_NUM_TX_QUEUES_BK_VO_VI_PRIO (3 * TX_QUEUES_PER_AC + \
+					 NUM_HI_PRIO_TX_QUEUES)
+
+/* Get the tx queue index based on access category and flow hash */
+#define TX_GET_NON_HI_PRIO_QUEUE_IDX(ac, flowq_idx) \
+	(((ac) - HDD_LINUX_AC_VO) * \
+	 TX_QUEUES_PER_AC + (flowq_idx) + \
+	 NUM_HI_PRIO_TX_QUEUES)
+
+#define TX_BE_BASE_QUEUE_IDX \
+	TX_GET_NON_HI_PRIO_QUEUE_IDX(HDD_LINUX_AC_BE, 0)
+
+#ifdef NDP_TX_BW_FLOW_CTRL
+#define NDP_MAX_NUM_PEERS 8
+#define NDP_NUM_TX_QUEUES_PER_PEER TX_QUEUES_PER_AC
+/* One default queue for traffic not classifiable into the peer queues */
+#define NDP_NUM_TX_QUEUES_BE NDP_MAX_NUM_PEERS * NDP_NUM_TX_QUEUES_PER_PEER + 1
+/*
+ * Get the tx queue index for NDP peers based on access category,
+ * flow hash and peer index
+ */
+#define NDP_TX_GET_BE_QUEUE_IDX(ac, flowq_idx, peer_idx) \
+	(TX_BE_BASE_QUEUE_IDX + 1 + \
+	 (peer_idx) * NDP_NUM_TX_QUEUES_PER_PEER + \
+	 (flowq_idx))
+#else /* NDP_TX_BW_FLOW_CTRL */
+#define NDP_NUM_TX_QUEUES_BE TX_QUEUES_PER_AC
+#define NDP_TX_GET_BE_QUEUE_IDX(ac, flowq_idx, peer_idx) \
+	TX_GET_NON_HI_PRIO_QUEUE_IDX(ac, flowq_idx)
+#endif /* NDP_TX_BW_FLOW_CTRL */
+
+#define NDP_NUM_TX_QUEUES           (NDP_NUM_TX_QUEUES_BE + \
+				     NDP_NUM_TX_QUEUES_BK_VO_VI_PRIO)
+
+#define NDP_TX_QUEUE_INDEX_PEER_BW_SHIFT   8
+#define NDP_TX_QUEUE_INDEX_PEER_BW_MASK    0xF00
+#define NDP_TX_QUEUE_INDEX_MASK            0xFF
+
+#define MAX_NUM_TX_QUEUES  QDF_MAX(NDP_NUM_TX_QUEUES, NUM_TX_QUEUES)
 
 #ifndef NUM_CPUS
 #ifdef QCA_CONFIG_SMP
@@ -368,7 +409,7 @@ struct dp_tx_rx_stats {
 
 /**
  * struct dp_dhcp_ind - DHCP Start/Stop indication message
- * @dhcp_start: Is DHCP start idication
+ * @dhcp_start: Is DHCP start indication
  * @device_mode: Mode of the device(ex:STA, AP)
  * @intf_mac_addr: MAC address of the interface
  * @peer_mac_addr: MAC address of the connected peer
@@ -485,9 +526,9 @@ enum bus_bw_level {
  * enum tput_level - throughput levels
  *
  * @TPUT_LEVEL_NONE: No throughput
- * @TPUT_LEVEL_IDLE: idle throughtput level
+ * @TPUT_LEVEL_IDLE: idle throughput level
  * @TPUT_LEVEL_LOW: low throughput level
- * @TPUT_LEVEL_MEDIUM: medium throughtput level
+ * @TPUT_LEVEL_MEDIUM: medium throughput level
  * @TPUT_LEVEL_HIGH: high throughput level
  * @TPUT_LEVEL_MID_HIGH: mid high throughput level
  * @TPUT_LEVEL_VERY_HIGH: very high throughput level
@@ -611,6 +652,12 @@ union wlan_tp_data {
 	struct wlan_rx_tp_data rx_tp_data;
 };
 
+#define WLAN_DP_STC_UL_TID_INVALID 31
+#define WLAN_DP_STC_UL_TID_MASK 0xFF
+#define WLAN_DP_STC_CLASSIFIED_TAG  0xCAFD0000
+#define WLAN_DP_STC_ENCRYPT_UL_TID(ul_tid) \
+	WLAN_DP_STC_CLASSIFIED_TAG | ((ul_tid) & WLAN_DP_STC_UL_TID_MASK)
+
 /*
  * Flow tuple related flags
  */
@@ -655,15 +702,18 @@ struct flow_info {
  * @flow_tuple: tuple of the flow which is classified
  * @cookie: cookie/identifier
  * @traffic_type: traffic type classified
+ * @ul_tid: Uplink TID id for the flow
  */
 struct wlan_dp_stc_flow_classify_result {
 	struct flow_info flow_tuple;
 	uint32_t cookie;
 	uint8_t traffic_type;
+	uint8_t ul_tid;
 };
 
 #define DP_STC_TXRX_SAMPLES_MAX 5
 #define DP_TXRX_SAMPLES_WINDOW_MAX 2
+#define DP_STC_BURST_STAGE_MAX 2
 
 /**
  * struct wlan_dp_stc_txrx_min_max_stats - MIN/MAX stats
@@ -696,7 +746,13 @@ struct wlan_dp_stc_txrx_stats {
 	uint32_t pkt_size_max;
 	uint64_t pkt_iat_min;
 	uint64_t pkt_iat_max;
-	uint64_t pkt_iat_sum;
+	union {
+		struct {
+			uint64_t pkt_iat_txrx_sum;
+			uint64_t pkt_iat_burst_sum;
+		};
+		uint64_t pkt_iat_sum;
+	};
 };
 
 /*
@@ -736,6 +792,7 @@ struct wlan_dp_stc_burst_stats {
  * @txrx_samples: TxRx samples for the burst window
  * @tx: Uplink/Tx burst samples
  * @rx: downlink/Rx burst samples
+ * @sample_window_ns: Window duration in which sample was collected
  */
 struct wlan_dp_stc_burst_samples {
 	struct wlan_dp_stc_txrx_samples txrx_samples;
@@ -754,12 +811,26 @@ struct wlan_dp_stc_burst_samples {
  * @flow_tuple: tuple of the flow
  * @txrx_samples: TxRx samples for this flow
  * @burst_sample: Burst samples for this flow
+ * @curr_stats_stage: Current stats collection stage
  */
 struct wlan_dp_stc_flow_samples {
 	uint32_t cookie;
 	struct flow_info flow_tuple;
 	struct wlan_dp_stc_txrx_samples txrx_samples[DP_STC_TXRX_SAMPLES_MAX][DP_TXRX_SAMPLES_WINDOW_MAX];
-	struct wlan_dp_stc_burst_samples burst_sample;
+	struct wlan_dp_stc_burst_samples burst_sample[DP_STC_BURST_STAGE_MAX];
+	uint8_t curr_stats_stage;
+};
+
+/*
+ * struct wlan_dp_stc_flow_status - Flow status
+ * @flow_tuple: tuple of the flow
+ * @traffic type: type of flow
+ * @status: Current status of flow
+ */
+struct wlan_dp_stc_flow_status {
+	struct flow_info flow_tuple;
+	uint8_t traffic_type;
+	enum qca_flow_status_update_type status;
 };
 
 /**
@@ -816,6 +887,7 @@ struct wlan_dp_stc_flow_samples {
  * @wlan_dp_ipa_wds_peer_cb: Callback to handle IPA WDS peer events
  * @send_flow_stats_event: Callback to send flow stats vendor command
  * @send_flow_report_event: Callback to send flow report vendor command
+ * @send_flow_status_event: Callback to sed flow status vendor command
  * @dp_get_ndev_by_vdev_id: Callback API to get net device reference by vdev id
  * @wlan_dp_haps_update_qtime_sync_period: Callback API to update the qtime
  * sync period for haps feature
@@ -828,7 +900,7 @@ struct wlan_dp_psoc_callbacks {
 						     qdf_netdev_t netdev);
 	void (*dp_get_tx_resource)(uint8_t link_id_id,
 				   struct qdf_mac_addr *mac_addr);
-	void (*dp_get_tsf_time)(qdf_netdev_t netdev, uint64_t input_time,
+	void (*dp_get_tsf_time)(qdf_netdev_t netdev, uint64_t qtime,
 				uint64_t *tsf_time);
 	void (*dp_tsf_timestamp_rx)(hdd_cb_handle ctx, qdf_nbuf_t nbuf);
 
@@ -860,7 +932,7 @@ struct wlan_dp_psoc_callbacks {
 	bool (*dp_is_gratuitous_arp_unsolicited_na)(qdf_nbuf_t nbuf);
 
 	bool (*dp_send_rx_pkt_over_nl)(qdf_netdev_t dev, uint8_t *addr,
-				       qdf_nbuf_t nbuf, bool unecrypted);
+				       qdf_nbuf_t nbuf, bool unencrypted);
 	bool
 	(*wlan_dp_sta_get_dot11mode)(hdd_cb_handle context, qdf_netdev_t netdev,
 				     enum qca_wlan_802_11_mode *dot11_mode);
@@ -923,6 +995,9 @@ struct wlan_dp_psoc_callbacks {
 				     uint32_t flags);
 	int (*send_flow_report_event)(struct wlan_objmgr_psoc *psoc,
 				      struct wlan_dp_stc_flow_samples *flow_samples,
+				      uint32_t flags);
+	int (*send_flow_status_event)(struct wlan_objmgr_psoc *psoc,
+				      struct wlan_dp_stc_flow_status *status,
 				      uint32_t flags);
 #endif
 	QDF_STATUS (*dp_get_ndev_by_vdev_id)(uint32_t vdev_id,
@@ -988,7 +1063,7 @@ struct wlan_dp_psoc_nb_ops {
 /**
  * struct wlan_dp_user_config - DP component user config
  * @ipa_enable: IPA enabled/disabled config
- * @arp_connectivity_map: ARP connectiviy map
+ * @arp_connectivity_map: ARP connectivity map
  */
 struct wlan_dp_user_config {
 	bool ipa_enable;
@@ -1138,7 +1213,6 @@ struct dp_haps {
 	bool is_one_shot;
 	uint8_t state;
 	uint8_t vdev_id;
-	uint16_t fail_safe_timeout;
 	struct dp_soc *soc;
 	struct dp_haps_stats stats;
 	qdf_hrtimer_data_t haps_timer;

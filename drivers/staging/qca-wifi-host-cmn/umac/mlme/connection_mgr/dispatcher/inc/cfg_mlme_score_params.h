@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -87,7 +87,7 @@
 	"ht_caps_weightage", \
 	0, \
 	100, \
-	2, \
+	1, \
 	CFG_VALUE_OR_DEFAULT, \
 	"HT Caps Weightage")
 
@@ -475,13 +475,13 @@
 		20, \
 		CFG_VALUE_OR_DEFAULT, \
 		"STA+SAP MCC candidate weightage")
-
 /*
  * <ini>
  * best_rssi_threshold - Best Rssi for score calculation
  * @Min: 0
  * @Max: 96
- * @Default: 55 *
+ * @Default: 55
+ *
  * This ini tells limit for best RSSI. RSSI better than this limit are
  * considered as best RSSI. The best RSSI is given full rssi_weightage.
  *

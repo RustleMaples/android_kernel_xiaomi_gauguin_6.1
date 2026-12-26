@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2013-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -118,12 +118,15 @@ struct hdd_conn_flag {
 #define ANTENNA_SEL_INFO_TX_SOUNDING_PPDU	0x40
 #define ANTENNA_SEL_INFO_RSVD			0x80
 
+#define WLAN_INVALID_RSSI_VALUE -128
+
 /**
  * struct hdd_connection_info - structure to store connection information
  * @conn_state: connection state of the NIC
  * @bssid: BSSID
  * @ssid: SSID Info
  * @peer_macaddr:Peer Mac Address of the IBSS Stations
+ * @peer_bw: Bandwidth of connected peers
  * @auth_type: Auth Type
  * @uc_encrypt_type: Unicast Encryption Type
  * @is_authenticated: Remembers authenticated state
@@ -143,6 +146,7 @@ struct hdd_conn_flag {
  * @hs20vendor_ie: holds passpoint/hs20 info
  * @ht_operation: HT operation info
  * @vht_operation: VHT operation info
+ * @he_cap_elem: HE capabilities info
  * @he_operation: HE operation info
  * @he_oper_len: length of @he_operation
  * @roam_count: roaming counter
@@ -168,6 +172,9 @@ struct hdd_connection_info {
 	struct qdf_mac_addr bssid;
 	tCsrSSIDInfo ssid;
 	struct qdf_mac_addr peer_macaddr[MAX_PEERS];
+#ifdef NDP_TX_BW_FLOW_CTRL
+	enum phy_ch_width peer_bw[MAX_PEERS];
+#endif
 	enum csr_akm_type auth_type;
 	eCsrEncryptionType uc_encrypt_type;
 	uint8_t is_authenticated;
@@ -189,6 +196,7 @@ struct hdd_connection_info {
 	struct ieee80211_vht_operation vht_operation;
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)) \
      && defined(WLAN_FEATURE_11AX)
+	struct ieee80211_he_cap_elem he_cap_elem;
 	struct ieee80211_he_operation *he_operation;
 	uint32_t he_oper_len;
 #endif
@@ -428,12 +436,14 @@ bool hdd_save_peer(struct hdd_station_ctx *sta_ctx,
 
 /**
  * hdd_delete_peer() - removes peer from hdd station context peer table
+ * @adapter: pointer to adapter
  * @sta_ctx: pointer to hdd station context
  * @peer_mac_addr: mac address of peer to be deleted
  *
  * Return: None
  */
-void hdd_delete_peer(struct hdd_station_ctx *sta_ctx,
+void hdd_delete_peer(struct hdd_adapter *adapter,
+		     struct hdd_station_ctx *sta_ctx,
 		     struct qdf_mac_addr *peer_mac_addr);
 
 /**
@@ -585,6 +595,16 @@ static inline void hdd_copy_eht_operation(struct hdd_station_ctx *hdd_sta_ctx,
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)) && \
      defined(WLAN_FEATURE_11AX)
 /**
+ * hdd_copy_he_caps()- copy HE capabilities element to
+ * hdd station context.
+ * @hdd_sta_ctx: pointer to hdd station context
+ * @he_caps: pointer to he capabilities
+ *
+ * Return: None
+ */
+void hdd_copy_he_caps(struct hdd_station_ctx *hdd_sta_ctx,
+		      tDot11fIEhe_cap * he_caps);
+/**
  * hdd_copy_he_operation()- copy HE operations element to
  * hdd station context.
  * @hdd_sta_ctx: pointer to hdd station context
@@ -597,6 +617,11 @@ void hdd_copy_he_operation(struct hdd_station_ctx *hdd_sta_ctx,
 #else
 static inline void hdd_copy_he_operation(struct hdd_station_ctx *hdd_sta_ctx,
 					 tDot11fIEhe_op *he_operation)
+{
+}
+
+static inline void hdd_copy_he_caps(struct hdd_station_ctx *hdd_sta_ctx,
+				    tDot11fIEhe_cap *he_caps)
 {
 }
 #endif

@@ -57,8 +57,10 @@
 #include <wlan_dp_ucfg_api.h>
 #include "wlan_psoc_mlme_ucfg_api.h"
 #include "wlan_action_oui_ucfg_api.h"
+#include "wlan_hdd_ioctl.h"
 #include "wlan_hdd_stats.h"
 #include "wlan_cp_stats_ucfg_api.h"
+#include "wma_api.h"
 
 #define MAX_ROAM_COUNT_VALUE (999)
 
@@ -165,6 +167,19 @@ bool hdd_cm_is_vdev_roaming(struct wlan_hdd_link_info *link_info)
 	struct wlan_objmgr_vdev *vdev;
 	bool is_vdev_roaming;
 	enum QDF_OPMODE opmode;
+	bool is_host_4way_hs_supported = false;
+	bool key_exchng_in_prog = false;
+	struct hdd_adapter *adapter = link_info->adapter;
+	mac_handle_t mac_handle;
+
+	if (hdd_validate_adapter(adapter))
+		return false;
+
+	mac_handle = hdd_adapter_get_mac_handle(adapter);
+	if (!mac_handle) {
+		hdd_err_rl("null mac_handle pointer");
+		return false;
+	}
 
 	vdev = hdd_objmgr_get_vdev_by_user(link_info, WLAN_OSIF_CM_ID);
 	if (!vdev)
@@ -176,6 +191,16 @@ bool hdd_cm_is_vdev_roaming(struct wlan_hdd_link_info *link_info)
 		return false;
 	}
 	is_vdev_roaming = ucfg_cm_is_vdev_roaming(vdev);
+	is_host_4way_hs_supported =
+			wlan_psoc_nif_fw_ext2_cap_get(wlan_vdev_get_psoc(vdev),
+						      WLAN_ROAM_4WAY_HS_OFFLOAD_DISABLE);
+	key_exchng_in_prog =
+			sme_is_sta_key_exchange_in_progress(mac_handle,
+							    link_info->vdev_id);
+	if (!is_vdev_roaming &&
+	    is_host_4way_hs_supported &&
+	    key_exchng_in_prog)
+		is_vdev_roaming = true;
 
 	hdd_objmgr_put_vdev_by_user(vdev, WLAN_OSIF_CM_ID);
 
@@ -423,6 +448,27 @@ void hdd_cm_clear_conn_info_mld_addr(struct hdd_station_ctx *sta_ctx)
 {
 	qdf_mem_zero(&sta_ctx->conn_info.mld_addr, QDF_MAC_ADDR_SIZE);
 }
+
+void hdd_cm_clear_link_info(uint8_t vdev_id)
+{
+	struct hdd_context *hdd_ctx;
+	struct wlan_hdd_link_info *link_info;
+
+	hdd_ctx = cds_get_context(QDF_MODULE_ID_HDD);
+	if (!hdd_ctx) {
+		hdd_err("HDD context NULL");
+		return;
+	}
+
+	link_info = hdd_get_link_info_by_vdev(hdd_ctx, vdev_id);
+	if (!link_info) {
+		hdd_err("No link info for vdev_id: %d", vdev_id);
+		return;
+	}
+
+	hdd_debug("Clearing link info for vdev_id: %d", vdev_id);
+	hdd_adapter_reset_station_ctx(link_info->adapter);
+}
 #endif /* WLAN_FEATURE_11BE_MLO */
 
 #ifdef FEATURE_WLAN_WAPI
@@ -461,92 +507,54 @@ static void hdd_update_scan_ie_for_connect(struct hdd_adapter *adapter,
 	defined(CFG80211_11BE_BASIC)) && \
 	defined(WLAN_FEATURE_11BE)
 /**
- * hdd_update_action_oui_for_connect() - Update Action OUI for 802.11be AP
+ * hdd_update_standard_for_connect() - Update standard version for connect
  * @hdd_ctx: hdd context
  * @req: connect request parameter
+ * @vdev: vdev
  *
- * If user sets flag ASSOC_REQ_DISABLE_EHT in connect request, driver
- * will send action oui "ffffff 00 01" to host mlme and also firmware
- * for action id ACTION_OUI_11BE_OUI_ALLOW, so that all the AP will
- * be not matched with this OUI and 802.11be mode will not be allowed,
- * possibly downgrade to 11ax will happen.
- * If user doesn't set ASSOC_REQ_DISABLE_EHT, driver/firmware will
- * recover to default INI setting.
+ * If user sets flag ASSOC_REQ_DISABLE_EHT/ASSOC_REQ_DISABLE_HE in connect
+ * request, need limit connection/roaming Dot11 mode to wifi6/5.
  *
  * Returns: void
  */
 static void
-hdd_update_action_oui_for_connect(struct hdd_context *hdd_ctx,
-				  struct cfg80211_connect_params *req)
+hdd_update_standard_for_connect(struct hdd_context *hdd_ctx,
+				struct cfg80211_connect_params *req,
+				struct wlan_objmgr_vdev *vdev)
 {
-	QDF_STATUS status;
-	uint8_t *str;
-	bool usr_disable_eht;
+	WMI_HOST_WIFI_STANDARD std = WMI_HOST_WIFI_STANDARD_7;
+	uint8_t vdev_id;
+	int ret;
 
-	if (!ucfg_action_oui_enabled(hdd_ctx->psoc))
-		return;
-
-	usr_disable_eht = ucfg_mlme_get_usr_disable_sta_eht(hdd_ctx->psoc);
-	if (req->flags & ASSOC_REQ_DISABLE_EHT ||
-	    !(req->flags & CONNECT_REQ_MLO_SUPPORT)) {
-		if (usr_disable_eht) {
-			hdd_debug("user eht is disabled already");
-			return;
-		}
-		status = ucfg_action_oui_cleanup(
-				hdd_ctx->psoc, ACTION_OUI_11BE_OUI_ALLOW);
-		if (!QDF_IS_STATUS_SUCCESS(status)) {
-			hdd_err("Failed to cleanup oui id %d",
-				ACTION_OUI_11BE_OUI_ALLOW);
-			return;
-		}
-		status = ucfg_action_oui_parse(hdd_ctx->psoc,
-					       ACTION_OUI_INVALID,
-					       ACTION_OUI_11BE_OUI_ALLOW);
-		if (!QDF_IS_STATUS_SUCCESS(status)) {
-			hdd_err("Failed to parse action_oui str for id %d",
-				ACTION_OUI_11BE_OUI_ALLOW);
-			return;
-		}
-	} else {
-		if (!usr_disable_eht) {
-			hdd_debug("user eht is enabled already");
-			return;
-		}
-		status = ucfg_action_oui_cleanup(hdd_ctx->psoc,
-						 ACTION_OUI_11BE_OUI_ALLOW);
-		if (!QDF_IS_STATUS_SUCCESS(status)) {
-			hdd_err("Failed to cleanup oui id %d",
-				ACTION_OUI_11BE_OUI_ALLOW);
-			return;
-		}
-		str = ucfg_action_oui_get_config(hdd_ctx->psoc,
-						 ACTION_OUI_11BE_OUI_ALLOW);
-		if (!qdf_str_len(str))
-			goto send_oui;
-
-		status = ucfg_action_oui_parse(hdd_ctx->psoc,
-					       str, ACTION_OUI_11BE_OUI_ALLOW);
-		if (!QDF_IS_STATUS_SUCCESS(status)) {
-			hdd_err("Failed to parse action_oui str for id %d",
-				ACTION_OUI_11BE_OUI_ALLOW);
-			return;
-		}
+	if (req->flags & ASSOC_REQ_DISABLE_HE) {
+		hdd_debug("user he is disabled");
+		std = WMI_HOST_WIFI_STANDARD_5;
+	} else if (req->flags & ASSOC_REQ_DISABLE_EHT ||
+		!(req->flags & CONNECT_REQ_MLO_SUPPORT)) {
+		hdd_debug("user eht is disabled");
+		std = WMI_HOST_WIFI_STANDARD_6E;
 	}
 
-send_oui:
-	status = ucfg_action_oui_send_by_id(hdd_ctx->psoc,
-					    ACTION_OUI_11BE_OUI_ALLOW);
-	if (!QDF_IS_STATUS_SUCCESS(status)) {
-		hdd_err("Failed to send oui id %d", ACTION_OUI_11BE_OUI_ALLOW);
+	if (mlme_get_vdev_wifi_std(vdev) == std)
+		return;
+
+	vdev_id	= wlan_vdev_get_id(vdev);
+	ret = sme_cli_set_command(vdev_id,
+				  wmi_vdev_param_wifi_standard_version,
+				  std, VDEV_CMD);
+	if (ret) {
+		hdd_err("Failed to set vdev %d standard version %d to fw",
+			vdev_id, std);
 		return;
 	}
-	ucfg_mlme_set_usr_disable_sta_eht(hdd_ctx->psoc, !usr_disable_eht);
+
+	ucfg_mlme_set_vdev_wifi_std(hdd_ctx->psoc, vdev_id, std);
 }
 #else
 static void
-hdd_update_action_oui_for_connect(struct hdd_context *hdd_ctx,
-				  struct cfg80211_connect_params *req)
+hdd_update_standard_for_connect(struct hdd_context *hdd_ctx,
+				struct cfg80211_connect_params *req,
+				struct wlan_objmgr_vdev *vdev)
 {
 }
 #endif
@@ -595,15 +603,15 @@ hdd_get_dot11mode_filter(struct hdd_context *hdd_ctx)
 }
 
 /**
- * hdd_get_sap_adapter_of_dfs - Get sap adapter on dfs channel
+ * hdd_get_sap_link_info_of_dfs - Get sap link info on dfs channel
  * @hdd_ctx: HDD context
  *
- * This function is used to get the sap adapter on dfs channel.
+ * This function is used to get the sap link info on dfs channel.
  *
- * Return: pointer to adapter or null
+ * Return: pointer to link_info or null
  */
-static struct hdd_adapter *
-hdd_get_sap_adapter_of_dfs(struct hdd_context *hdd_ctx)
+static struct wlan_hdd_link_info *
+hdd_get_sap_link_info_of_dfs(struct hdd_context *hdd_ctx)
 {
 	struct hdd_adapter *adapter, *next_adapter = NULL;
 	wlan_net_dev_ref_dbgid dbgid = NET_DEV_HOLD_GET_ADAPTER;
@@ -613,7 +621,8 @@ hdd_get_sap_adapter_of_dfs(struct hdd_context *hdd_ctx)
 
 	hdd_for_each_adapter_dev_held_safe(hdd_ctx, adapter, next_adapter,
 					   dbgid) {
-		if (adapter->device_mode != QDF_SAP_MODE)
+		if (adapter->device_mode != QDF_SAP_MODE &&
+		    adapter->device_mode != QDF_P2P_GO_MODE)
 			goto loop_next;
 
 		hdd_adapter_for_each_active_link_info(adapter, link_info) {
@@ -624,8 +633,8 @@ hdd_get_sap_adapter_of_dfs(struct hdd_context *hdd_ctx)
 			 * sap is not in started state and also not under doing
 			 * CAC, so it is fine to go ahead with sta.
 			 */
-			if (!test_bit(SOFTAP_BSS_STARTED,
-				      &link_info->link_flags) &&
+			if (!qdf_atomic_test_bit(SOFTAP_BSS_STARTED,
+						 link_info->link_flags) &&
 			    hdd_ctx->dev_dfs_cac_status != DFS_CAC_IN_PROGRESS)
 				continue;
 
@@ -661,7 +670,7 @@ hdd_get_sap_adapter_of_dfs(struct hdd_context *hdd_ctx)
 					hdd_adapter_dev_put_debug(next_adapter,
 								  dbgid);
 
-				return adapter;
+				return link_info;
 			}
 		}
 loop_next:
@@ -684,7 +693,6 @@ static
 bool wlan_hdd_cm_handle_sap_sta_dfs_conc(struct hdd_context *hdd_ctx,
 					 struct cfg80211_connect_params *req)
 {
-	struct hdd_adapter *ap_adapter;
 	struct hdd_ap_ctx *hdd_ap_ctx;
 	struct hdd_hostapd_state *hostapd_state;
 	QDF_STATUS status;
@@ -697,10 +705,12 @@ bool wlan_hdd_cm_handle_sap_sta_dfs_conc(struct hdd_context *hdd_ctx,
 	struct scan_cache_node *cur_node = NULL;
 	bool is_6ghz_cap = false;
 	int ret;
+	struct wlan_hdd_link_info *link_info;
+	enum policy_mgr_con_mode dfs_con_mode = PM_SAP_MODE;
 
-	ap_adapter = hdd_get_sap_adapter_of_dfs(hdd_ctx);
+	link_info = hdd_get_sap_link_info_of_dfs(hdd_ctx);
 	/* probably no dfs sap running, no handling required */
-	if (!ap_adapter)
+	if (!link_info)
 		return true;
 
 	/* if sap is currently doing CAC then don't allow sta to go further */
@@ -713,12 +723,17 @@ bool wlan_hdd_cm_handle_sap_sta_dfs_conc(struct hdd_context *hdd_ctx,
 	 * log and return error, if we allow STA to go through, we don't
 	 * know what is going to happen better stop sta connection
 	 */
-	hdd_ap_ctx = WLAN_HDD_GET_AP_CTX_PTR(ap_adapter->deflink);
+	hdd_ap_ctx = WLAN_HDD_GET_AP_CTX_PTR(link_info);
 	if (!hdd_ap_ctx) {
 		hdd_err("AP context not found");
 		return false;
 	}
 
+	if (policy_mgr_is_sta_sap_scc(hdd_ctx->psoc,
+				      hdd_ap_ctx->operating_chan_freq, false)) {
+		hdd_debug("DFS SAP is already in SCC with STA");
+		return true;
+	}
 	if (req->channel && req->channel->center_freq) {
 		ch_freq = req->channel->center_freq;
 		goto def_chan;
@@ -782,6 +797,14 @@ def_chan:
 		return true;
 	}
 
+	if (ch_freq &&
+	    policy_mgr_is_sta_sap_scc_allowed_on_dfs_chan(hdd_ctx->psoc) &&
+	    wlan_reg_is_dfs_for_freq(hdd_ctx->pdev, ch_freq) &&
+	    ch_freq == hdd_ap_ctx->operating_chan_freq) {
+		hdd_debug("sta freq allow with running dfs sap %d", ch_freq);
+		return true;
+	}
+
 	/*
 	 * If channel is 0 or DFS or LTE unsafe then better to call pcl and
 	 * find out the best channel. If channel is non-dfs 5 GHz then
@@ -791,16 +814,18 @@ def_chan:
 	ch_bw = hdd_ap_ctx->sap_config.ch_width_orig;
 	if (ch_freq)
 		is_6ghz_cap = policy_mgr_get_ap_6ghz_capable(hdd_ctx->psoc,
-						ap_adapter->deflink->vdev_id,
+						link_info->vdev_id,
 							     NULL);
+	if (link_info->adapter->device_mode == QDF_P2P_GO_MODE)
+		dfs_con_mode = PM_P2P_GO_MODE;
 
 	if (!ch_freq || wlan_reg_is_dfs_for_freq(hdd_ctx->pdev, ch_freq) ||
 	    !policy_mgr_is_safe_channel(hdd_ctx->psoc, ch_freq) ||
 	    wlan_reg_is_passive_for_freq(hdd_ctx->pdev, ch_freq) ||
 	    (WLAN_REG_IS_6GHZ_CHAN_FREQ(ch_freq) && !is_6ghz_cap))
 		ch_freq = policy_mgr_get_nondfs_preferred_channel(
-				hdd_ctx->psoc, PM_SAP_MODE,
-				true, ap_adapter->deflink->vdev_id);
+				hdd_ctx->psoc, dfs_con_mode,
+				true, link_info->vdev_id);
 
 	if (WLAN_REG_IS_5GHZ_CH_FREQ(ch_freq) &&
 	    ch_bw > CH_WIDTH_20MHZ) {
@@ -827,12 +852,12 @@ def_chan:
 			  ch_bw);
 	}
 
-	hostapd_state = WLAN_HDD_GET_HOSTAP_STATE_PTR(ap_adapter->deflink);
+	hostapd_state = WLAN_HDD_GET_HOSTAP_STATE_PTR(link_info);
 	qdf_event_reset(&hostapd_state->qdf_event);
-	wlan_hdd_set_sap_csa_reason(hdd_ctx->psoc, ap_adapter->deflink->vdev_id,
+	wlan_hdd_set_sap_csa_reason(hdd_ctx->psoc, link_info->vdev_id,
 				    CSA_REASON_STA_CONNECT_DFS_TO_NON_DFS);
 
-	ret = hdd_softap_set_channel_change(ap_adapter->deflink, ch_freq, 0,
+	ret = hdd_softap_set_channel_change(link_info, ch_freq, 0,
 					    ch_bw, NO_SCHANS_PUNC, false, true);
 	if (ret && qdf_atomic_read(&hdd_ap_ctx->ch_switch_in_progress) <= 1) {
 		hdd_err("Set channel with CSA IE failed, can't allow STA");
@@ -947,16 +972,8 @@ int wlan_hdd_cm_connect(struct wiphy *wiphy,
 	params.dot11mode_filter = hdd_get_dot11mode_filter(hdd_ctx);
 
 	hdd_update_scan_ie_for_connect(adapter, &params);
-	hdd_update_action_oui_for_connect(hdd_ctx, req);
+	hdd_update_standard_for_connect(hdd_ctx, req, vdev);
 
-	if (!hdd_cm_is_vdev_associated(adapter->deflink)) {
-		/*
-		 * Clear user/wpa_supplicant disabled_roaming flag for new
-		 * connection
-		 */
-		ucfg_clear_user_disabled_roaming(hdd_ctx->psoc,
-						 adapter->deflink->vdev_id);
-	}
 	status = osif_cm_connect(ndev, vdev, req, &params);
 
 	if (status || ucfg_cm_is_vdev_roaming(vdev)) {
@@ -1068,7 +1085,8 @@ hdd_cm_connect_failure_post_user_update(struct wlan_objmgr_vdev *vdev,
 	 * If connect failure is due to link switch, do not disable the
 	 * netdev queues as it will lead to data stall/NUD failure.
 	 */
-	if (!(rsp->cm_id & CM_ID_LSWITCH_BIT)) {
+	if (!wlan_cm_is_link_switch_connect_resp(rsp) &&
+	    !wlan_cm_is_link_add_connect_resp(rsp)) {
 		hdd_debug("vdev %d Disabling queues", link_info->vdev_id);
 		wlan_hdd_netif_queue_control(adapter,
 					     WLAN_STOP_ALL_NETIF_QUEUE_N_CARRIER,
@@ -1217,10 +1235,13 @@ static void hdd_cm_save_bss_info(struct wlan_hdd_link_info *link_info,
 		hdd_sta_ctx->conn_info.conn_flag.vht_op_present = false;
 	}
 
-	if (assoc_resp->he_cap.present)
+	if (assoc_resp->he_cap.present) {
 		hdd_sta_ctx->conn_info.conn_flag.he_present = true;
-	else
+		hdd_copy_he_caps(hdd_sta_ctx,
+				 &assoc_resp->he_cap);
+	} else {
 		hdd_sta_ctx->conn_info.conn_flag.he_present = false;
+	}
 
 	if (assoc_resp->eht_cap.present)
 		hdd_sta_ctx->conn_info.conn_flag.eht_present = true;
@@ -1378,7 +1399,6 @@ static void hdd_cm_save_connect_info(struct wlan_hdd_link_info *link_info,
 	struct s_ext_cap *p_ext_cap = NULL;
 	struct hdd_adapter *adapter = link_info->adapter;
 	mac_handle_t mac_handle = hdd_adapter_get_mac_handle(adapter);
-	uint32_t phymode;
 
 	sta_ctx = WLAN_HDD_GET_STATION_CTX_PTR(link_info);
 	bcn_ie = qdf_mem_malloc(sizeof(*bcn_ie));
@@ -1392,11 +1412,9 @@ static void hdd_cm_save_connect_info(struct wlan_hdd_link_info *link_info,
 		hdd_objmgr_put_vdev_by_user(vdev, WLAN_DP_ID);
 	}
 
-	phymode = wlan_reg_get_max_phymode(adapter->hdd_ctx->pdev,
-					   REG_PHYMODE_MAX,
-					   rsp->freq);
-
-	sta_ctx->reg_phymode = csr_convert_from_reg_phy_mode(phymode);
+	sta_ctx->reg_phymode = wlan_reg_get_max_phymode(adapter->hdd_ctx->pdev,
+							REG_PHYMODE_MAX,
+							rsp->freq);
 
 	sta_ctx->conn_info.assoc_status_code = rsp->status_code;
 
@@ -1425,6 +1443,7 @@ static void hdd_cm_save_connect_info(struct wlan_hdd_link_info *link_info,
 	qdf_mem_copy(&sta_ctx->conn_info.last_ssid.SSID.ssId,
 		     &rsp->ssid.ssid,
 		     rsp->ssid.length);
+	sta_ctx->conn_info.last_ssid.SSID.ssId[rsp->ssid.length] = '\0';
 	sta_ctx->conn_info.ssid.SSID.length = rsp->ssid.length;
 	sta_ctx->conn_info.last_ssid.SSID.length = rsp->ssid.length;
 
@@ -1522,31 +1541,6 @@ static bool hdd_cm_is_roam_auth_required(struct hdd_station_ctx *sta_ctx,
 #endif
 
 #if defined(WLAN_FEATURE_11BE_MLO) && defined(CFG80211_11BE_BASIC)
-#ifndef WLAN_HDD_MULTI_VDEV_SINGLE_NDEV
-struct hdd_adapter *hdd_get_assoc_link_adapter(struct hdd_adapter *ml_adapter)
-{
-	int i;
-	bool eht_capab;
-	struct hdd_adapter *link_adapter;
-	struct hdd_context *hdd_ctx = WLAN_HDD_GET_CTX(ml_adapter);
-
-	ucfg_psoc_mlme_get_11be_capab(hdd_ctx->psoc, &eht_capab);
-	if (!eht_capab || hdd_adapter_is_sl_ml_adapter(ml_adapter))
-		return ml_adapter;
-
-	for (i = 0; i < WLAN_MAX_MLD; i++) {
-		link_adapter = ml_adapter->mlo_adapter_info.link_adapter[i];
-		if (link_adapter) {
-			if (hdd_adapter_is_associated_with_ml_adapter(
-								link_adapter))
-				return link_adapter;
-		}
-	}
-
-	return NULL;
-}
-#endif
-
 #ifdef WLAN_HDD_MULTI_VDEV_SINGLE_NDEV
 static void hdd_set_immediate_power_save(struct hdd_adapter *adapter,
 					 bool is_immediate_powersave)
@@ -1655,6 +1649,36 @@ hdd_cm_mlme_send_standby_link_chn_width(struct hdd_adapter *adapter,
 }
 #endif
 
+#ifdef MDM_PLATFORM
+static void
+hdd_cm_prot_dhcp_after_connect(struct hdd_adapter *adapter,
+			       uint8_t vdev_id)
+{
+	struct hdd_context *hdd_ctx;
+
+	hdd_ctx = cds_get_context(QDF_MODULE_ID_HDD);
+	if (!hdd_ctx) {
+		hdd_err("hdd_ctx is NULL");
+		return;
+	}
+
+	if (adapter->device_mode == QDF_STA_MODE ||
+	    adapter->device_mode == QDF_P2P_CLIENT_MODE) {
+		/* inform FW to start DHCP prot */
+		sme_dhcp_start_ind(hdd_ctx->mac_handle,
+				   adapter->device_mode,
+				   adapter->mac_addr.bytes,
+				   vdev_id);
+	}
+}
+#else
+static void
+hdd_cm_prot_dhcp_after_connect(struct hdd_adapter *adapter,
+			       uint8_t vdev_id)
+{}
+
+#endif
+
 static void
 hdd_cm_connect_success_pre_user_update(struct wlan_objmgr_vdev *vdev,
 				       struct wlan_cm_connect_resp *rsp)
@@ -1673,7 +1697,6 @@ hdd_cm_connect_success_pre_user_update(struct wlan_objmgr_vdev *vdev,
 	ol_txrx_soc_handle soc = cds_get_context(QDF_MODULE_ID_SOC);
 	uint8_t uapsd_mask = 0;
 	uint32_t time_buffer_size;
-	struct hdd_adapter *assoc_link_adapter;
 	bool is_immediate_power_save;
 	struct wlan_hdd_link_info *link_info;
 	QDF_STATUS status = QDF_STATUS_E_INVAL;
@@ -1696,7 +1719,6 @@ hdd_cm_connect_success_pre_user_update(struct wlan_objmgr_vdev *vdev,
 	mac_handle = hdd_adapter_get_mac_handle(adapter);
 
 	wlan_hdd_ft_set_key_delay(vdev);
-	hdd_cm_update_rssi_snr_by_bssid(link_info);
 	hdd_cm_save_connect_status(link_info, rsp->status_code);
 
 	hdd_init_scan_reject_params(hdd_ctx);
@@ -1704,18 +1726,12 @@ hdd_cm_connect_success_pre_user_update(struct wlan_objmgr_vdev *vdev,
 	qdf_mem_zero(sta_ctx->conn_info.connect_time, time_buffer_size);
 	qdf_get_time_of_the_day_in_hr_min_sec_usec(sta_ctx->conn_info.connect_time,
 						   time_buffer_size);
-	hdd_start_tsf_sync(adapter);
+	hdd_setup_tsf_sync(adapter);
 	hdd_cm_rec_connect_info(rsp);
 
 	hdd_cm_save_connect_info(link_info, rsp);
-	if (adapter->device_mode == QDF_STA_MODE &&
-	    hdd_adapter_is_ml_adapter(adapter)) {
-		/* Save connection info in assoc link adapter as well */
-		assoc_link_adapter = hdd_get_assoc_link_adapter(adapter);
-		if (assoc_link_adapter)
-			hdd_cm_save_connect_info(assoc_link_adapter->deflink,
-						 rsp);
-	}
+
+	hdd_cm_update_rssi_snr_by_bssid(link_info);
 
 	hdd_add_beacon_filter(hdd_ctx, link_info->vdev_id);
 
@@ -1885,6 +1901,11 @@ hdd_cm_connect_success_pre_user_update(struct wlan_objmgr_vdev *vdev,
 	if (is_roam)
 		ucfg_dp_nud_indicate_roam(vdev);
 	 /* hdd_objmgr_set_peer_mlme_auth_state */
+
+	hdd_cm_prot_dhcp_after_connect(adapter, link_info->vdev_id);
+
+	if (adapter->enable_active_apf_mode)
+		hdd_enable_active_apf_mode(link_info);
 }
 
 #if defined(WLAN_FEATURE_11BE_MLO)
@@ -1957,7 +1978,9 @@ hdd_cm_connect_success_post_user_update(struct wlan_objmgr_vdev *vdev,
 	hdd_cm_clear_pmf_stats(adapter);
 	hdd_post_conn_clear_bcn_rssi_stats(hdd_ctx->psoc, link_info, rsp);
 	if (adapter->device_mode == QDF_STA_MODE ||
-	    adapter->device_mode == QDF_P2P_CLIENT_MODE) {
+	    (adapter->device_mode == QDF_P2P_CLIENT_MODE &&
+	     (wlan_vdev_p2p_is_wfd_r2_mode(hdd_ctx->psoc, rsp->vdev_id) ||
+	      wlan_vdev_p2p_is_pcc_mode(hdd_ctx->psoc, rsp->vdev_id)))) {
 		/* Inform FTM TIME SYNC about the connection with AP */
 		if (adapter->device_mode == QDF_STA_MODE)
 			hdd_ftm_time_sync_sta_state_notify(adapter,
@@ -1973,8 +1996,15 @@ hdd_cm_connect_success_post_user_update(struct wlan_objmgr_vdev *vdev,
 	ucfg_dp_periodic_sta_stats_start(vdev);
 	wlan_twt_concurrency_update(hdd_ctx);
 
-	if (wlan_vdev_mlme_is_mlo_link_switch_in_progress(vdev))
-		hdd_send_ps_config_to_fw(adapter);
+	/* Set MLO power save configuration after connection complete */
+	if (wlan_hdd_is_mlo_connection(link_info) &&
+	    !wlan_vdev_mlme_is_mlo_link_vdev(vdev)) {
+		hdd_debug("MLO assoc link connected, setting power save to %d",
+			  adapter->allow_power_save);
+		wlan_hdd_set_mlo_ps(adapter, adapter->allow_power_save,
+				    0, -1);
+	}
+
 	hdd_clear_disconnect_receive(adapter);
 }
 
@@ -2000,6 +2030,8 @@ void hdd_cm_connect_active_notify(uint8_t vdev_id)
 {
 	struct hdd_context *hdd_ctx = cds_get_context(QDF_MODULE_ID_HDD);
 	struct wlan_hdd_link_info *link_info;
+	struct qdf_mac_addr *intf_mac;
+	struct wlan_objmgr_vdev *vdev;
 
 	if (!hdd_ctx) {
 		hdd_err("HDD context is NULL");
@@ -2011,9 +2043,19 @@ void hdd_cm_connect_active_notify(uint8_t vdev_id)
 		hdd_err("Link info not found for vdev %d", vdev_id);
 		return;
 	}
+	vdev = hdd_objmgr_get_vdev_by_user(link_info,
+					   WLAN_HDD_ID_OBJ_MGR);
+	if (!vdev) {
+		hdd_err("Invalid VDEV id %d", vdev_id);
+		return;
+	}
 
 	if (hdd_adapter_restore_link_vdev_map(link_info->adapter, true))
 		hdd_adapter_update_mlo_mgr_mac_addr(link_info->adapter);
+
+	intf_mac = hdd_adapter_get_netdev_mac_addr(link_info->adapter);
+	ucfg_dp_update_def_link(hdd_ctx->psoc, intf_mac, vdev);
+	hdd_objmgr_put_vdev_by_user(vdev, WLAN_HDD_ID_OBJ_MGR);
 }
 #endif
 
@@ -2064,6 +2106,17 @@ QDF_STATUS hdd_cm_get_handoff_param(struct wlan_objmgr_psoc *psoc,
 	status = ucfg_cm_roam_send_vendor_handoff_param_req(psoc, vdev_id,
 							param_id,
 							vendor_handoff_context);
+	if (status == QDF_STATUS_E_AGAIN) {
+		/*
+		 * RSO is not enabled; fetch was deferred by the core layer
+		 * (pending_fetch flag set). Return success so the caller
+		 * (NCHO enable path) does not fail — the fetch will be
+		 * triggered automatically when RSO is re-enabled.
+		 */
+		hdd_debug("vendor handoff fetch deferred, RSO not enabled");
+		status = QDF_STATUS_SUCCESS;
+		goto error;
+	}
 	if (QDF_IS_STATUS_ERROR(status)) {
 		hdd_err("Unable to get vendor handoff param");
 		goto error;

@@ -50,7 +50,7 @@ typedef void __iomem *A_target_id_t;
 typedef void *hif_handle_t;
 
 #if defined(HIF_IPCI) && defined(FEATURE_HAL_DELAYED_REG_WRITE)
-#define HIF_WORK_DRAIN_WAIT_CNT 50
+#define HIF_WORK_DRAIN_WAIT_CNT 200
 
 #define HIF_EP_WAKE_RESET_WAIT_CNT 10
 #endif
@@ -90,6 +90,7 @@ typedef void *hif_handle_t;
 #define HIF_TYPE_WCN7750 35
 #define HIF_TYPE_QCA5424 36
 #define HIF_TYPE_QCC2072 37
+#define HIF_TYPE_FIG 38
 
 #define DMA_COHERENT_MASK_DEFAULT   37
 
@@ -553,6 +554,7 @@ struct hif_direct_link_ce_info {
  * @HIF_EVENT_BH_COMPLETE: NAPI POLL completion event
  * @HIF_EVENT_BH_FORCE_BREAK: NAPI POLL force break event
  * @HIF_EVENT_IRQ_DISABLE_EXPIRED: IRQ disable expired event
+ * @HIF_EVENT_IRQ_REENABLED: IRQ re-enabled event
  */
 enum hif_event_type {
 	HIF_EVENT_IRQ_TRIGGER,
@@ -564,6 +566,7 @@ enum hif_event_type {
 	HIF_EVENT_BH_COMPLETE,
 	HIF_EVENT_BH_FORCE_BREAK,
 	HIF_EVENT_IRQ_DISABLE_EXPIRED,
+	HIF_EVENT_IRQ_REENABLED,
 	/* Do check hif_hist_skip_event_record when adding new events */
 };
 
@@ -791,7 +794,8 @@ hif_display_ctrl_traffic_pipes_state(struct hif_opaque_softc *hif_ctx)
 }
 #endif
 
-#if defined(HIF_CONFIG_SLUB_DEBUG_ON) || defined(HIF_CE_DEBUG_DATA_BUF)
+#if defined(HIF_CONFIG_SLUB_DEBUG_ON) || defined(HIF_CE_DEBUG_DATA_BUF) ||\
+	defined(RECORD_DP_CE_EVTS)
 void hif_display_latest_desc_hist(struct hif_opaque_softc *hif_ctx);
 #else
 static
@@ -1037,7 +1041,8 @@ QDF_STATUS hif_diag_write_access(struct hif_opaque_softc *hif_ctx,
 QDF_STATUS hif_diag_write_mem(struct hif_opaque_softc *hif_ctx,
 			uint32_t address, uint8_t *data, int nbytes);
 
-typedef void (*fastpath_msg_handler)(void *, qdf_nbuf_t *, uint32_t);
+typedef void (*fastpath_msg_handler)(void *, qdf_nbuf_t *, uint32_t,
+				     unsigned int);
 
 void hif_enable_polled_mode(struct hif_opaque_softc *hif_ctx);
 bool hif_is_polled_mode_enabled(struct hif_opaque_softc *hif_ctx);
@@ -1267,6 +1272,7 @@ int hif_check_soc_status(struct hif_opaque_softc *hif_ctx);
 #endif
 void hif_get_hw_info(struct hif_opaque_softc *hif_ctx, u32 *version,
 			u32 *revision, const char **target_name);
+const char *hif_get_hw_name(struct hif_target_info *info);
 
 #ifdef RECEIVE_OFFLOAD
 /**
@@ -1413,6 +1419,8 @@ enum hif_ep_vote_access {
  * @HIF_RTPM_ID_FORCE_WAKE: Force wake request
  * @HIF_RTPM_ID_PM_QOS_NOTIFY:
  * @HIF_RTPM_ID_WIPHY_SUSPEND:
+ * @HIF_RTPM_ID_DP_STC: Datapath ML STC module
+ * @HIF_RTPM_ID_OPT_DP: optional datapath
  * @HIF_RTPM_ID_MAX: Max id
  */
 enum  hif_rtpm_client_id {
@@ -1426,6 +1434,8 @@ enum  hif_rtpm_client_id {
 	HIF_RTPM_ID_FORCE_WAKE,
 	HIF_RTPM_ID_PM_QOS_NOTIFY,
 	HIF_RTPM_ID_WIPHY_SUSPEND,
+	HIF_RTPM_ID_DP_STC,
+	HIF_RTPM_ID_OPT_DP,
 	HIF_RTPM_ID_MAX
 };
 
@@ -1503,6 +1513,30 @@ QDF_STATUS hif_rtpm_restore_autosuspend_delay(void);
  * Return: Delay in ms
  */
 int hif_rtpm_get_autosuspend_delay(void);
+
+/**
+ * hif_rtpm_set_wow_tbtt_nack_delay() - Set the short RTPM autosuspend
+ *  delay used to retry RTPM suspend after a TBTT-collision WOW nack, and
+ *  mark it as the active override so it can be dropped on the next WMI
+ *  tx/rx or suspend failure.
+ * @delay: delay in ms to be set
+ *
+ * Return: QDF_STATUS_SUCCESS if delay is set successfully,
+ *         QDF_STATUS_E_INVAL if the RTPM context is not initialized or
+ *         the delay value is out of range.
+ */
+QDF_STATUS hif_rtpm_set_wow_tbtt_nack_delay(int delay);
+
+/**
+ * hif_rtpm_reset_wow_tbtt_nack_delay() - Drop the TBTT-nack short RTPM
+ *  autosuspend delay override, if currently active, and restore the
+ *  configured default delay.
+ *
+ * Return: QDF_STATUS_SUCCESS if the override was active and has been
+ *         reset, QDF_STATUS_E_ALREADY if the override wasn't active,
+ *         QDF_STATUS_E_INVAL if the RTPM context is not initialized.
+ */
+QDF_STATUS hif_rtpm_reset_wow_tbtt_nack_delay(void);
 
 /**
  * hif_runtime_lock_init() - API to initialize Runtime PM context
@@ -1835,6 +1869,18 @@ static inline int hif_rtpm_get_autosuspend_delay(void)
 { return 0; }
 
 static inline
+QDF_STATUS hif_rtpm_set_wow_tbtt_nack_delay(int delay)
+{
+	return QDF_STATUS_SUCCESS;
+}
+
+static inline
+QDF_STATUS hif_rtpm_reset_wow_tbtt_nack_delay(void)
+{
+	return QDF_STATUS_SUCCESS;
+}
+
+static inline
 int hif_runtime_lock_init(qdf_runtime_lock_t *lock, const char *name)
 { return 0; }
 
@@ -2058,6 +2104,7 @@ int ol_copy_ramdump(struct hif_opaque_softc *scn);
 void hif_crash_shutdown(struct hif_opaque_softc *hif_ctx);
 void hif_get_hw_info(struct hif_opaque_softc *hif_ctx, u32 *version,
 		     u32 *revision, const char **target_name);
+const char *hif_get_hw_name(struct hif_target_info *info);
 enum qdf_bus_type hif_get_bus_type(struct hif_opaque_softc *hif_hdl);
 struct hif_target_info *hif_get_target_info_handle(struct hif_opaque_softc *
 						   scn);
@@ -2270,6 +2317,25 @@ int hif_prevent_l1(struct hif_opaque_softc *hif);
  */
 void hif_allow_l1(struct hif_opaque_softc *hif);
 
+/**
+ * hif_disable_rtpm() - Disable runtime PM
+ * @hif: HIF opaque context
+ * @id: rtpm client id
+ *
+ * Return: 0 on success. Error code on failure.
+ */
+QDF_STATUS hif_disable_rtpm(struct hif_opaque_softc *hif,
+			    uint32_t id);
+
+/**
+ * hif_enable_rtpm() - Enable runtime PM
+ * @hif: HIF opaque context
+ * @id: rtpm client id
+ * Return: 0 on success. Error code on failure.
+ */
+QDF_STATUS hif_enable_rtpm(struct hif_opaque_softc *hif,
+			   uint32_t id);
+
 #else
 
 static inline
@@ -2281,6 +2347,20 @@ int hif_prevent_l1(struct hif_opaque_softc *hif)
 static inline
 void hif_allow_l1(struct hif_opaque_softc *hif)
 {
+}
+
+static inline
+QDF_STATUS hif_disable_rtpm(struct hif_opaque_softc *hif,
+			    uint32_t id)
+{
+	return QDF_STATUS_SUCCESS;
+}
+
+static inline
+QDF_STATUS hif_enable_rtpm(struct hif_opaque_softc *hifi,
+			   uint32_t id)
+{
+	return QDF_STATUS_SUCCESS;
 }
 #endif
 
@@ -3053,8 +3133,14 @@ void hif_affinity_mgr_set_affinity(struct hif_opaque_softc *scn);
  * Return: None
  */
 void hif_print_reg_write_stats(struct hif_opaque_softc *hif_ctx);
+void hif_flush_delayed_reg_write_work(struct hif_softc *scn);
 #else
 static inline void hif_print_reg_write_stats(struct hif_opaque_softc *hif_ctx)
+{
+}
+
+static inline void
+hif_flush_delayed_reg_write_work(struct hif_softc *scn)
 {
 }
 #endif
@@ -3070,4 +3156,6 @@ void hif_check_and_apply_irq_affinity(struct hif_opaque_softc *hif_ctx,
 #endif
 QDF_STATUS hif_bus_get_device_handle(struct hif_opaque_softc *hif_ctx,
 				     void **handle);
+
+void hif_set_target_access_allowed(bool access_allowed);
 #endif /* _HIF_H_ */

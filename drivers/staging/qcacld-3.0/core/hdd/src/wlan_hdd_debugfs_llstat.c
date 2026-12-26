@@ -113,7 +113,7 @@ void hdd_debugfs_process_iface_stats(struct wlan_hdd_link_info *link_info,
 			link_stats->rtt_ranging_duration,
 			link_stats->rtt_responder_duration,
 			link_stats->num_probes_tx, link_stats->num_beacon_miss,
-			0,
+			link_stats->nf_cal_val,
 			link_stats->num_ac);
 
 	for (i = 0; i < link_stats->num_ac; i++) {

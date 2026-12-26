@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -48,6 +48,7 @@
 #include "lim_process_fils.h"
 #include <son_api.h>
 #include "wlan_dnw_api.h"
+#include "wlan_twt_cfg_ext_api.h"
 
 /**
  * lim_convert_supported_channels - Parses channel support IE
@@ -156,7 +157,8 @@ static QDF_STATUS lim_check_sta_in_pe_entries(struct mac_context *mac_ctx,
 					      tSirMacAddr sa,
 					      tSirMacAddr mld_mac,
 					       uint16_t sessionid,
-					       bool *dup_entry)
+					       bool *dup_entry,
+					       uint16_t peer_aid)
 {
 	uint8_t i;
 	uint16_t assoc_id = 0;
@@ -171,10 +173,10 @@ static QDF_STATUS lim_check_sta_in_pe_entries(struct mac_context *mac_ctx,
 			sta_ds = lim_get_sta_ds(
 					mac_ctx, sa, mld_mac,
 					&assoc_id, session);
-			if (sta_ds
-				&& (!sta_ds->rmfEnabled ||
-				    (sessionid != session->peSessionId))
-			    ) {
+			if (sta_ds &&
+			    (!sta_ds->rmfEnabled ||
+			     (sessionid != session->peSessionId)) &&
+			    peer_aid != assoc_id) {
 				if (sta_ds->mlmStaContext.mlmState ==
 				    eLIM_MLM_WT_DEL_STA_RSP_STATE ||
 				    sta_ds->mlmStaContext.mlmState ==
@@ -229,14 +231,18 @@ static QDF_STATUS lim_check_sta_in_pe_entries(struct mac_context *mac_ctx,
 static bool lim_chk_sa_da(struct mac_context *mac_ctx, tpSirMacMgmtHdr hdr,
 			  struct pe_session *session, uint8_t sub_type)
 {
+	struct qdf_mac_addr zero_mac = QDF_MAC_ADDR_ZERO_INIT;
+
 	if (qdf_mem_cmp((uint8_t *) hdr->sa,
 					(uint8_t *) hdr->da,
 					(uint8_t) (sizeof(tSirMacAddr))))
 		return true;
 
 	pe_err("Assoc Req rejected: wlan.sa = wlan.da");
+	/* assoc req buffer not alloc, pass mld address as zero */
 	lim_send_assoc_rsp_mgmt_frame(mac_ctx, STATUS_UNSPECIFIED_FAILURE,
-				      1, hdr->sa, sub_type, 0, session, false);
+				      1, hdr->sa, sub_type, 0, session, false,
+				      (struct qdf_mac_addr *)&zero_mac);
 	return false;
 }
 
@@ -297,9 +303,15 @@ static bool lim_chk_assoc_req_parse_error(struct mac_context *mac_ctx,
 		mld_mac = (struct qdf_mac_addr *)assoc_req->mld_mac;
 		if (!assoc_req->eht_cap.present &&
 		    !qdf_is_macaddr_zero(mld_mac)) {
-			qdf_zero_macaddr(mld_mac);
-			qdf_mem_zero(&assoc_req->mlo_info,
-				     sizeof(assoc_req->mlo_info));
+			pe_warn("Assoc Req rejected: missing ETH IE "
+				QDF_MAC_ADDR_FMT, QDF_MAC_ADDR_REF(sa));
+
+			lim_send_assoc_rsp_mgmt_frame(mac_ctx,
+						      STATUS_DENIED_EHT_NOT_SUPPORTED,
+						      1, sa, sub_type, 0,
+						      session, false,
+						      mld_mac);
+			return false;
 		}
 		return true;
 	}
@@ -307,7 +319,8 @@ static bool lim_chk_assoc_req_parse_error(struct mac_context *mac_ctx,
 	pe_warn("Assoc Req rejected: frame parsing error. source addr:"
 			QDF_MAC_ADDR_FMT, QDF_MAC_ADDR_REF(sa));
 	lim_send_assoc_rsp_mgmt_frame(mac_ctx, wlan_status,
-				      1, sa, sub_type, 0, session, false);
+				      1, sa, sub_type, 0, session, false,
+				      (struct qdf_mac_addr *)assoc_req->mld_mac);
 	return false;
 }
 
@@ -351,7 +364,8 @@ static bool lim_chk_capab(struct mac_context *mac_ctx, tSirMacAddr sa,
 		 */
 		lim_send_assoc_rsp_mgmt_frame(
 			mac_ctx, STATUS_CAPS_UNSUPPORTED,
-			1, sa, sub_type, 0, session, false);
+			1, sa, sub_type, 0, session, false,
+			(struct qdf_mac_addr *)assoc_req->mld_mac);
 		return false;
 	}
 	return true;
@@ -388,7 +402,8 @@ static bool lim_chk_ssid(struct mac_context *mac_ctx, tSirMacAddr sa,
 	 * status code.
 	 */
 	lim_send_assoc_rsp_mgmt_frame(mac_ctx, STATUS_UNSPECIFIED_FAILURE,
-				      1, sa, sub_type, 0, session, false);
+				      1, sa, sub_type, 0, session, false,
+				      (struct qdf_mac_addr *)assoc_req->mld_mac);
 	return false;
 }
 
@@ -442,7 +457,8 @@ static bool lim_chk_rates(struct mac_context *mac_ctx, tSirMacAddr sa,
 	 */
 	lim_send_assoc_rsp_mgmt_frame(
 			mac_ctx, STATUS_ASSOC_DENIED_RATES, 1,
-			sa, sub_type, 0, session, false);
+			sa, sub_type, 0, session, false,
+			(struct qdf_mac_addr *)assoc_req->mld_mac);
 	return false;
 }
 
@@ -470,7 +486,8 @@ static bool lim_chk_11g_only(struct mac_context *mac_ctx, tSirMacAddr sa,
 			QDF_MAC_ADDR_REF(sa));
 		lim_send_assoc_rsp_mgmt_frame(
 			mac_ctx, STATUS_CAPS_UNSUPPORTED,
-			1, sa, sub_type, 0, session, false);
+			1, sa, sub_type, 0, session, false,
+			(struct qdf_mac_addr *)assoc_req->mld_mac);
 		return false;
 	}
 	return true;
@@ -500,7 +517,8 @@ static bool lim_chk_11n_only(struct mac_context *mac_ctx, tSirMacAddr sa,
 			QDF_MAC_ADDR_REF(sa));
 		lim_send_assoc_rsp_mgmt_frame(
 			mac_ctx, STATUS_CAPS_UNSUPPORTED,
-			1, sa, sub_type, 0, session, false);
+			1, sa, sub_type, 0, session, false,
+			(struct qdf_mac_addr *)assoc_req->mld_mac);
 		return false;
 	}
 	return true;
@@ -537,7 +555,8 @@ static bool lim_chk_11ac_only(struct mac_context *mac_ctx, tSirMacAddr sa,
 		((!vht_caps) || ((vht_caps) && (!vht_caps->present)))) {
 		lim_send_assoc_rsp_mgmt_frame(
 			mac_ctx, STATUS_CAPS_UNSUPPORTED,
-			1, sa, sub_type, 0, session, false);
+			1, sa, sub_type, 0, session, false,
+			(struct qdf_mac_addr *)assoc_req->mld_mac);
 		pe_err("SOFTAP was in 11AC only mode, reject");
 		return false;
 	}
@@ -566,7 +585,8 @@ static bool lim_chk_11ax_only(struct mac_context *mac_ctx, tSirMacAddr sa,
 		 !assoc_req->he_cap.present) {
 		lim_send_assoc_rsp_mgmt_frame(
 			mac_ctx, STATUS_CAPS_UNSUPPORTED,
-			1, sa, sub_type, 0, session, false);
+			1, sa, sub_type, 0, session, false,
+			(struct qdf_mac_addr *)assoc_req->mld_mac);
 		pe_err("SOFTAP was in 11AX only mode, reject");
 		return false;
 	}
@@ -605,7 +625,8 @@ static bool lim_check_11ax_basic_mcs(struct mac_context *mac_ctx,
 			lim_send_assoc_rsp_mgmt_frame(
 				mac_ctx,
 				STATUS_CAPS_UNSUPPORTED,
-				1, sa, sub_type, 0, session, false);
+				1, sa, sub_type, 0, session, false,
+				(struct qdf_mac_addr *)assoc_req->mld_mac);
 			pe_err("STA did not support basic MCS required by SAP");
 			return false;
 		}
@@ -653,7 +674,8 @@ static bool lim_chk_11be_only(struct mac_context *mac_ctx, tSirMacAddr sa,
 	    !assoc_req->eht_cap.present) {
 		lim_send_assoc_rsp_mgmt_frame(
 			mac_ctx, STATUS_CAPS_UNSUPPORTED,
-			1, sa, sub_type, 0, session, false);
+			1, sa, sub_type, 0, session, false,
+			(struct qdf_mac_addr *)assoc_req->mld_mac);
 		pe_err("SOFTAP was in 11BE only mode, reject");
 		return false;
 	}
@@ -785,7 +807,8 @@ static bool lim_chk_mcs(struct mac_context *mac_ctx, tSirMacAddr sa,
 		 */
 		lim_send_assoc_rsp_mgmt_frame(
 			mac_ctx, STATUS_ASSOC_DENIED_UNSPEC,
-			1, sa, sub_type, 0, session, false);
+			1, sa, sub_type, 0, session, false,
+			(struct qdf_mac_addr *)assoc_req->mld_mac);
 		return false;
 	}
 	return true;
@@ -823,7 +846,8 @@ static bool lim_chk_is_11b_sta_supported(struct mac_context *mac_ctx,
 			lim_send_assoc_rsp_mgmt_frame(
 				mac_ctx,
 				STATUS_ASSOC_DENIED_RATES,
-				1, sa, sub_type, 0, session, false);
+				1, sa, sub_type, 0, session, false,
+				(struct qdf_mac_addr *)assoc_req->mld_mac);
 
 			pe_warn("Rejecting Re/Assoc req from 11b STA: "QDF_MAC_ADDR_FMT,
 				QDF_MAC_ADDR_REF(sa));
@@ -895,19 +919,41 @@ lim_check_crypto_param(tpSirAssocReq assoc_req,
 
 static
 enum wlan_status_code lim_check_rsn_ie(struct pe_session *session,
-				      struct mac_context *mac_ctx,
-				      tpSirAssocReq assoc_req,
-				      bool *pmf_connection)
+				       struct mac_context *mac_ctx,
+				       tpSirAssocReq assoc_req,
+				       bool *pmf_connection)
 {
-	struct wlan_objmgr_vdev *vdev;
+	struct wlan_objmgr_vdev *vdev = session->vdev;
 	tSirMacRsnInfo *rsn_ie;
 	struct wlan_crypto_params peer_crypto_params;
+	enum wlan_status_code status_code = STATUS_SUCCESS;
+	QDF_STATUS status;
+	uint8_t rsno_sel_id = 0;
+	const uint8_t *rsno_sel_ie;
 
-	rsn_ie = qdf_mem_malloc(sizeof(*rsn_ie));
-	if (!rsn_ie) {
-		pe_err("malloc failed for rsn_ie");
+	if (!vdev) {
+		pe_err("pe session vdev is null!");
 		return STATUS_UNSPECIFIED_FAILURE;
 	}
+
+	rsn_ie = qdf_mem_malloc(sizeof(*rsn_ie));
+	if (!rsn_ie)
+		return STATUS_UNSPECIFIED_FAILURE;
+
+	rsno_sel_ie =
+		wlan_get_rsn_sel_ie_from_ie_ptr(assoc_req->assocReqFrame +
+						LIM_ASSOC_REQ_IE_OFFSET,
+						assoc_req->assocReqFrameLength -
+						LIM_ASSOC_REQ_IE_OFFSET);
+	if (!rsno_sel_ie || rsno_sel_ie[1] < 5) {
+		rsno_sel_id = 0;
+	} else if (rsno_sel_ie[RSN_SEL_ID_OFFSET]) {
+		rsno_sel_id = rsno_sel_ie[RSN_SEL_ID_OFFSET] + 1;
+		pe_debug("RSN selector ID in assoc request is %d",
+			 rsno_sel_ie[RSN_SEL_ID_OFFSET]);
+	}
+
+	assoc_req->rsno_gen = rsno_sel_id;
 
 	rsn_ie->info[0] = WLAN_ELEMID_RSN;
 	rsn_ie->info[1] = assoc_req->rsn.length;
@@ -915,79 +961,71 @@ enum wlan_status_code lim_check_rsn_ie(struct pe_session *session,
 	rsn_ie->length = assoc_req->rsn.length + 2;
 	qdf_mem_copy(&rsn_ie->info[2], assoc_req->rsn.info,
 		     assoc_req->rsn.length);
-	if (wlan_crypto_check_rsn_match(mac_ctx->psoc, session->smeSessionId,
-					&rsn_ie->info[0], rsn_ie->length,
-					&peer_crypto_params)) {
-		vdev = wlan_objmgr_get_vdev_by_id_from_psoc(mac_ctx->psoc,
-							session->smeSessionId,
-							WLAN_LEGACY_MAC_ID);
-		if (!vdev) {
-			pe_err("vdev is NULL");
-			qdf_mem_free(rsn_ie);
-			return STATUS_UNSPECIFIED_FAILURE;
-		}
+	status = wlan_crypto_check_rsn_match(vdev, &rsn_ie->info[0],
+					     rsn_ie->length,
+					     &peer_crypto_params,
+					     &status_code, rsno_sel_id);
+	if (QDF_IS_STATUS_SUCCESS(status)) {
 		if ((peer_crypto_params.rsn_caps &
 		    WLAN_CRYPTO_RSN_CAP_MFP_ENABLED) &&
-		    wlan_crypto_vdev_is_pmf_enabled(vdev))
+		    wlan_crypto_vdev_is_pmf_enabled(vdev, rsno_sel_id))
 			*pmf_connection = true;
 
-		wlan_objmgr_vdev_release_ref(vdev, WLAN_LEGACY_MAC_ID);
 		qdf_mem_free(rsn_ie);
 		return lim_check_crypto_param(assoc_req, &peer_crypto_params);
-
-	} else {
-		qdf_mem_free(rsn_ie);
-		return STATUS_INVALID_IE;
 	}
 
 	qdf_mem_free(rsn_ie);
-	return STATUS_SUCCESS;
+	return status_code;
 }
 
 static enum wlan_status_code lim_check_wpa_ie(struct pe_session *session,
-					     struct mac_context *mac_ctx,
-					     tpSirAssocReq assoc_req,
-					     tDot11fIEWPA *wpa)
+					      struct mac_context *mac_ctx,
+					      tpSirAssocReq assoc_req,
+					      tDot11fIEWPA *wpa)
 {
 	uint8_t *buffer;
 	uint32_t dot11f_status, written = 0, nbuffer = WLAN_MAX_IE_LEN;
 	tSirMacRsnInfo *wpa_ie;
 	struct wlan_crypto_params peer_crypto_params;
+	enum wlan_status_code status_code = STATUS_SUCCESS;
+	QDF_STATUS status;
 
 	buffer = qdf_mem_malloc(WLAN_MAX_IE_LEN);
-	if (!buffer) {
-		pe_err("malloc failed for ie buffer");
-		return STATUS_INVALID_IE;
-	}
+	if (!buffer)
+		return STATUS_UNSPECIFIED_FAILURE;
 
 	dot11f_status = dot11f_pack_ie_wpa(mac_ctx, wpa, buffer,
 					   nbuffer, &written);
 	if (DOT11F_FAILED(dot11f_status)) {
-		pe_err("Failed to re-pack the RSN IE (0x%0x8)", dot11f_status);
+		pe_err("Failed to re-pack the RSN IE (0x%08x)", dot11f_status);
 		qdf_mem_free(buffer);
 		return STATUS_INVALID_IE;
 	}
 
 	wpa_ie = qdf_mem_malloc(sizeof(*wpa_ie));
 	if (!wpa_ie) {
-		pe_err("malloc failed for wpa ie");
 		qdf_mem_free(buffer);
-		return STATUS_INVALID_IE;
+		return STATUS_UNSPECIFIED_FAILURE;
 	}
 
 	wpa_ie->length = (uint8_t)written;
 	qdf_mem_copy(&wpa_ie->info[0], buffer, wpa_ie->length);
 	qdf_mem_free(buffer);
 
-	if (wlan_crypto_check_wpa_match(mac_ctx->psoc, session->smeSessionId,
-					&wpa_ie->info[0], wpa_ie->length,
-					&peer_crypto_params)) {
+	status = wlan_crypto_check_wpa_match(mac_ctx->psoc,
+					     session->vdev_id,
+					     &wpa_ie->info[0],
+					     wpa_ie->length,
+					     &peer_crypto_params,
+					     &status_code);
+	if (QDF_IS_STATUS_SUCCESS(status)) {
 		qdf_mem_free(wpa_ie);
 		return lim_check_crypto_param(assoc_req, &peer_crypto_params);
 	}
 
 	qdf_mem_free(wpa_ie);
-	return STATUS_INVALID_IE;
+	return status_code;
 }
 
 /**
@@ -995,6 +1033,7 @@ static enum wlan_status_code lim_check_wpa_ie(struct pe_session *session,
   * @session: pointer to pe session entry
   * @rsn: pointer to RSN
   * @akm_type: AKM type
+  * @rsno_gen: RSN(O) generation
   *
   * This function checks if SAE STA is pmf capable when SAE SAP is pmf
   * capable. Reject with eSIR_MAC_ROBUST_MGMT_FRAMES_POLICY_VIOLATION
@@ -1005,13 +1044,13 @@ static enum wlan_status_code lim_check_wpa_ie(struct pe_session *session,
 #if defined(WLAN_FEATURE_SAE)
 static enum wlan_status_code lim_check_sae_pmf_cap(struct pe_session *session,
 						  tDot11fIERSN *rsn,
-						  enum ani_akm_type akm_type)
+						  uint8_t rsno_gen)
 {
 	enum wlan_status_code status = STATUS_SUCCESS;
 
-	if (session->limRmfEnabled &&
-	    (rsn->RSN_Cap[0] & WLAN_CRYPTO_RSN_CAP_MFP_ENABLED) == 0 &&
-	    akm_type == ANI_AKM_TYPE_SAE)
+	pe_debug("RSN generation is %d", rsno_gen);
+	if (wlan_crypto_vdev_is_pmf_enabled(session->vdev, rsno_gen) &&
+	    ((rsn->RSN_Cap[0] & WLAN_CRYPTO_RSN_CAP_MFP_ENABLED) == 0))
 		status = STATUS_ROBUST_MGMT_FRAME_POLICY_VIOLATION;
 
 	return status;
@@ -1046,7 +1085,7 @@ static bool lim_check_wpa_rsn_ie(struct pe_session *session,
 				 tpSirAssocReq assoc_req, bool *pmf_connection,
 				 enum ani_akm_type *akm_type)
 {
-	uint32_t ret;
+	uint32_t ret, akm;
 	tDot11fIEWPA dot11f_ie_wpa = {0};
 	tDot11fIERSN dot11f_ie_rsn = {0};
 	enum wlan_status_code status = STATUS_SUCCESS;
@@ -1071,7 +1110,8 @@ static bool lim_check_wpa_rsn_ie(struct pe_session *session,
 			 */
 			lim_send_assoc_rsp_mgmt_frame(
 				mac_ctx, STATUS_INVALID_IE, 1,
-				sa, sub_type, 0, session, false);
+				sa, sub_type, 0, session, false,
+				(struct qdf_mac_addr *)assoc_req->mld_mac);
 			return false;
 		}
 
@@ -1081,53 +1121,65 @@ static bool lim_check_wpa_rsn_ie(struct pe_session *session,
 					   assoc_req->rsn.length,
 					   &dot11f_ie_rsn, false);
 		if (!DOT11F_SUCCEEDED(ret)) {
-			pe_err("Invalid RSN IE");
-			lim_send_assoc_rsp_mgmt_frame(
-				mac_ctx, STATUS_INVALID_IE, 1,
-				sa, sub_type, 0, session, false);
-			return false;
-		}
+			pe_err("Invalid RSN IE 0x%x", ret);
 
-		/* Check if the RSN version is supported */
-		if (SIR_MAC_OUI_VERSION_1 == dot11f_ie_rsn.version) {
-			/* check the groupwise and pairwise cipher suites */
-			status = lim_check_rsn_ie(session, mac_ctx, assoc_req,
-						  pmf_connection);
-			if (status != STATUS_SUCCESS) {
-				pe_warn("Re/Assoc rejected from: "
-					QDF_MAC_ADDR_FMT,
+			if (ret & DOT11F_BAD_FIXED_VALUE) {
+				pe_err("Re/Assoc rejected from: " QDF_MAC_ADDR_FMT,
 					QDF_MAC_ADDR_REF(sa));
-
-				lim_send_assoc_rsp_mgmt_frame(
-					mac_ctx, status, 1, sa, sub_type,
-					0, session, false);
-				return false;
+				/*
+				 * rcvd Assoc req frame with RSN IE but
+				 * IE version is wrong
+				 */
+				lim_send_assoc_rsp_mgmt_frame(mac_ctx,
+							      STATUS_UNSUPPORTED_RSN_IE_VERSION,
+							      1, sa, sub_type,
+							      0, session,
+							      false,
+							      (struct qdf_mac_addr *)assoc_req->mld_mac);
+			} else {
+				lim_send_assoc_rsp_mgmt_frame(mac_ctx,
+							      STATUS_INVALID_IE,
+							      1, sa, sub_type,
+							      0, session,
+							      false,
+							      (struct qdf_mac_addr *)assoc_req->mld_mac);
 			}
-		} else {
-			pe_warn("Re/Assoc rejected from: " QDF_MAC_ADDR_FMT,
-				QDF_MAC_ADDR_REF(sa));
-			/*
-			 * rcvd Assoc req frame with RSN IE but
-			 * IE version is wrong
-			 */
-			lim_send_assoc_rsp_mgmt_frame(
-				mac_ctx,
-				STATUS_UNSUPPORTED_RSN_IE_VERSION,
-				1, sa, sub_type, 0, session, false);
 			return false;
 		}
+
+		/* check the groupwise and pairwise cipher suites */
+		status = lim_check_rsn_ie(session, mac_ctx, assoc_req,
+					  pmf_connection);
+		if (status != STATUS_SUCCESS) {
+			pe_warn("Re/Assoc rejected from: "
+				QDF_MAC_ADDR_FMT,
+				QDF_MAC_ADDR_REF(sa));
+
+			lim_send_assoc_rsp_mgmt_frame(mac_ctx,
+						      status, 1,
+						      sa, sub_type,
+						      0, session, false,
+						      (struct qdf_mac_addr *)assoc_req->mld_mac);
+			return false;
+		}
+
 		*akm_type = lim_translate_rsn_oui_to_akm_type(
 						    dot11f_ie_rsn.akm_suite[0]);
 
-		status = lim_check_sae_pmf_cap(session, &dot11f_ie_rsn,
-					       *akm_type);
+		if (*akm_type == ANI_AKM_TYPE_SAE_EXT_KEY ||
+		    *akm_type == ANI_AKM_TYPE_FT_SAE_EXT_KEY ||
+		    *akm_type == ANI_AKM_TYPE_SAE ||
+		    *akm_type == ANI_AKM_TYPE_FT_SAE)
+			status = lim_check_sae_pmf_cap(session, &dot11f_ie_rsn,
+						       assoc_req->rsno_gen);
 		if (status != STATUS_SUCCESS) {
 			/* Reject pmf disable SAE STA */
 			pe_warn("Re/Assoc rejected from: " QDF_MAC_ADDR_FMT,
 				QDF_MAC_ADDR_REF(sa));
 			lim_send_assoc_rsp_mgmt_frame(mac_ctx, status,
 						      1, sa, sub_type,
-						      0, session, false);
+						      0, session, false,
+						      (struct qdf_mac_addr *)assoc_req->mld_mac);
 			return false;
 		}
 
@@ -1140,7 +1192,8 @@ static bool lim_check_wpa_rsn_ie(struct pe_session *session,
 			/* rcvd Assoc req frame with invalid WPA IE length */
 			lim_send_assoc_rsp_mgmt_frame(
 				mac_ctx, STATUS_INVALID_IE, 1,
-				sa, sub_type, 0, session, false);
+				sa, sub_type, 0, session, false,
+				(struct qdf_mac_addr *)assoc_req->mld_mac);
 			return false;
 		}
 		/* Unpack the WPA IE */
@@ -1152,7 +1205,8 @@ static bool lim_check_wpa_rsn_ie(struct pe_session *session,
 			pe_err("Invalid WPA IE");
 			lim_send_assoc_rsp_mgmt_frame(
 				mac_ctx, STATUS_INVALID_IE, 1,
-				sa, sub_type, 0, session, false);
+				sa, sub_type, 0, session, false,
+				(struct qdf_mac_addr *)assoc_req->mld_mac);
 			return false;
 		}
 
@@ -1169,19 +1223,22 @@ static bool lim_check_wpa_rsn_ie(struct pe_session *session,
 			 */
 			lim_send_assoc_rsp_mgmt_frame(
 					mac_ctx, status, 1,
-					sa, sub_type, 0, session, false);
+					sa, sub_type, 0, session, false,
+					(struct qdf_mac_addr *)assoc_req->mld_mac);
 			return false;
 		}
 		*akm_type = lim_translate_rsn_oui_to_akm_type(
 						  dot11f_ie_wpa.auth_suites[0]);
 	} else {
-		if ((session->gStartBssRSNIe.present ||
-		    session->gStartBssWPAIe.present) &&
+		akm = wlan_crypto_get_param(session->vdev,
+					    WLAN_CRYPTO_PARAM_KEY_MGMT);
+		if (akm && !(akm & (1 << WLAN_CRYPTO_KEY_MGMT_NONE)) &&
 		    session->opmode == QDF_SAP_MODE) {
 			pe_warn("STA does not support RSN and WPA!");
 			lim_send_assoc_rsp_mgmt_frame(
 				mac_ctx, STATUS_NOT_SUPPORTED_AUTH_ALG, 1,
-				sa, sub_type, 0, session, false);
+				sa, sub_type, 0, session, false,
+				(struct qdf_mac_addr *)assoc_req->mld_mac);
 			return false;
 		}
 	}
@@ -1388,7 +1445,8 @@ static bool lim_process_assoc_req_sta_ctx(struct mac_context *mac_ctx,
 			sta_ds->pmfSaQueryRetryCount = 0;
 			lim_send_assoc_rsp_mgmt_frame(
 				mac_ctx, STATUS_ASSOC_REJECTED_TEMPORARILY, 1,
-				sa, sub_type, sta_ds, session, false);
+				sa, sub_type, sta_ds, session, false,
+				(struct qdf_mac_addr *)assoc_req->mld_mac);
 			lim_send_sa_query_request_frame(mac_ctx,
 				(uint8_t *) &(sta_ds->pmfSaQueryCurrentTransId),
 				sa, session);
@@ -1411,7 +1469,8 @@ static bool lim_process_assoc_req_sta_ctx(struct mac_context *mac_ctx,
 		case DPH_SA_QUERY_IN_PROGRESS:
 			lim_send_assoc_rsp_mgmt_frame(
 				mac_ctx, STATUS_ASSOC_REJECTED_TEMPORARILY, 1,
-				sa, sub_type, 0, session, false);
+				sa, sub_type, 0, session, false,
+				(struct qdf_mac_addr *)assoc_req->mld_mac);
 			return false;
 
 		/*
@@ -1501,7 +1560,7 @@ static bool lim_chk_wmm(struct mac_context *mac_ctx, tSirMacAddr sa,
 				lim_send_assoc_rsp_mgmt_frame(
 					mac_ctx, REASON_NO_BANDWIDTH,
 					1, sa, sub_type, 0, session,
-					false);
+					false, (struct qdf_mac_addr *)assoc_req->mld_mac);
 				return false;
 			}
 		} else if (lim_admit_control_add_sta(mac_ctx, sa, false)
@@ -1509,7 +1568,8 @@ static bool lim_chk_wmm(struct mac_context *mac_ctx, tSirMacAddr sa,
 			pe_warn("AdmitControl: Sta rejected");
 			lim_send_assoc_rsp_mgmt_frame(
 				mac_ctx, REASON_NO_BANDWIDTH, 1,
-				sa, sub_type, 0, session, false);
+				sa, sub_type, 0, session, false,
+				(struct qdf_mac_addr *)assoc_req->mld_mac);
 			return false;
 		}
 		/* else all ok */
@@ -1868,12 +1928,20 @@ static bool lim_update_sta_ds(struct mac_context *mac_ctx, tSirMacAddr sa,
 			pe_err("error deleting hash entry");
 		return false;
 	}
+
 	if (assoc_req->operMode.present) {
 		sta_ds->vhtSupportedRxNss = assoc_req->operMode.rxNSS + 1;
 	} else {
-		sta_ds->vhtSupportedRxNss =
-			 ((sta_ds->supportedRates.vhtTxMCSMap & MCSMAPMASK2x2)
-			  == MCSMAPMASK2x2) ? 1 : 2;
+		uint8_t idx;
+
+		sta_ds->vhtSupportedRxNss = NSS_1x1_MODE;
+		for (idx = WLAN_MAX_VDEV_NSS; idx >= NSS_2x2_MODE; idx--) {
+			if (VHT_MCS_IS_NSS_ENABLED(sta_ds->supportedRates.vhtTxMCSMap,
+						   idx)) {
+				sta_ds->vhtSupportedRxNss = idx;
+				break;
+			}
+		}
 	}
 
 	/* Add STA context at MAC HW (BMU, RHP & TFP) */
@@ -2179,25 +2247,95 @@ static bool lim_is_sae_akm_present(tDot11fIERSN * const rsn_ie)
 	return false;
 }
 
+#if defined(WLAN_FEATURE_MULTI_LINK_SAP) && defined(WLAN_FEATURE_11BE_MLO)
+/**
+ * lim_pmkid_cache_search_partner_link() -Search pmkid in the partner link
+ * with assoc peer
+ * @mac_ctx: Pointer to Global MAC structure
+ * @session: pe session entry
+ * @pmkid_cache: pmkid data structure
+ *
+ * Return: True if found the pmkid entry otherwise return false.
+ */
+static bool
+lim_pmkid_cache_search_partner_link(struct mac_context *mac_ctx,
+				    struct pe_session *session,
+				    struct wlan_crypto_pmksa *pmkid_cache)
+{
+	uint16_t vdev_count, link;
+	struct wlan_objmgr_vdev *wlan_vdev_list[WLAN_UMAC_MLO_MAX_VDEVS];
+	uint8_t vdev_id;
+	bool found =  false;
+
+	/* search pmkid under parter link */
+	lim_get_mlo_vdev_list(session, &vdev_count, wlan_vdev_list);
+	for (link = 0; link < vdev_count; link++) {
+		if (!wlan_vdev_list[link])
+			continue;
+		vdev_id = wlan_vdev_get_id(wlan_vdev_list[link]);
+
+		/* skip itself */
+		if (session->vdev_id == vdev_id)
+			continue;
+
+		if (!wlan_vdev_mlme_is_mlo_ap(wlan_vdev_list[link]))
+			continue;
+
+		found = cm_lookup_pmkid_using_bssid(mac_ctx->psoc, vdev_id,
+						    pmkid_cache);
+		if (found)
+			break;
+	}
+	/* release ref that ever claim in lim_get_mlo_vdev_list */
+	for (link = 0; link < vdev_count; link++) {
+		if (!wlan_vdev_list[link])
+			continue;
+
+		lim_mlo_release_vdev_ref(wlan_vdev_list[link]);
+	}
+	return found;
+}
+
+#else
+static bool
+lim_pmkid_cache_search_partner_link(struct mac_context *mac_ctx,
+				    struct pe_session *session,
+				    struct wlan_crypto_pmksa *pmkid_cache)
+{
+	return false;
+}
+#endif
+
 static bool lim_is_pmkid_found_for_peer(struct mac_context *mac_ctx,
 					tSirMacAddr peer_mac_addr,
 					struct pe_session *session,
 					uint8_t *pmkid,
-					uint16_t pmkid_count)
+					uint16_t pmkid_count,
+					struct qdf_mac_addr *mld_addr)
 {
 	uint32_t i;
 	uint8_t *session_pmkid;
 	struct wlan_crypto_pmksa *pmkid_cache;
+	bool found =  false;
 
 	pmkid_cache = qdf_mem_malloc(sizeof(*pmkid_cache));
 
 	if (!pmkid_cache)
 		return false;
 
-	qdf_mem_copy(pmkid_cache->bssid.bytes, peer_mac_addr,
-		     QDF_MAC_ADDR_SIZE);
+	if (!qdf_is_macaddr_zero(mld_addr))
+		qdf_mem_copy(pmkid_cache->bssid.bytes, mld_addr->bytes,
+			     QDF_MAC_ADDR_SIZE);
+	else
+		qdf_mem_copy(pmkid_cache->bssid.bytes, peer_mac_addr,
+			     QDF_MAC_ADDR_SIZE);
 
-	if (!cm_lookup_pmkid_using_bssid(mac_ctx->psoc, session->vdev_id,
+	found = lim_pmkid_cache_search_partner_link(mac_ctx, session,
+						    pmkid_cache);
+
+	/* search pmkid under itself if not found under parter link */
+	if (!found &&
+	    !cm_lookup_pmkid_using_bssid(mac_ctx->psoc, session->vdev_id,
 					 pmkid_cache)) {
 		qdf_mem_free(pmkid_cache);
 		return false;
@@ -2220,10 +2358,10 @@ static bool lim_is_pmkid_found_for_peer(struct mac_context *mac_ctx,
 
 /**
  * lim_find_p2p_address_from_assoc_req() - This function finds P2P interface
- * address from assocaition request
- * @assoc_req: Assocaition request
+ * address from association request
+ * @assoc_req: Association request
  *
- * This API find P2P address by parsing P2P IE from assocaition request.
+ * This API find P2P address by parsing P2P IE from association request.
  * Return: pointer to P2P address
  */
 static uint8_t *lim_find_p2p_address_from_assoc_req(tpSirAssocReq assoc_req)
@@ -2245,7 +2383,7 @@ static uint8_t *lim_find_p2p_address_from_assoc_req(tpSirAssocReq assoc_req)
  * lim_is_sae_peer_allowed() - This function check PMKID for valid peer
  * @mac_ctx: MAC context
  * session: Pointer to PE session
- * @assoc_req: Assocaition request
+ * @assoc_req: Association request
  * @rsn_ie: RSN IE
  * @sa: Source address from association request
  * @mac_status_code: MAC status code
@@ -2276,7 +2414,8 @@ static bool lim_is_sae_peer_allowed(struct mac_context *mac_ctx,
 		pe_debug("No PMKID present in RSNIE; Tried to use SAE AKM after non-SAE authentication");
 	} else if (lim_is_pmkid_found_for_peer(mac_ctx, peer_mac_addr, session,
 					       &rsn_ie->pmkid[0][0],
-					       rsn_ie->pmkid_count)) {
+					       rsn_ie->pmkid_count,
+					       (struct qdf_mac_addr *)assoc_req->mld_mac)) {
 		pe_debug("Valid PMKID found for SAE peer");
 		is_allowed = true;
 	} else {
@@ -2313,7 +2452,8 @@ static bool lim_validate_pmkid_for_sae(struct mac_context *mac_ctx,
 
 reject_assoc:
 	lim_send_assoc_rsp_mgmt_frame(mac_ctx, code, 1, sa, sub_type, 0,
-				      session, false);
+				      session, false,
+				      (struct qdf_mac_addr *)assoc_req->mld_mac);
 	return false;
 }
 
@@ -2591,10 +2731,24 @@ QDF_STATUS lim_check_assoc_req(struct mac_context *mac_ctx,
 static void lim_set_sap_peer_twt_cap(struct pe_session *session,
 				     struct s_ext_cap *ext_cap)
 {
-	session->peer_twt_requestor = ext_cap->twt_requestor_support;
-	session->peer_twt_responder = ext_cap->twt_responder_support;
+	struct wlan_objmgr_psoc *psoc;
+	bool twt_ht_vht_sup = false;
 
-	pe_debug("Ext Cap peer TWT requestor: %d, responder: %d",
+	psoc = wlan_vdev_get_psoc(session->vdev);
+	if (!psoc)
+		return;
+
+	wlan_twt_cfg_get_res_support_for_ht_vht(psoc, &twt_ht_vht_sup);
+	if (!policy_mgr_is_vdev_ll_lt_sap(psoc, session->vdev_id) &&
+	    session->dot11mode < MLME_DOT11_MODE_11AX && !twt_ht_vht_sup)
+		session->peer_twt_responder = 0;
+	else
+		session->peer_twt_responder = ext_cap->twt_responder_support;
+
+	session->peer_twt_requestor = ext_cap->twt_requestor_support;
+
+	pe_debug("Dot11mode: %d, Ext Cap peer TWT requestor: %d, responder: %d",
+		 session->dot11mode,
 		 ext_cap->twt_requestor_support,
 		 ext_cap->twt_responder_support);
 }
@@ -2638,7 +2792,9 @@ static void lim_enable_4addr_flag(struct wlan_objmgr_vdev *vdev)
 }
 
 static bool lim_check_multi_ap(struct mac_context *mac_ctx, tSirMacAddr sa,
-			       struct pe_session *session, uint8_t *frm_body,
+			       struct pe_session *session,
+			       tpSirAssocReq assoc_req,
+			       uint8_t *frm_body,
 			       uint32_t frame_len, uint8_t sub_type)
 {
 	const u8 *multi_ap_ie = NULL;
@@ -2670,7 +2826,8 @@ static bool lim_check_multi_ap(struct mac_context *mac_ctx, tSirMacAddr sa,
 		lim_send_assoc_rsp_mgmt_frame(mac_ctx,
 					      STATUS_ASSOC_DENIED_UNSPEC,
 					      1, sa, sub_type, 0,
-					      session, false);
+					      session, false,
+					      (struct qdf_mac_addr *)assoc_req->mld_mac);
 		pe_err("SOFTAP send denied status assoc rsp");
 		return false;
 	}
@@ -2681,7 +2838,9 @@ static bool lim_check_multi_ap(struct mac_context *mac_ctx, tSirMacAddr sa,
 }
 #else
 static bool lim_check_multi_ap(struct mac_context *mac_ctx, tSirMacAddr sa,
-			       struct pe_session *session, uint8_t *frm_body,
+			       struct pe_session *session,
+			       tpSirAssocReq assoc_req,
+			       uint8_t *frm_body,
 			       uint32_t frame_len, uint8_t sub_type)
 {
 	return true;
@@ -2719,7 +2878,7 @@ QDF_STATUS lim_proc_assoc_req_frm_cmn(struct mac_context *mac_ctx,
 
 	status = lim_check_sta_in_pe_entries(mac_ctx, sa, assoc_req->mld_mac,
 					     session->peSessionId,
-					     &dup_entry);
+					     &dup_entry, peer_aid);
 	if (QDF_IS_STATUS_ERROR(status)) {
 		pe_err("Reject assoc as duplicate entry is present and is already being deleted, assoc will be accepted once deletion is completed");
 		/*
@@ -2733,7 +2892,8 @@ QDF_STATUS lim_proc_assoc_req_frm_cmn(struct mac_context *mac_ctx,
 				mac_ctx,
 				STATUS_UNSPECIFIED_FAILURE,
 				1, sa,
-				sub_type, 0, session, false);
+				sub_type, 0, session, false,
+				(struct qdf_mac_addr *)assoc_req->mld_mac);
 		goto error;
 	}
 	/* check for the presence of vendor IE */
@@ -2754,7 +2914,8 @@ QDF_STATUS lim_proc_assoc_req_frm_cmn(struct mac_context *mac_ctx,
 			if (!peer_aid)
 				lim_send_assoc_rsp_mgmt_frame(
 					mac_ctx, STATUS_UNSPECIFIED_FAILURE,
-					1, sa, sub_type, 0, session, false);
+					1, sa, sub_type, 0, session, false,
+					(struct qdf_mac_addr *)assoc_req->mld_mac);
 			goto error;
 		}
 	}
@@ -2830,7 +2991,8 @@ QDF_STATUS lim_proc_assoc_req_frm_cmn(struct mac_context *mac_ctx,
 	lim_update_ap_ext_cap(session, assoc_req);
 
 	if (!lim_check_multi_ap(mac_ctx, sa, session,
-				frm_body, frame_len, sub_type)) {
+				assoc_req, frm_body,
+				frame_len, sub_type)) {
 		pe_debug("Backhal BSS reject client connect it");
 		goto error;
 	}
@@ -2931,7 +3093,6 @@ void lim_process_assoc_req_frame(struct mac_context *mac_ctx,
 	struct wlan_objmgr_vdev *vdev;
 	tpSirAssocReq assoc_req;
 	QDF_STATUS status;
-	bool is_key_installed;
 
 	hdr = WMA_GET_RX_MAC_HEADER(rx_pkt_info);
 	frame_len = WMA_GET_RX_PAYLOAD_LEN(rx_pkt_info);
@@ -2963,8 +3124,6 @@ void lim_process_assoc_req_frame(struct mac_context *mac_ctx,
 
 		return;
 	}
-
-	is_key_installed = wlan_peer_is_key_installed(mac_ctx->psoc, hdr->sa);
 
 	/*
 	 * If a STA is already present in DPH and it is initiating a Assoc
@@ -2999,7 +3158,8 @@ void lim_process_assoc_req_frame(struct mac_context *mac_ctx,
 			lim_send_assoc_rsp_mgmt_frame(
 				mac_ctx, STATUS_ASSOC_DENIED_UNSPEC,
 				sta_ds->assocId, sta_ds->staAddr,
-				sub_type, sta_ds, session, false);
+				sub_type, sta_ds, session, false,
+				(struct qdf_mac_addr *)sta_ds->mld_addr);
 			pe_err("Rejecting reassoc req from STA");
 			return;
 		} else {
@@ -3012,7 +3172,8 @@ void lim_process_assoc_req_frame(struct mac_context *mac_ctx,
 				mac_ctx, QDF_STATUS_SUCCESS,
 				sta_ds->assocId, sta_ds->staAddr,
 				sub_type,
-				sta_ds, session, false);
+				sta_ds, session, false,
+				(struct qdf_mac_addr *)sta_ds->mld_addr);
 			pe_err("DUT already received an assoc request frame and STA is sending another assoc req.So, do not Process sessionid: %d sys sub_type: %d for role: %d from: "
 					QDF_MAC_ADDR_FMT,
 				session->peSessionId, sub_type,
@@ -3020,7 +3181,7 @@ void lim_process_assoc_req_frame(struct mac_context *mac_ctx,
 				QDF_MAC_ADDR_REF(hdr->sa));
 			return;
 		}
-	} else if (sta_ds && sta_ds->rmfEnabled && !is_key_installed) {
+	} else if (sta_ds && sta_ds->rmfEnabled && !sta_ds->is_key_installed) {
 		/* When PMF enabled, SA Query will be triggered
 		 * unexpectedly if duplicated assoc_req received -
 		 * 1) after pre_auth node deleted and
@@ -3047,6 +3208,9 @@ void lim_process_assoc_req_frame(struct mac_context *mac_ctx,
 	}
 
 	if (false == lim_chk_sa_da(mac_ctx, hdr, session, sub_type))
+		return;
+
+	if (lim_mismatch_bssid_da(hdr))
 		return;
 
 	/* Allocate memory for the Assoc Request frame */

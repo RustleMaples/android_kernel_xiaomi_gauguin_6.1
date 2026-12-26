@@ -56,6 +56,7 @@
 #define IGMP_QUERY_ADDRESS 0x10000e0
 
 #define WOW_LARGE_RX_RTPM_DELAY 1200
+#define WOW_TBTT_NACK_RETRY_RTPM_DELAY 44
 
 /**
  * enum pmo_vdev_param_id: tell vdev param id
@@ -367,8 +368,8 @@ enum pmo_page_fault_action {
  * @active_mode_offload: true if psoc supports active mode offload else false
  * @ap_arpns_support: true if psoc supports arp ns for ap mode
  * @d0_wow_supported: true if psoc supports D0 wow command
- * @ra_ratelimit_enable: true when ra filtering ins eanbled else false
- * @ra_priority_enable: true when ra priority ins eanbled else false
+ * @ra_ratelimit_enable: true when ra filtering ins enabled else false
+ * @ra_priority_enable: true when ra priority ins enabled else false
  * @ra_ratelimit_interval: ra packets interval
  * @magic_ptrn_enable: true when magic pattern is enabled else false
  * @deauth_enable: true when wake up on deauth is enabled else false
@@ -381,6 +382,8 @@ enum pmo_page_fault_action {
  * @sta_mod_dtim: station modulated DTIM value
  * @sta_max_li_mod_dtim: station max listen interval DTIM value
  * @sta_forced_dtim: station forced DTIM value
+ * @wow_wakeup_event_mask: sta wow wakeup events bitmask lower 32 bits
+ * @wow_wakeup_event_mask_h32: sta wow wakeup events bitmask higher 32 bit
  * @wow_enable: enable wow with majic pattern match or pattern byte match
  * @power_save_mode: power save mode for psoc
  * @default_power_save_mode: default power save mode for psoc
@@ -413,6 +416,7 @@ enum pmo_page_fault_action {
  *	mode for uc packets
  * @active_mc_bc_apf_mode: Setting that determines how APF is applied in
  *	active mode for MC/BC packets
+ * @apf_mode: Indicates the apf mode
  * @ito_repeat_count: Indicates ito repeated count
  * @is_mod_dtim_on_sys_suspend_enabled: true when mod dtim is enabled for
  * system suspend wow else false
@@ -439,6 +443,8 @@ enum pmo_page_fault_action {
  * on max pagefault
  * @is_apf_configure_per_screen_state: Configure APF mode enable/disable
  * per screen off/on state
+ * @apfv6_disable_offload_bitmap: Offload bitmap in APFv6
+ * @is_ap_mode_enable: apf mode configuration enable/disable
  */
 struct pmo_psoc_cfg {
 	bool ptrn_match_enable_all_vdev;
@@ -469,6 +475,8 @@ struct pmo_psoc_cfg {
 	uint8_t sta_mod_dtim;
 	uint8_t sta_max_li_mod_dtim;
 	bool sta_forced_dtim;
+	uint32_t wow_wakeup_event_mask;
+	uint32_t wow_wakeup_event_mask_h32;
 	enum pmo_wow_enable_type wow_enable;
 	enum powersave_mode power_save_mode;
 	enum powersave_mode default_power_save_mode;
@@ -506,6 +514,7 @@ struct pmo_psoc_cfg {
 	uint8_t wow_spec_wake_interval;
 	enum active_apf_mode active_uc_apf_mode;
 	enum active_apf_mode active_mc_bc_apf_mode;
+	uint32_t apf_mode;
 	uint8_t ito_repeat_count;
 	bool is_mod_dtim_on_sys_suspend_enabled;
 	bool is_teles_dtim_only_on_sys_suspend_enabled;
@@ -530,6 +539,8 @@ struct pmo_psoc_cfg {
 	uint32_t interval_for_pagefault_wakeup_counts;
 	uint32_t ssr_frequency_on_pagefault;
 	bool is_apf_configure_per_screen_state;
+	uint32_t apfv6_disable_offload_bitmap;
+	bool is_ap_mode_enable;
 };
 
 /**
@@ -542,6 +553,7 @@ struct pmo_psoc_cfg {
  *	This allows both D0-WoW (bus up) and Non-D0-WoW (bus down) to use one
  *	unified command
  * @li_offload: Firmware has listen interval offload support
+ * @apf_offload_enabled: Firmware has apf data offload enabled
  */
 struct pmo_device_caps {
 	bool apf;
@@ -549,6 +561,7 @@ struct pmo_device_caps {
 	bool packet_filter;
 	bool unified_wow;
 	bool li_offload;
+	bool apf_offload_enabled;
 };
 
 /**

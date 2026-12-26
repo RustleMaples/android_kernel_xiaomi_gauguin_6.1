@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2011-2020 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -1098,11 +1098,12 @@ void htt_t2h_msg_handler(void *context, HTC_PACKET *pkt)
  * @context: HTT context
  * @cmpl_msdus: netbuf completions
  * @num_cmpls: number of completions to be handled
+ * @ce_id: copy engine id
  *
  * Return: None
  */
 void htt_t2h_msg_handler_fast(void *context, qdf_nbuf_t *cmpl_msdus,
-			      uint32_t num_cmpls)
+			      uint32_t num_cmpls, unsigned int ce_id)
 {
 	struct htt_pdev_t *pdev = (struct htt_pdev_t *)context;
 	qdf_nbuf_t htt_t2h_msg;
@@ -1433,6 +1434,11 @@ void htt_t2h_msg_handler_fast(void *context, qdf_nbuf_t *cmpl_msdus,
 							*msg_word);
 			frag_ind = HTT_RX_IN_ORD_PADDR_IND_FRAG_GET(
 							*msg_word);
+
+			ol_rx_per_ce_stats_update(
+				pdev->txrx_pdev, ce_id,
+				HTT_RX_IN_ORD_PADDR_IND_MSDU_CNT_GET(
+							*(msg_word + 1)));
 
 			if (qdf_unlikely(frag_ind)) {
 				ol_rx_frag_indication_handler(

@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2013-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -140,6 +140,8 @@ struct hif_rtpm_client {
  * @pm_dentry: debug fs entry
  * @cfg_delay:
  * @delay:
+ * @tbtt_nack_delay_active: set while @delay holds the short TBTT-nack
+ *  retry override, so it can be dropped on the next WMI tx/rx
  * @busy_hist: busy histogram
  */
 struct hif_rtpm_ctx {
@@ -159,10 +161,11 @@ struct hif_rtpm_ctx {
 	struct dentry *pm_dentry;
 	int cfg_delay;
 	int delay;
+	qdf_atomic_t tbtt_nack_delay_active;
 	struct hif_rtpm_last_busy_hist *busy_hist[CE_COUNT_MAX];
 };
 
-#define HIF_RTPM_DELAY_MIN 100
+#define HIF_RTPM_DELAY_MIN 44
 #define HIF_RTPM_DELAY_MAX 10000
 
 /**

@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -57,6 +57,9 @@
 #include "wlan_dp_ucfg_api.h"
 #include "wlan_psoc_mlme_ucfg_api.h"
 #include "os_if_dp_local_pkt_capture.h"
+#include "wlan_twt_ucfg_ext_cfg.h"
+#include "wlan_twt_ucfg_ext_api.h"
+#include "wlan_twt_ucfg_api.h"
 
 /* Ms to Time Unit Micro Sec */
 #define MS_TO_TU_MUS(x)   ((x) * 1024)
@@ -249,6 +252,28 @@ static int __wlan_hdd_cfg80211_remain_on_channel(struct wiphy *wiphy,
 	return qdf_status_to_os_return(status);
 }
 
+#ifdef CFG80211_REMAIN_ON_CHANNEL_WITH_SRC_MAC
+int wlan_hdd_cfg80211_remain_on_channel(struct wiphy *wiphy,
+					struct wireless_dev *wdev,
+					struct ieee80211_channel *chan,
+					unsigned int duration, u64 *cookie,
+					const u8 *rx_addr)
+{
+	int errno;
+	struct osif_vdev_sync *vdev_sync;
+
+	errno = osif_vdev_sync_op_start(wdev->netdev, &vdev_sync);
+	if (errno)
+		return errno;
+
+	errno = __wlan_hdd_cfg80211_remain_on_channel(wiphy, wdev, chan,
+						      duration, cookie);
+
+	osif_vdev_sync_op_stop(vdev_sync);
+
+	return errno;
+}
+#else
 int wlan_hdd_cfg80211_remain_on_channel(struct wiphy *wiphy,
 					struct wireless_dev *wdev,
 					struct ieee80211_channel *chan,
@@ -268,6 +293,7 @@ int wlan_hdd_cfg80211_remain_on_channel(struct wiphy *wiphy,
 
 	return errno;
 }
+#endif
 
 static int
 __wlan_hdd_cfg80211_cancel_remain_on_channel(struct wiphy *wiphy,
@@ -1014,6 +1040,10 @@ struct wireless_dev *__wlan_hdd_add_virtual_intf(struct wiphy *wiphy,
 		if (!device_address)
 			return ERR_PTR(-EINVAL);
 
+		if (policy_mgr_mlo_sap_concurrency_allow(hdd_ctx->psoc) &&
+		    (QDF_SAP_MODE == mode || QDF_STA_MODE == mode))
+			create_params.is_ml_adapter = true;
+
 		adapter = hdd_open_adapter(hdd_ctx, mode, name,
 					   device_address,
 					   name_assign_type, true,
@@ -1188,7 +1218,7 @@ int __wlan_hdd_del_virtual_intf(struct wiphy *wiphy, struct wireless_dev *wdev)
 	 * Clear SOFTAP_INIT_DONE flag to mark SAP unload, so that we do
 	 * not restart SAP after SSR as SAP is already stopped from user space.
 	 */
-	clear_bit(SOFTAP_INIT_DONE, &adapter->deflink->link_flags);
+	qdf_atomic_clear_bit(SOFTAP_INIT_DONE, adapter->deflink->link_flags);
 
 	qdf_mtrace(QDF_MODULE_ID_HDD, QDF_MODULE_ID_HDD,
 		   TRACE_CODE_HDD_DEL_VIRTUAL_INTF,
@@ -1388,7 +1418,7 @@ static bool hdd_compare_nan_address(struct hdd_context *hdd_ctx,
 	return false;
 }
 
-#ifdef FEATURE_WLAN_SUPPORT_USD
+#if defined(FEATURE_WLAN_SUPPORT_USD) || defined(FEATURE_WLAN_SUPPORT_P2P_R2)
 /**
  * hdd_get_usd_adapter() - get cached USD adapter
  * @hdd_ctx: pointer to hdd context
@@ -1406,7 +1436,7 @@ hdd_get_usd_adapter(struct hdd_context *hdd_ctx)
 {
 	return NULL;
 }
-#endif
+#endif /* FEATURE_WLAN_SUPPORT_USD || FEATURE_WLAN_SUPPORT_P2P_R2 */
 
 /**
  * hdd_find_adapter_for_nan_oui_frames() - find adapter for NAN OUI frames
@@ -1547,9 +1577,9 @@ __hdd_indicate_mgmt_frame_to_user(struct wlan_hdd_link_info *link_info,
 		 * frame with BCST as destination,
 		 * we are dropping action frame
 		 */
-		hdd_err("No adapter found for type %d subtype %d len %d freq %d, dest addr: "
-			QDF_MAC_ADDR_FMT, frame_type, sub_type, frm_len,
-			rx_freq, QDF_MAC_ADDR_REF(dest_addr));
+		hdd_err_rl("No adapter found for type %d subtype %d len %d freq %d, dest addr "
+			   QDF_MAC_ADDR_FMT, frame_type, sub_type, frm_len,
+			   rx_freq, QDF_MAC_ADDR_REF(dest_addr));
 
 		/*
 		 * We will receive broadcast management frames
@@ -1603,9 +1633,9 @@ check_adapter:
 		}
 
 		/* Indicate Frame Over Normal Interface */
-		hdd_debug("vdev %d (if_idx %d): Indicate Frame type %d len %d freq %d over NL80211",
-			  link_info->vdev_id, assoc_adapter->dev->ifindex,
-			  frame_type, frm_len, rx_freq);
+		hdd_debug_rl("vdev %d (if_idx %d): Indicate Frame type %d len %d freq %d over NL80211",
+			     link_info->vdev_id, assoc_adapter->dev->ifindex,
+			     frame_type, frm_len, rx_freq);
 
 		wlan_hdd_cfg80211_convert_rxmgmt_flags(rx_flags, &nl80211_flag);
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0)) || \
@@ -1662,6 +1692,108 @@ void hdd_indicate_mgmt_frame_to_user(struct wlan_hdd_link_info *link_info,
 	osif_vdev_sync_op_stop(vdev_sync);
 }
 
+#ifdef FEATURE_WLAN_SUPPORT_P2P_R2
+/**
+ * wlan_hdd_p2p_is_wfd_r2_twt_enable() - This function checks TWT enable for
+ * WFD R2 mode or not
+ * @adapter: pointer to adapter
+ * @psoc: pointer to PSOC object
+ * @vdev_id: VDEV ID
+ *
+ * Return: true if P2P is in WFD R2 mode and TWT is enable otherwise false
+ */
+static bool wlan_hdd_p2p_is_wfd_r2_twt_enable(struct hdd_adapter *adapter,
+					      struct wlan_objmgr_psoc *psoc,
+					      uint8_t vdev_id)
+{
+	uint8_t twt_resp_cfg;
+
+	if (!wlan_vdev_p2p_is_wfd_r2_mode(psoc, vdev_id))
+		return false;
+
+	ucfg_twt_cfg_get_responder(psoc, &twt_resp_cfg);
+	if (!ucfg_twt_resp_check_bit(psoc, vdev_id, QDF_P2P_GO_MODE,
+				     twt_resp_cfg))
+		return false;
+
+	return true;
+}
+#else
+static inline bool
+wlan_hdd_p2p_is_wfd_r2_twt_enable(struct hdd_adapter *adapter,
+				  struct wlan_objmgr_psoc *psoc,
+				  uint8_t vdev_id)
+{
+	return false;
+}
+#endif
+
+#ifdef FEATURE_WLAN_SUPPORT_PCC
+/**
+ * wlan_hdd_p2p_is_pcc_twt_enable() - This function checks TWT enable for
+ * PCC mode or not
+ * @adapter: pointer to adapter
+ * @psoc: pointer to PSOC object
+ * @vdev_id: VDEV ID
+ *
+ * Return: true if P2P is in PCC mode and TWT is enable otherwise false
+ */
+static bool wlan_hdd_p2p_is_pcc_twt_enable(struct hdd_adapter *adapter,
+					   struct wlan_objmgr_psoc *psoc,
+					   uint8_t vdev_id)
+{
+	uint8_t twt_resp_cfg;
+
+	if (!wlan_vdev_p2p_is_pcc_mode(psoc, vdev_id))
+		return false;
+
+	ucfg_twt_cfg_get_responder(psoc, &twt_resp_cfg);
+	if (!ucfg_twt_resp_check_bit(psoc, vdev_id, QDF_P2P_GO_MODE,
+				     twt_resp_cfg))
+		return false;
+
+	return true;
+}
+#else
+static inline bool
+wlan_hdd_p2p_is_pcc_twt_enable(struct hdd_adapter *adapter,
+			       struct wlan_objmgr_psoc *psoc,
+			       uint8_t vdev_id)
+{
+	return false;
+}
+#endif
+
+#ifdef WLAN_SUPPORT_TWT
+/**
+ * wlan_hdd_p2p_disable_twt() - disable TWT for provided VDEV ID
+ * @adapter: pointer to adapter
+ * @psoc: pointer to PSOC object
+ * @vdev_id: VDEV ID
+ *
+ * Return: none
+ */
+static void
+wlan_hdd_p2p_disable_twt(struct hdd_adapter *adapter,
+			 struct wlan_objmgr_psoc *psoc, uint8_t vdev_id)
+{
+	bool twt_rsp_disable_svc;
+
+	ucfg_twt_tgt_caps_get_resp_disable_per_vdev(psoc, &twt_rsp_disable_svc);
+	if (twt_rsp_disable_svc)
+		ucfg_twt_send_responder_disable_per_vdev(psoc, vdev_id);
+	else
+		hdd_send_twt_role_disable_cmd(adapter->hdd_ctx, TWT_RESPONDER,
+					      vdev_id);
+}
+#else
+static inline void
+wlan_hdd_p2p_disable_twt(struct hdd_adapter *adapter,
+			 struct wlan_objmgr_psoc *psoc, uint8_t vdev_id)
+{
+}
+#endif
+
 int wlan_hdd_set_power_save(struct hdd_adapter *adapter,
 	struct p2p_ps_config *ps_config)
 {
@@ -1682,6 +1814,18 @@ int wlan_hdd_set_power_save(struct hdd_adapter *adapter,
 		return -EINVAL;
 	}
 
+	if (adapter->device_mode != QDF_P2P_GO_MODE) {
+		hdd_debug("unable to process device mode %d",
+			  adapter->device_mode);
+		return -EINVAL;
+	}
+
+	if (wlan_hdd_p2p_is_wfd_r2_twt_enable(adapter, psoc,
+					      ps_config->vdev_id)) {
+		hdd_debug("WFD R2 mode, reject NOA cmd");
+		return -EINVAL;
+	}
+
 	hdd_debug("opp ps:%d, ct window:%d, duration:%d, interval:%d, count:%d start:%d, single noa duration:%d, ps selection:%d, vdev id:%d",
 		  ps_config->opp_ps, ps_config->ct_window,
 		  ps_config->duration, ps_config->interval,
@@ -1692,16 +1836,18 @@ int wlan_hdd_set_power_save(struct hdd_adapter *adapter,
 	status = ucfg_p2p_set_ps(psoc, ps_config);
 	hdd_debug("p2p set power save, status:%d", status);
 
-	/* P2P-GO-NOA and TWT do not go hand in hand */
-	if (ps_config->duration) {
-		hdd_send_twt_role_disable_cmd(hdd_ctx, TWT_RESPONDER,
-					      adapter->deflink->vdev_id);
-	} else {
-		hdd_send_twt_requestor_enable_cmd(hdd_ctx,
-						  adapter->deflink->vdev_id);
-		hdd_send_twt_responder_enable_cmd(hdd_ctx,
-						  adapter->deflink->vdev_id);
+	if (wlan_hdd_p2p_is_pcc_twt_enable(adapter, psoc,
+					   ps_config->vdev_id)) {
+		hdd_debug("PCC mode enabled");
+		return 0;
 	}
+
+	/* P2P-GO-NOA and TWT do not go hand in hand */
+	if (ps_config->duration)
+		wlan_hdd_p2p_disable_twt(adapter, psoc,
+					 adapter->deflink->vdev_id);
+	else
+		wlan_twt_concurrency_update(hdd_ctx);
 
 	return qdf_status_to_os_return(status);
 }
@@ -1993,7 +2139,7 @@ void wlan_hdd_set_mcc_latency(struct hdd_adapter *adapter, int set_value)
 	}
 }
 
-#ifdef FEATURE_WLAN_SUPPORT_USD
+#if defined(FEATURE_WLAN_SUPPORT_USD) || defined(FEATURE_WLAN_SUPPORT_P2P_R2)
 /**
  * __wlan_hdd_cfg80211_p2p_send_usd_cmd() - Function to send USD vendor command
  * to the lower layers.
@@ -2061,6 +2207,7 @@ int wlan_hdd_cfg80211_p2p_send_usd_cmd(struct wiphy *wiphy,
 	return errno;
 }
 
+#ifdef FEATURE_WLAN_SUPPORT_P2P_R2
 /**
  * __wlan_hdd_cfg80211_p2p_parse_wfd_params - This function parse P2P mode
  * params
@@ -2109,7 +2256,8 @@ int wlan_hdd_cfg80211_p2p_parse_wfd_params(struct wiphy *wiphy,
 
 	return errno;
 }
-#endif /* FEATURE_WLAN_SUPPORT_USD */
+#endif /* FEATURE_WLAN_SUPPORT_P2P_R2 */
+#endif /* FEATURE_WLAN_SUPPORT_USD  || FEATURE_WLAN_SUPPORT_P2P_R2 */
 
 /**
  * __wlan_hdd_cfg80211_p2p_parse_noa_params - This function parses P2P NOA

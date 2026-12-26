@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -162,6 +162,8 @@ struct wlan_mlme_tx_ops {
  * @wfa_testcmd: WFA config tx ops to send to FW
  * @disconnect_stats_param: Peer disconnect stats related params for SAP case
  * @scan_requester_id: mlme scan requester id
+ * @miracast_opt_wakelock: wakelock to allow to stop miracast_opt in time
+ * @miracast_opt_timer: timer to stop miracast_opt in time to avoid F/W assert
  */
 struct wlan_mlme_psoc_ext_obj {
 	struct wlan_mlme_cfg cfg;
@@ -172,6 +174,8 @@ struct wlan_mlme_psoc_ext_obj {
 	struct wlan_mlme_wfa_cmd wfa_testcmd;
 	struct peer_disconnect_stats_param disconnect_stats_param;
 	wlan_scan_requester scan_requester_id;
+	qdf_wake_lock_t miracast_opt_wakelock;
+	qdf_timer_t miracast_opt_timer;
 };
 
 /**
@@ -202,7 +206,7 @@ struct sae_auth_retry {
  * @last_assoc_received_time: last assoc received time
  * @last_disassoc_deauth_received_time: last disassoc/deauth received time
  * @twt_ctx: TWT context
- * @allow_kickout: True if the peer can be kicked out. Peer can't be kicked
+ * @disallow_kickout: False if the peer can be kicked out. Peer can't be kicked
  *                 out if it is being steered
  * @nss: Peer NSS
  * @assoc_rsp: assoc rsp IE received during connection
@@ -219,7 +223,7 @@ struct peer_mlme_priv_obj {
 	struct twt_context twt_ctx;
 #endif
 #ifdef WLAN_FEATURE_SON
-	bool allow_kickout;
+	bool disallow_kickout;
 #endif
 	uint8_t nss;
 	struct element_info assoc_rsp;
@@ -413,13 +417,21 @@ struct ft_context {
 /**
  * struct assoc_channel_info - store channel info at the time of association
  * @assoc_ch_width: channel width at the time of initial connection
- * @omn_ie_ch_width: ch width present in operating mode notification IE of bcn
+ * @cur_ch_width: current channel width update in beacon eht_op/he_op/vht_op
+ *  ht_info_IE/omn_ie or after csa
+ * @update_from_ap: before get max bandwidth, user space maybe set bandwidth
+ *  or beacon bw update or csa. we don't know which action occur first,
+ *  when this flag is true, it means bcn update bw in op ie or CSA occur, get
+ *  max bandwidth will from cur_ch_width;
+ *  when this flag is false, it means, no csa or bcn bw update occur and get
+ *  bandwidth from bss_chan->ch_width.
  * @sec_2g_freq: secondary 2 GHz freq
  * @cen320_freq: 320 MHz center freq
  */
 struct assoc_channel_info {
 	enum phy_ch_width assoc_ch_width;
-	enum phy_ch_width omn_ie_ch_width;
+	enum phy_ch_width cur_ch_width;
+	bool update_from_ap;
 	qdf_freq_t sec_2g_freq;
 	qdf_freq_t cen320_freq;
 };
@@ -531,6 +543,30 @@ struct sap_ch_switch_info {
 	uint16_t reduced_beacon_interval;
 };
 
+/**
+ * struct sap_chan_info - sap best channel
+ * @channel_24ghz: 2.4 GHz best channel
+ * @num_chan: number of channels
+ */
+struct sap_chan_info {
+	uint32_t channel_24ghz[MAX_24GHZ_CHANNEL];
+	uint8_t num_chan;
+};
+
+/*
+ * struct sap_man_chan_info - sap mandatory channel info
+ * @sap_man_chan: The user preferred master list on
+ * which SAP can be brought up. This
+ * mandatory channel freq list would be as per
+ * OEMs preference & conforming to the
+ * regulatory/other considerations
+ * @sap_man_chan_len: Length of the SAP mandatory
+ * channel list
+ */
+struct sap_man_chan_info {
+	uint32_t sap_man_chan[NUM_CHANNELS];
+	uint32_t sap_man_chan_len;
+};
 
 /**
  * struct mlme_ap_config - VDEV MLME legacy private SAP
@@ -542,6 +578,10 @@ struct sap_ch_switch_info {
  * @oper_ch_width: SAP current operating ch_width
  * @psd_20mhz: PSD power(dBm/MHz) of SAP operating in 20 MHz
  * @ch_switch_info: channel switch info
+ * @is_owe_conn: is owe connection
+ * @acs_bandmask: Bitmap of the bands on which ACS is performed
+ * @best_chan_info: best 2ghz channel
+ * @man_chan_info: sap mandatory channel info
  */
 struct mlme_ap_config {
 	qdf_freq_t user_config_sap_ch_freq;
@@ -552,6 +592,10 @@ struct mlme_ap_config {
 	enum phy_ch_width oper_ch_width;
 	uint8_t psd_20mhz;
 	struct sap_ch_switch_info ch_switch_info;
+	bool is_owe_conn;
+	uint32_t acs_bandmask;
+	struct sap_chan_info best_chan_info;
+	struct sap_man_chan_info man_chan_info;
 };
 
 /**
@@ -852,6 +896,7 @@ struct enhance_roam_info {
  * @cm_roam: Roaming configuration
  * @auth_log: Cached log records for SAE authentication frame
  * related information.
+ * @instance: instance id for each wlan_log_record
  * @roam_info: enhanced roam information include trigger, scan and
  *  frame information.
  * @roam_cache_num: number of roam information cached in driver
@@ -873,6 +918,7 @@ struct enhance_roam_info {
  * @connect_info: mlme connect information
  * @wait_key_timer: wait key timer
  * @eht_config: Eht capability configuration
+ * @ml_reconfig_ie: link reconfig ie raw data
  * @last_delba_sent_time: Last delba sent time to handle back to back delba
  *			  requests from some IOT APs
  * @ba_2k_jump_iot_ap: This is set to true if connected to the ba 2k jump IOT AP
@@ -897,6 +943,7 @@ struct enhance_roam_info {
  * @peer_set_key_wakelock: wakelock to protect peer set key op with firmware
  * @peer_set_key_rt_wakelock: runtime pm wakelock for set key
  * @set_key_wakelock_counter: Counter for runtime pm wakelock
+ * @is_acs_sap: Sets to true if this is an ACS SAP
  */
 struct mlme_legacy_priv {
 	bool chan_switch_in_progress;
@@ -919,8 +966,9 @@ struct mlme_legacy_priv {
 	struct wlan_log_record
 	    auth_log[MAX_ROAM_CANDIDATE_AP][WLAN_ROAM_MAX_CACHED_AUTH_FRAMES];
 #elif defined(WLAN_FEATURE_ROAM_OFFLOAD) && defined(CONNECTIVITY_DIAG_EVENT)
-	struct wlan_diag_packet_info
+	struct wlan_diag_packet
 	    auth_log[MAX_ROAM_CANDIDATE_AP][WLAN_ROAM_MAX_CACHED_AUTH_FRAMES];
+	uint8_t instance;
 #endif
 #ifdef WLAN_FEATURE_ROAM_OFFLOAD
 #ifdef WLAN_FEATURE_ROAM_INFO_STATS
@@ -950,6 +998,9 @@ struct mlme_legacy_priv {
 #ifdef WLAN_FEATURE_11BE
 	tDot11fIEeht_cap eht_config;
 #endif
+#ifdef WLAN_FEATURE_MLO_SAP_LINK_REMOVAL
+	uint8_t *ml_reconfig_ie;
+#endif
 	qdf_time_t last_delba_sent_time;
 	bool ba_2k_jump_iot_ap;
 	bool is_usr_ps_enabled;
@@ -976,6 +1027,7 @@ struct mlme_legacy_priv {
 	qdf_wake_lock_t peer_set_key_wakelock;
 	qdf_runtime_lock_t peer_set_key_rt_wakelock;
 	qdf_atomic_t set_key_wakelock_counter;
+	bool is_acs_sap;
 };
 
 /**
@@ -1146,7 +1198,7 @@ void mlme_set_peer_disconnect_ies(struct wlan_objmgr_vdev *vdev,
 				  struct element_info *ie);
 
 /**
- * mlme_free_peer_disconnect_ies() - Free the peer diconnect IEs
+ * mlme_free_peer_disconnect_ies() - Free the peer disconnect IEs
  * @vdev: vdev pointer
  *
  * Return: None
@@ -1212,7 +1264,7 @@ bool mlme_get_reconn_after_assoc_timeout_flag(struct wlan_objmgr_psoc *psoc,
 					      uint8_t vdev_id);
 
 /**
- * mlme_get_peer_disconnect_ies() - Get diconnect IEs from vdev object
+ * mlme_get_peer_disconnect_ies() - Get disconnect IEs from vdev object
  * @vdev: vdev pointer
  *
  * Return: Returns a pointer to the peer disconnect IEs present in vdev object
@@ -1386,6 +1438,18 @@ wlan_get_op_chan_freq_info_vdev_id(struct wlan_objmgr_pdev *pdev,
 				   uint8_t vdev_id, qdf_freq_t *op_freq,
 				   qdf_freq_t *freq_seg_0,
 				   enum phy_ch_width *ch_width);
+
+/**
+ * wlan_get_chan_by_vdev_id() - get chan info by vdev id
+ * @psoc: Pointer to psoc
+ * @vdev_id: vdev id
+ * @channel: channel info
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS wlan_get_chan_by_vdev_id(struct wlan_objmgr_psoc *psoc,
+				    uint8_t vdev_id,
+				    struct wlan_channel *channel);
 
 /**
  * wlan_strip_ie() - strip requested IE from IE buffer
@@ -1745,6 +1809,25 @@ qdf_freq_t
 wlan_get_sap_user_config_freq(struct wlan_objmgr_vdev *vdev);
 
 /**
+ * wlan_sap_is_owe_connection_present() - Is owe connection
+ * @vdev: vdev
+ *
+ * Return: true if owe connection present
+ */
+bool wlan_sap_is_owe_connection_present(struct wlan_objmgr_vdev *vdev);
+
+/**
+ * wlan_sap_set_owe_connection_support() - set owe connection present
+ * @vdev: vdev ctx
+ * @is_present: is owe present
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS wlan_sap_set_owe_connection_support(
+				struct wlan_objmgr_vdev *vdev,
+				bool is_present);
+
+/**
  * wlan_set_sap_user_config_freq() - Set the user configured frequency
  *
  * @vdev: pointer to vdev
@@ -1756,6 +1839,36 @@ QDF_STATUS
 wlan_set_sap_user_config_freq(struct wlan_objmgr_vdev *vdev,
 			      qdf_freq_t freq);
 
+/**
+ * wlan_set_sap_best_channel_2ghz() - set sap best channel
+ * @vdev: vdev ctx
+ * @ch_info: channel info
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS wlan_set_sap_best_channel_2ghz(struct wlan_objmgr_vdev *vdev,
+					  struct sap_sel_ch_info *ch_info);
+
+/**
+ * wlan_get_sap_best_channel_2ghz() - get sap best channel
+ * @vdev: vdev ctx
+ * @chan_list: channel list
+ * @num_chan: number of channel
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS wlan_get_sap_best_channel_2ghz(struct wlan_objmgr_vdev *vdev,
+					  uint32_t **chan_list,
+					  uint8_t *num_chan);
+
+/**
+ * wlan_get_sap_man_chan_info() - get sap mandatory channel info
+ * @vdev: vdev ctx
+ *
+ * Return: sap mandatory channel info
+ */
+struct sap_man_chan_info
+*wlan_get_sap_man_chan_info(struct wlan_objmgr_vdev *vdev);
 /**
  * wlan_get_sap_ch_sw_info() - get sap channel switch info
  * @vdev: vdev ctx
@@ -1944,6 +2057,19 @@ QDF_STATUS
 wlan_mlme_get_sta_rx_nss(struct wlan_objmgr_psoc *psoc,
 			 struct wlan_objmgr_vdev *vdev,
 			 uint8_t *rx_nss);
+
+/**
+ * wlan_mlme_get_cur_ch_width_update_from_ap() - API to get current channel
+ * width from AP
+ *
+ * @vdev: pointer to vdev
+ * @cur_ch_width : current ch width
+ *
+ * Return: true if there is update else false
+ */
+bool
+wlan_mlme_get_cur_ch_width_update_from_ap(struct wlan_objmgr_vdev *vdev,
+					  enum phy_ch_width *cur_ch_width);
 
 #ifdef WLAN_FEATURE_ROAM_OFFLOAD
 /**
@@ -2197,7 +2323,7 @@ mlme_set_p2p_device_seq_num(struct wlan_objmgr_vdev *vdev, uint16_t seq_num);
  */
 uint16_t mlme_get_p2p_device_seq_num(struct wlan_objmgr_vdev *vdev);
 
-#ifdef FEATURE_WLAN_SUPPORT_USD
+#if defined(FEATURE_WLAN_SUPPORT_P2P_R2) || defined(FEATURE_WLAN_SUPPORT_PCC)
 /**
  * wlan_get_wfd_mode_from_vdev_id() - Get WFD mode from VDEV ID
  * @psoc: pointer to PSOC object
@@ -2213,7 +2339,16 @@ wlan_get_wfd_mode_from_vdev_id(struct wlan_objmgr_psoc *psoc, uint8_t vdev_id)
 {
 	return 0xFF;
 }
-#endif /* FEATURE_WLAN_SUPPORT_USD */
+#endif /* FEATURE_WLAN_SUPPORT_P2P_R2 || FEATURE_WLAN_SUPPORT_PCC*/
+
+/**
+ * wlan_is_scc_tpc_power_supp_enabled() - Is FW SCC TPC support enabled
+ * @vdev: VDEV pointer
+ *
+ * Return: true if SCC TPC is supported else false
+ */
+bool
+wlan_is_scc_tpc_power_supp_enabled(struct wlan_objmgr_vdev *vdev);
 
 /**
  * mlme_clear_peer_private_object_data(): clear the data in MLME peer
@@ -2224,4 +2359,55 @@ wlan_get_wfd_mode_from_vdev_id(struct wlan_objmgr_psoc *psoc, uint8_t vdev_id)
  */
 QDF_STATUS
 mlme_clear_peer_private_object_data(struct wlan_objmgr_peer *peer);
+
+#ifdef CONFIG_BAND_6GHZ
+/**
+ * mlme_get_c2c_support () - Get C2C support info
+ * @psoc: psoc ctx
+ * @value: c2c support flag pointer
+ *
+ * Return: QDF STATUS
+ */
+QDF_STATUS
+mlme_get_c2c_support(struct wlan_objmgr_psoc *psoc, bool *value);
+#else
+static inline QDF_STATUS
+mlme_get_c2c_support(struct wlan_objmgr_psoc *psoc, bool *value)
+{
+	*value = false;
+	return QDF_STATUS_E_NOSUPPORT;
+}
+#endif
+
+/*
+ * wlan_sap_get_acs_band_mask() - Get the reg band bitmap of the ACS channels
+ * @vdev: pointer to vdev object
+ *
+ * Return: REG BAND bitmap
+ */
+uint32_t wlan_sap_get_acs_band_mask(struct wlan_objmgr_vdev *vdev);
+
+/*
+ * wlan_sap_set_acs_band_mask()- Set the band bitmap of the ACS channels list
+ * @vdev: pointer to vdev object
+ * @bitmap: bitmap of the acs list
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS wlan_sap_set_acs_band_mask(struct wlan_objmgr_vdev *vdev,
+				      uint32_t bitmap);
+
+#if (defined(CONNECTIVITY_DIAG_EVENT) && \
+	defined(WLAN_FEATURE_ROAM_OFFLOAD))
+/**
+ * mlme_reset_log_instance_id() - Clear log instance id
+ * @vdev: vdev pointer
+ *
+ * Return: None
+ */
+void mlme_reset_log_instance_id(struct wlan_objmgr_vdev *vdev);
+#else
+static inline void mlme_reset_log_instance_id(struct wlan_objmgr_vdev *vdev)
+{}
+#endif
 #endif

@@ -215,10 +215,6 @@ QDF_STATUS wma_set_ap_peer_uapsd(tp_wma_handle wma, uint32_t vdev_id,
  * @edca_param: EDCA parameters
  * @wmm_param: wmm parameters
  * @ac: access category
- * @mu_edca_param: mu EDCA parameter flag
- * @debug_str: debug string buffer
- * @debug_str_size: size of debug string buffer
- * @len: current length of debug string
  *
  * Return: none
  */
@@ -402,7 +398,7 @@ void wma_set_max_tx_power(WMA_HANDLE handle,
 
 /**
  * wmi_unified_set_sta_ps() - set sta powersave params in fw
- * @wmi_handle: wmi handle
+ * @handle: wma handle
  * @vdev_id: vdev id
  * @val: value
  *
@@ -463,7 +459,7 @@ static inline uint32_t wma_get_uapsd_mask(tpUapsd_Params uapsd_params)
  * @wma: wma handle
  * @vdev_id: vdev id
  * @enable: enable/disable
- * @ps_params: OPM params
+ * @ps_param: OPM params
  * @enable_ps: enable power save
  *
  * Return: QDF_STATUS_SUCCESS for success or error code
@@ -786,6 +782,7 @@ void wma_enable_sta_ps_mode(tpEnablePsParams ps_req)
 
 /**
  * wma_disable_sta_ps_mode() - disable sta powersave params in fw
+ * @wma: wma handle
  * @ps_req: power save request
  *
  * Return: none
@@ -1184,7 +1181,7 @@ QDF_STATUS wma_disable_uapsd_per_ac(tp_wma_handle wma_handle,
 
 /**
  * wma_get_temperature() - get pdev temperature req
- * @wma_handle: wma handle
+ * @wmi_handle: wma handle
  *
  * Return: QDF_STATUS_SUCCESS for success or error code.
  */
@@ -1555,7 +1552,7 @@ void wma_update_probe_resp_noa(tp_wma_handle wma_handle,
 
 /**
  * wma_process_set_mimops_req() - Set the received MiMo PS state to firmware
- * @wma_handle: wma handle
+ * @handle: wma handle
  * @mimops: MIMO powersave params
  *
  * Return: none
@@ -1582,7 +1579,7 @@ void wma_process_set_mimops_req(tp_wma_handle wma_handle,
 
 /**
  * wma_set_mimops() - set MIMO powersave
- * @wma: wma handle
+ * @handle: wma handle
  * @vdev_id: vdev id
  * @value: value
  *
@@ -1788,3 +1785,4 @@ QDF_STATUS wma_enable_disable_imps(uint32_t pdev_id, uint32_t param_val)
 	return status;
 }
 #endif /* FEATURE_TX_POWER */
+

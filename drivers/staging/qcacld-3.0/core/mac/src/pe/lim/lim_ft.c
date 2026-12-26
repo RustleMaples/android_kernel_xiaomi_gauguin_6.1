@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -535,7 +535,6 @@ static QDF_STATUS lim_fill_session_power_info(
 	struct vdev_mlme_obj *mlme_obj;
 	enum reg_6g_ap_type power_type_6g;
 	QDF_STATUS status;
-	int8_t rf_mode_force_pwr_type;
 
 	mlme_obj = wlan_vdev_mlme_get_cmpt_obj(pe_session->vdev);
 	if (!mlme_obj) {
@@ -543,29 +542,29 @@ static QDF_STATUS lim_fill_session_power_info(
 		return QDF_STATUS_E_FAILURE;
 	}
 
-	lim_extract_ap_capability(mac, (uint8_t *)pbssDescription->ieFields,
+	status = lim_extract_ap_capability(mac, (uint8_t *)pbssDescription->ieFields,
 		lim_get_ielen_from_bss_description(pbssDescription),
 		&ft_session->limCurrentBssQosCaps,
 		&currentBssUapsd,
 		&localPowerConstraint, ft_session, &is_pwr_constraint);
+	if (QDF_IS_STATUS_ERROR(status)) {
+		pe_err("extract ap caps failed %d", status);
+		return status;
+	}
 
 	mlme_obj->reg_tpc_obj.is_power_constraint_abs = !is_pwr_constraint;
 
 	if (wlan_reg_is_6ghz_chan_freq(pbssDescription->chan_freq)) {
-		status = wlan_mlme_get_rf_mode_force_pwr_type(
-						mac->psoc,
-						&rf_mode_force_pwr_type);
-		if (QDF_IS_STATUS_ERROR(status)) {
-			pe_err("Get rf test mode force power type failed");
-			return status;
-		}
+		if (ft_session->ap_defined_power_type_6g == REG_VERY_LOW_POWER_AP &&
+		    wlan_reg_is_indoor_ap_detected(mac->pdev))
+			ft_session->ap_defined_power_type_6g = REG_INDOOR_ENABLED_AP;
 
-		status = wlan_reg_get_best_6g_power_type(
-				mac->psoc, mac->pdev,
-				&power_type_6g,
-				ft_session->ap_defined_power_type_6g,
-				pbssDescription->chan_freq,
-				rf_mode_force_pwr_type);
+		status = lim_get_6g_power_type_with_bw(
+						mac,
+						ft_session,
+						pbssDescription->chan_freq,
+						&power_type_6g,
+						false);
 		if (QDF_IS_STATUS_ERROR(status))
 			return status;
 
@@ -632,6 +631,7 @@ lim_fill_ft_session(struct mac_context *mac,
 	tSchBeaconStruct *pBeaconStruct;
 	uint8_t cb_mode;
 	QDF_STATUS status = QDF_STATUS_SUCCESS;
+	struct cm_roam_values_copy config = {};
 
 	pBeaconStruct = qdf_mem_malloc(sizeof(tSchBeaconStruct));
 	if (!pBeaconStruct)
@@ -851,6 +851,14 @@ lim_fill_ft_session(struct mac_context *mac,
 		mac->mlme_cfg->ht_caps.enable_smps,
 		mac->mlme_cfg->ht_caps.smps,
 		ft_session->supported_nss_1x1);
+
+	if (pbssDescription->adaptive_11r_ap)
+		ft_session->is_adaptive_11r_connection =
+			wlan_get_adaptive_11r_enabled(&mac->mlme_cfg->lfr);
+
+	config.bool_value = ft_session->is_adaptive_11r_connection;
+	wlan_cm_roam_cfg_set_value(mac->psoc, ft_session->vdev_id,
+				   ADAPTIVE_11R_CONNECTION, &config);
 
 exit:
 	qdf_mem_free(pBeaconStruct);
@@ -1112,7 +1120,7 @@ QDF_STATUS lim_process_ft_aggr_qos_req(struct mac_context *mac,
 #ifdef WLAN_FEATURE_ROAM_OFFLOAD
 	else {
 		/* Implies it is a LFR3.0 based 11r connection
-		 * so donot send add ts request to firmware since it
+		 * so do not send add ts request to firmware since it
 		 * already has the RIC IEs */
 
 		/* Send the Aggr QoS response to SME */

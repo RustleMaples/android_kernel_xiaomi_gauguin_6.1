@@ -757,7 +757,7 @@
  * Ref - Kernel/Documentation/networking/scaling.txt
  * RPS CPU map for a particular RX queue, selects CPU(s) for bottom half
  * processing of RX packets. For example, for a system with 4 CPUs,
- * 0xe: Use CPU1 - CPU3 and donot use CPU0.
+ * 0xe: Use CPU1 - CPU3 and do not use CPU0.
  * 0x0: RPS is disabled, packets are processed on the interrupting CPU.
 .*
  * WLAN driver registers NUM_TX_QUEUES queues for tx and rx each during
@@ -944,7 +944,7 @@
  *
  * This ini item configures the amount of time, in milliseconds, that the driver
  * should prevent system power collapse after receiving an RX unicast packet.
- * A conigured value of 0 disables the RX Wakelock feature completely.
+ * A configured value of 0 disables the RX Wakelock feature completely.
  *
  * Related: None.
  *
@@ -1313,15 +1313,14 @@
  * @max: 0xffffffff
  * @default: 0x0
  *
- * |31                       3|             2|           1|     0      |
- * +--------------------------+--------------+------------+------------+
- * |          RSVD            |  Enable TWT  | Sync qtime |    E/D     |
- * +--------------------------+--------------+------------+------------+
+ * |31                         2|        1          |     0      |
+ * +----------------------------+-------------------+------------+
+ * |           RSVD             |       sync        |    E/D     |
+ * +----------------------------+-------------------+------------+
  *
  * bit 0    : Enable/Disable haps feature
  * bit 1    : Sync and update qtime cnss timestamp
- * bit 2    : Enable Target Wake Time (TWT)
- * bit 3-31 : Reserved for future usage
+ * bit 2-31 : Reserved for future usage
  *
  * </ini>
  */
@@ -1432,8 +1431,56 @@
 	CFG_INI_BOOL("dp_enable_load_balance", false, \
 		     "Enable/Disable load balance support")
 
+/*
+ * Bit layout for dp_lb_cpumask_override INI bitmask.
+ */
+#define DP_LB_CPUMASK_OVERRIDE_FORCE_INI       BIT(0)
+#define DP_LB_CPUMASK_OVERRIDE_RX_MASK_SHIFT   1
+#define DP_LB_CPUMASK_OVERRIDE_RX_MASK         (0xFFFF << DP_LB_CPUMASK_OVERRIDE_RX_MASK_SHIFT)
+
+/*
+ * <ini>
+ * dp_lb_cpumask_override - Load balance CPU mask override bitmask
+ *
+ * @Min: 0
+ * @Max: 0xFFFFFFFF
+ * @Default: 0x0
+ *
+ * This ini is a bitmask used to configure the RX CPU mask for load balance
+ * when DTSI-based CPU masks are not defined or need to be overridden.
+ *
+ * Bit layout:
+ *  Bit   0   : Force from INI.
+ *              If set (1), ignore DTSI and always use the RX CPU mask
+ *              from INI bits [16:1]. If the INI mask is 0, fall back to
+ *              little cluster CPUs.
+ *              If not set (0), read DTSI first. If DTSI is not defined,
+ *              use the INI RX CPU mask (bits [16:1]). If the INI mask is
+ *              also 0, fall back to little cluster CPUs.
+ *  Bits 1-16 : RX CPU mask (16 bits) - CPU mask for RX interrupts when
+ *              using INI-based configuration. Supports up to 16 CPUs.
+ *  Bits 17-31: Reserved
+ *
+ * Default value 0x0: Force bit not set, DTSI is used; if DTSI not
+ * defined, INI mask is tried; if INI also 0, little cluster CPUs used.
+ *
+ * Supported Feature: All modes
+ *
+ * Usage: Internal
+ *
+ * </ini>
+ */
+#define CFG_DP_LB_CPUMASK_OVERRIDE \
+	CFG_INI_UINT("dp_lb_cpumask_override", \
+		     0, \
+		     0xFFFFFFFF, \
+		     0x0, \
+		     CFG_VALUE_OR_DEFAULT, \
+		     "Load balance CPU mask override bitmask")
+
 #define CFG_DP_LOAD_BALANCE \
-	CFG(CFG_DP_ENABLE_LOAD_BALANCE)
+	CFG(CFG_DP_ENABLE_LOAD_BALANCE) \
+	CFG(CFG_DP_LB_CPUMASK_OVERRIDE)
 #else
 #define CFG_DP_LOAD_BALANCE
 #endif
@@ -1503,8 +1550,29 @@
 	CFG_INI_BOOL("dp_stc_enable", false, \
 		     "Enable/Disable DP Smart Traffic Classifier")
 
+/*
+ * <ini>
+ * dp_stc_rtpm_control - control RTPM when stc detects bursty traffic
+ * @Min: 0
+ * @Max: 1
+ * @Default: 0
+ *
+ * This ini is used to enable STC module to control RTPM suspend when
+ * bursty traffic types are detected.
+ *
+ * Supported Feature: STA (pre 802.11BE)
+ *
+ * Usage: Internal
+ *
+ * </ini>
+ */
+#define CFG_DP_STC_RTPM_CONTROL \
+	CFG_INI_BOOL("dp_stc_rtpm_control", true, \
+		     "Enable/Disable RTPM control by STC module")
+
 #define CFG_DP_STC \
-	CFG(CFG_DP_STC_ENABLE)
+	CFG(CFG_DP_STC_ENABLE) \
+	CFG(CFG_DP_STC_RTPM_CONTROL)
 #else
 #define CFG_DP_STC
 #endif
@@ -1566,6 +1634,36 @@
 		     CFG_VALUE_OR_DEFAULT, \
 		     "DP interrupt affinity control")
 
+#define WLAN_CFG_DP_RX_THREAD_AFFINITY_MASK 0
+#define WLAN_CFG_DP_RX_THREAD_AFFINITY_MASK_MIN 0
+#define WLAN_CFG_DP_RX_THREAD_AFFINITY_MASK_MAX 0x3FF
+
+/*
+ * <ini>
+ * dp_rx_thread_affinity_ctrl - Affinity control for Datapath rx threads
+ * @Min: 0
+ * @Max: 0x3FF
+ * @Default: 0
+ *
+ * This ini is used to control Datapath rx threads affinity.
+ * The value 0 is used to disable the custom control of DP rx threads.
+ * The value 0-0x3FF are used to indicate a CPU bitmask used to affine the DP
+ * rx threads when system-wide throughput crosses a certain threshold.
+ *
+ * Supported modes: All modes
+ *
+ * Usage: External
+ *
+ * </ini>
+ */
+#define CFG_DP_RX_THREAD_AFFINITY_MASK \
+	CFG_INI_UINT("dp_rx_thread_affinity_mask", \
+		     WLAN_CFG_DP_RX_THREAD_AFFINITY_MASK_MIN, \
+		     WLAN_CFG_DP_RX_THREAD_AFFINITY_MASK_MAX, \
+		     WLAN_CFG_DP_RX_THREAD_AFFINITY_MASK, \
+		     CFG_VALUE_OR_DEFAULT, \
+		     "DP rx thread affinity control")
+
 /*
  * <ini>
  * dp_ipa_debug_enable - support IPA debugging
@@ -1622,6 +1720,7 @@
 	CFG_DP_DYNAMIC_RESOURCE_MGMT \
 	CFG(CFG_DP_IPA_DEBUG_ENABLE) \
 	CFG(CFG_DP_IRQ_AFFINITY_MASK) \
+	CFG(CFG_DP_RX_THREAD_AFFINITY_MASK) \
 	CFG_DP_HAPS
 
 #endif /* WLAN_DP_CFG_H__ */

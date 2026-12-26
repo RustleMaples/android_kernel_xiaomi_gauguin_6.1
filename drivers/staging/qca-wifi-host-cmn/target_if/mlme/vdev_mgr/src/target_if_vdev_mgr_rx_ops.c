@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2019-2020 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -434,7 +434,34 @@ static int target_if_vdev_mgr_start_response_handler(ol_scn_t scn,
 	vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc, vdev_id,
 						    WLAN_VDEV_TARGET_IF_ID);
 	if (!vdev) {
-		mlme_err("Null Vdev");
+		mlme_err("vdev is NULL, stop outstanding rsp timer for vdev:%d",
+			 vdev_id);
+		/*
+		 * Vdev was destroyed while VDEV_START was in flight.
+		 * Stop the outstanding response timer to prevent a spurious
+		 * host recovery 10 seconds later.  Also release the wakelock
+		 * and rt-lock that were paired with the timer start, since no
+		 * VDEV_UP command will follow a destroyed vdev.
+		 */
+		if (vdev_start_resp.resp_type ==
+					WMI_HOST_VDEV_RESTART_RESP_EVENT) {
+			if (qdf_atomic_test_bit(RESTART_RESPONSE_BIT,
+						&vdev_rsp->rsp_status))
+				target_if_vdev_mgr_rsp_timer_stop(
+						psoc, vdev_rsp,
+						RESTART_RESPONSE_BIT);
+		} else {
+			if (qdf_atomic_test_bit(START_RESPONSE_BIT,
+						&vdev_rsp->rsp_status)) {
+				target_if_wake_lock_timeout_release(
+						psoc, START_WAKELOCK);
+				target_if_release_vdev_cmd_rt_lock(psoc,
+								   vdev_id);
+				target_if_vdev_mgr_rsp_timer_stop(
+						psoc, vdev_rsp,
+						START_RESPONSE_BIT);
+			}
+		}
 		return -EINVAL;
 	}
 
@@ -988,9 +1015,8 @@ static int target_if_pdev_csa_status_event_handler(
 
 	if (wlan_psoc_nif_fw_ext_cap_get(psoc, WLAN_SOC_CEXT_CSA_TX_OFFLOAD)) {
 		for (i = 0; i < csa_status.num_vdevs; i++) {
-			if (!csa_status.current_switch_count)
-				target_if_vdev_csa_complete(psoc,
-							csa_status.vdev_ids[i]);
+			target_if_vdev_csa_complete(psoc,
+						    csa_status.vdev_ids[i]);
 		}
 	}
 

@@ -136,23 +136,34 @@ void ucfg_ipa_uc_stat(struct wlan_objmgr_pdev *pdev);
  * ucfg_ipa_set_opt_dp_ctrl_flt() - flt add for opt_dp_ctrl
  * @pdev: pdev obj
  * @flt: flt params
+ * @opr: operation type
  *
  * Return: None
  */
 void ucfg_ipa_set_opt_dp_ctrl_flt(
 			struct wlan_objmgr_pdev *pdev,
-			struct ipa_wdi_opt_dpath_flt_add_cb_params *flt);
+			struct ipa_wdi_opt_dpath_flt_add_cb_params *flt,
+			uint8_t opr);
 
 /*
  * ucfg_ipa_set_opt_dp_ctrl_flt_rm() - flt del for opt_dp_ctrl
  * @pdev: pdev obj
  * @flt: flt params
+ * @opr: operation type
  *
  * Return: None
  */
 void ucfg_ipa_set_opt_dp_ctrl_flt_rm(
 			struct wlan_objmgr_pdev *pdev,
-			struct ipa_wdi_opt_dpath_flt_rem_cb_params *flt);
+			struct ipa_wdi_opt_dpath_flt_rem_cb_params *flt,
+			uint8_t opr);
+
+/*
+ * ucfg_ipa_dump_logging_stats() - print ipa logging stats
+ *
+ */
+void ucfg_ipa_dump_logging_stats(void);
+
 /**
  * ucfg_ipa_uc_rt_debug_host_dump() - IPA rt debug host dump
  * @pdev: pdev obj
@@ -570,7 +581,26 @@ void ucfg_ipa_set_shared_smmu_enable(bool flag);
  */
 bool ucfg_ipa_get_shared_smmu_enable(void);
 
-#else
+#ifdef WLAN_FEATURE_MULTI_LINK_SAP
+/**
+ * ucfg_ipa_reg_is_mlo_vdev_cb() - Register callback to get if vdev is mlo vdev
+ * @pdev: pdev objmgr handle
+ * @cb: pointer to callback function
+ *
+ * Return: None
+ */
+void
+ucfg_ipa_reg_is_mlo_vdev_cb(struct wlan_objmgr_pdev *pdev,
+			    wlan_ipa_is_mlo_vdev cb);
+#else /* !WLAN_FEATURE_MULTI_LINK_SAP */
+static inline void
+ucfg_ipa_reg_is_mlo_vdev_cb(struct wlan_objmgr_pdev *pdev,
+			    wlan_ipa_is_mlo_vdev cb)
+{
+}
+#endif /* WLAN_FEATURE_MULTI_LINK_SAP */
+
+#else /* !IPA_OFFLOAD */
 static inline void ucfg_ipa_set_pld_enable(bool flag)
 {
 }
@@ -863,6 +893,17 @@ static inline void ucfg_ipa_set_shared_smmu_enable(bool flag)
 static inline bool ucfg_ipa_get_shared_smmu_enable(void)
 {
 	return false;
+}
+
+static inline void
+ucfg_ipa_reg_is_mlo_vdev_cb(struct wlan_objmgr_pdev *pdev,
+			    wlan_ipa_is_mlo_vdev cb)
+{
+}
+
+static inline void
+ucfg_ipa_dump_logging_stats(void)
+{
 }
 
 #endif /* IPA_OFFLOAD */

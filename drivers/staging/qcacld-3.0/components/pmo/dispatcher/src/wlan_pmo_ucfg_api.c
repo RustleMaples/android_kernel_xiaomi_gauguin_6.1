@@ -56,6 +56,33 @@ uint32_t ucfg_pmo_get_apf_instruction_size(struct wlan_objmgr_psoc *psoc)
 	return pmo_get_apf_instruction_size(psoc);
 }
 
+uint32_t ucfg_pmo_get_apf_mode(struct wlan_objmgr_psoc *psoc)
+{
+	if (!psoc)
+		return 0;
+
+	return pmo_get_apf_mode(psoc);
+}
+
+QDF_STATUS ucfg_pmo_set_apf_mode(struct wlan_objmgr_psoc *psoc,
+				 uint32_t apf_mode,
+				 uint32_t vdev_id)
+{
+	if (!psoc)
+		return QDF_STATUS_E_INVAL;
+
+	return pmo_set_apf_mode(psoc, apf_mode, vdev_id);
+}
+
+QDF_STATUS ucfg_pmo_store_apf_mode(struct wlan_objmgr_psoc *psoc,
+				   uint32_t apf_mode)
+{
+	if (!psoc)
+		return QDF_STATUS_E_INVAL;
+
+	return pmo_store_apf_mode(psoc, apf_mode);
+}
+
 uint8_t ucfg_pmo_get_num_wow_filters(struct wlan_objmgr_psoc *psoc)
 {
 	QDF_BUG(psoc);
@@ -258,11 +285,6 @@ ucfg_pmo_ns_addr_scope(uint32_t ipv6_scope)
 	}
 
 	return PMO_NS_ADDR_SCOPE_INVALID;
-}
-
-bool ucfg_pmo_rate_limit_needed(struct wlan_objmgr_psoc *psoc)
-{
-	return pmo_rate_limit_needed(psoc);
 }
 
 QDF_STATUS ucfg_pmo_cache_mc_addr_list(
@@ -479,6 +501,11 @@ QDF_STATUS ucfg_pmo_psoc_bus_runtime_resume(struct wlan_objmgr_psoc *psoc,
 					    pmo_pld_auto_suspend_cb pld_cb)
 {
 	return pmo_core_psoc_bus_runtime_resume(psoc, pld_cb);
+}
+
+void ucfg_pmo_psoc_apply_tbtt_nack_rtpm_delay(struct wlan_objmgr_psoc *psoc)
+{
+	pmo_core_psoc_apply_tbtt_nack_rtpm_delay(psoc);
 }
 #endif
 
@@ -734,15 +761,17 @@ bool ucfg_pmo_is_apf_enabled(struct wlan_objmgr_psoc *psoc)
 
 	return pmo_intersect_apf(pmo_psoc_ctx);
 }
-#endif
 
-bool
-ucfg_pmo_is_ssdp_enabled(struct wlan_objmgr_psoc *psoc)
+uint32_t ucfg_pmo_get_apfv6_offload_bitmap(struct wlan_objmgr_psoc *psoc)
 {
-	struct pmo_psoc_priv_obj *pmo_psoc_ctx = pmo_psoc_get_priv(psoc);
-
-	return pmo_psoc_ctx->psoc_cfg.ssdp;
+	return pmo_get_apfv6_offload_bitmap(psoc);
 }
+
+bool ucfg_pmo_is_apf_mode_enabled(struct wlan_objmgr_psoc *psoc)
+{
+	return pmo_is_apf_mode_enabled(psoc);
+}
+#endif
 
 #ifdef FEATURE_RUNTIME_PM
 uint32_t

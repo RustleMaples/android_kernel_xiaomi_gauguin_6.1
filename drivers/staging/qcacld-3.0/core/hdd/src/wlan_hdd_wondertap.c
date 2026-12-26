@@ -538,7 +538,8 @@ int __wlan_hdd_start_wondertap_intf(struct hdd_context *hdd_ctx,
 	}
 	if (num_links) {
 		sme_activate_mlo_links(hdd_ctx->mac_handle, ml_vdev_lst[0],
-				       num_links, active_link_addr);
+				       num_links, active_link_addr,
+				       MLO_LINK_FORCE_REASON_CONNECT);
 	}
 skip_mlo_check:
 	if (is_mcc && !params->channel_hopping_enable) {
@@ -899,6 +900,7 @@ int wlan_hdd_wondertap_init(void **handle,
 	struct bbm_params voting_params = {0};
 	QDF_STATUS status;
 	int errno;
+	struct hdd_adapter *p2p_dev_adapter;
 
 	hdd_enter();
 
@@ -1028,6 +1030,13 @@ int wlan_hdd_wondertap_init(void **handle,
 	wt_ctx->hdd_ctx = hdd_ctx;
 	wt_ctx->wt_adapter = adapter;
 	wt_ctx->magic = get_random_u32();
+	wt_ctx->max_wt_peers_allowed = WLAN_PASSTHRU_MAX_PEER;
+	p2p_dev_adapter = hdd_get_adapter(hdd_ctx, QDF_P2P_DEVICE_MODE);
+
+	if (p2p_dev_adapter &&
+	    qdf_atomic_test_bit(SME_SESSION_OPENED,
+				p2p_dev_adapter->deflink->link_flags))
+		wt_ctx->max_wt_peers_allowed = wt_ctx->max_wt_peers_allowed - 1;
 
 	*handle = (void *)wt_ctx->magic;
 
@@ -1755,6 +1764,212 @@ void hdd_sme_passthrough_mode_callback(uint8_t vdev_id, bool is_up)
 	mutex_unlock(&g_wt_ctx_mutex);
 }
 
+#define WLAN_CHAN_HOP_STATUS_WAIT_TIME_MS 1000
+
+/**
+ * struct hdd_chan_hop_status_priv - Channel hop status private context
+ * @response: Response structure from firmware
+ * @status: Operation status (0 on success, negative on error)
+ *
+ * Private data structure for osif_request to handle synchronous
+ * channel hop status request.
+ */
+struct hdd_chan_hop_status_priv {
+	struct vdev_chan_hop_status_response response;
+	int status;
+};
+
+/**
+ * hdd_chan_hop_status_resp_cb() - Channel hop status response callback
+ * @ctx: osif_request context
+ * @response_ptr: Response structure pointer
+ *
+ * Callback invoked by WMA layer when channel hop status event is received.
+ * Stores the response and completes the osif_request to wake waiting thread.
+ */
+static void hdd_chan_hop_status_resp_cb(void *ctx, void *response_ptr)
+{
+	struct osif_request *request;
+	struct hdd_chan_hop_status_priv *priv;
+	struct vdev_chan_hop_status_response *response = response_ptr;
+
+	request = osif_request_get(ctx);
+	if (!request) {
+		hdd_err("Obsolete chan_hop_status request");
+		return;
+	}
+
+	priv = osif_request_priv(request);
+	if (response) {
+		priv->response = *response;
+		priv->status = 0;
+	} else {
+		priv->status = -EINVAL;
+	}
+
+	osif_request_complete(request);
+	osif_request_put(request);
+}
+
+/**
+ * wlan_hdd_wondertap_get_channel_status_report() - Get channel status report
+ * @handle: Wondertap handle
+ * @report: Report structure to fill (pre-allocated by Wonder driver)
+ *
+ * Retrieves channel hopping statistics from firmware and converts to
+ * wondertap format. This is a synchronous operation that blocks until
+ * firmware responds or timeout occurs.
+ *
+ * Return: 0 on success, negative error code on failure
+ */
+static int
+wlan_hdd_wondertap_get_channel_status_report(
+	void *handle,
+	qdf_wondertap_channel_status_report_t *report)
+{
+	struct hdd_context *hdd_ctx;
+	struct hdd_adapter *wt_adapter;
+	struct osif_vdev_sync *vdev_sync;
+	struct vdev_chan_hop_status_req req = {0};
+	struct osif_request *request;
+	struct hdd_chan_hop_status_priv *priv;
+	struct wlan_objmgr_psoc *psoc;
+	struct wmi_unified *wmi_handle;
+	void *cookie;
+	static const struct osif_request_params params = {
+		.priv_size = sizeof(*priv),
+		.timeout_ms = WLAN_CHAN_HOP_STATUS_WAIT_TIME_MS,
+	};
+	QDF_STATUS status;
+	int errno;
+	uint32_t i;
+
+	hdd_enter();
+
+	/* Validate wondertap context and handle */
+	if (!g_wt_ctx || handle != (void *)g_wt_ctx->magic) {
+		hdd_err("Incorrect handle received - rejecting get_channel_status");
+		return -EINVAL;
+	}
+
+	if (!report) {
+		hdd_err("Invalid report pointer");
+		return -EINVAL;
+	}
+
+	hdd_ctx = g_wt_ctx->hdd_ctx;
+	wt_adapter = g_wt_ctx->wt_adapter;
+
+	/* Validate HDD context */
+	errno = wlan_hdd_validate_context(hdd_ctx);
+	if (errno)
+		return errno;
+
+	psoc = hdd_ctx->psoc;
+
+	wmi_handle = get_wmi_unified_hdl_from_psoc(psoc);
+	if (!wmi_handle ||
+	    !wmi_service_enabled(wmi_handle,
+				 wmi_service_vdev_chan_hop_status_report)) {
+		hdd_err("wmi_service_vdev_chan_hop_status_report not supported");
+		return -ENOTSUPP;
+	}
+	/* Start vdev operation */
+	errno = osif_vdev_sync_op_start(wt_adapter->dev, &vdev_sync);
+	if (errno)
+		return errno;
+
+	/* Allocate osif_request for synchronous operation */
+	request = osif_request_alloc(&params);
+	if (!request) {
+		hdd_err("osif request alloc failure");
+		errno = -ENOMEM;
+		goto stop_op;
+	}
+	cookie = osif_request_cookie(request);
+
+	/* Prepare request */
+	req.vdev_id = wt_adapter->deflink->vdev_id;
+
+	/* Send command to firmware */
+	status = wma_vdev_get_chan_hop_status(&req,
+					      hdd_chan_hop_status_resp_cb,
+					      cookie);
+	if (QDF_IS_STATUS_ERROR(status)) {
+		hdd_err("Failed to send get chan hop status command: %d",
+			status);
+		errno = qdf_status_to_os_return(status);
+		goto osif_req_put;
+	}
+
+	/* Wait for response with timeout */
+	errno = osif_request_wait_for_response(request);
+	if (errno) {
+		hdd_err("get chan hop status timed out");
+		goto osif_req_put;
+	}
+
+	/* Get response from private data */
+	priv = osif_request_priv(request);
+	errno = priv->status;
+	if (errno) {
+		hdd_err("get chan hop status operation failed: %d", errno);
+		goto osif_req_put;
+	}
+
+	/* Convert response to wondertap format */
+	report->current_channel_hopping_request_tsf =
+		priv->response.hopping_request_tsf;
+	report->current_channel_index =
+		priv->response.current_channel_index;
+	report->channel_status_len = priv->response.num_slots;
+
+	hdd_debug("hopping_request_tsf=0x%x, current_channel_index=%d, num_slots=%d",
+		  priv->response.hopping_request_tsf,
+		  priv->response.current_channel_index,
+		  priv->response.num_slots);
+
+	hdd_debug("Converting %d channel status entries",
+		  report->channel_status_len);
+
+	/* Copy slot information with type conversions */
+	for (i = 0; i < priv->response.num_slots; i++) {
+		report->status[i].channel_switch_tsf =
+			priv->response.slot_info[i].channel_switch_tsf;
+		report->status[i].freq =
+			priv->response.slot_info[i].freq;
+		report->status[i].channel_start_tsf =
+			priv->response.slot_info[i].channel_start_tsf;
+		report->status[i].channel_end_tsf =
+			priv->response.slot_info[i].channel_end_tsf;
+		/* Convert u32 to u16 for traffic indices */
+		report->status[i].tx_traffic_index =
+			(uint16_t)priv->response.slot_info[i].tx_traffic_index;
+		report->status[i].rx_traffic_index =
+			(uint16_t)priv->response.slot_info[i].rx_traffic_index;
+
+		hdd_debug("Slot %d: freq=%d, channel_switch_tsf=0x%x, channel_start_tsf=0x%x, channel_end_tsf=0x%x, tx_idx=%d, rx_idx=%d",
+			  i, report->status[i].freq,
+			  report->status[i].channel_switch_tsf,
+			  report->status[i].channel_start_tsf,
+			  report->status[i].channel_end_tsf,
+			  report->status[i].tx_traffic_index,
+			  report->status[i].rx_traffic_index);
+	}
+
+	hdd_info("Successfully retrieved %d channel status entries",
+		 report->channel_status_len);
+
+osif_req_put:
+	osif_request_put(request);
+
+stop_op:
+	osif_vdev_sync_op_stop(vdev_sync);
+
+	hdd_exit();
+	return errno;
+}
+
 /**
  * wlan_hdd_wondertap_set_station_info - Add, update, or remove station info
  * @handle: opaque wondertap handle
@@ -1810,8 +2025,9 @@ wlan_hdd_wondertap_set_station_info(void *handle,
 	switch (action) {
 	case WONDERTAP_STATION_STATE_NEW:
 		hdd_debug("set_station_info aid %d", info->aid);
-		if (g_wt_ctx->num_peers >= WLAN_PASSTHRU_MAX_PEER) {
-			hdd_err("max peers %d reached", WLAN_PASSTHRU_MAX_PEER);
+		if (g_wt_ctx->num_peers >= g_wt_ctx->max_wt_peers_allowed) {
+			hdd_err("max peers %d reached",
+				g_wt_ctx->max_wt_peers_allowed);
 			errno = -ENOSPC;
 			break;
 		}
@@ -1824,7 +2040,7 @@ wlan_hdd_wondertap_set_station_info(void *handle,
 		 * the same MAC at a later index, incorrectly triggering a
 		 * new peer create.
 		 */
-		for (i = 0; i < WLAN_PASSTHRU_MAX_PEER; i++) {
+		for (i = 0; i < g_wt_ctx->max_wt_peers_allowed; i++) {
 			if (!qdf_mem_cmp(info->mac, peer_tbl[i].mac_addr.bytes,
 					 QDF_MAC_ADDR_SIZE) &&
 			    peer_tbl[i].peer_status !=
@@ -1836,11 +2052,11 @@ wlan_hdd_wondertap_set_station_info(void *handle,
 				break;
 			}
 		}
-		if (i < WLAN_PASSTHRU_MAX_PEER)
+		if (i < g_wt_ctx->max_wt_peers_allowed)
 			break;
 
 		/* Second pass: find a free slot */
-		for (i = 0; i < WLAN_PASSTHRU_MAX_PEER; i++) {
+		for (i = 0; i < g_wt_ctx->max_wt_peers_allowed; i++) {
 			if (peer_tbl[i].peer_status ==
 					PASSTHRU_PEER_SETUP_NOT_DONE) {
 				trigger_peer_create = true;
@@ -1883,12 +2099,12 @@ wlan_hdd_wondertap_set_station_info(void *handle,
 
 	case WONDERTAP_STATION_STATE_UPDATE:
 		hdd_debug("set_station_info aid %d", info->aid);
-		for (i = 0; i < WLAN_PASSTHRU_MAX_PEER; i++) {
+		for (i = 0; i < g_wt_ctx->max_wt_peers_allowed; i++) {
 			if (qdf_is_macaddr_equal(&peer_tbl[i].mac_addr,
 						 &peer_mac))
 				break;
 		}
-		if (i == WLAN_PASSTHRU_MAX_PEER) {
+		if (i == g_wt_ctx->max_wt_peers_allowed) {
 			hdd_err("UPDATE: peer not found " QDF_MAC_ADDR_FMT,
 				QDF_MAC_ADDR_REF(info->mac));
 			errno = -ENOENT;
@@ -1911,12 +2127,12 @@ wlan_hdd_wondertap_set_station_info(void *handle,
 		break;
 
 	case WONDERTAP_STATION_STATE_DEL:
-		for (i = 0; i < WLAN_PASSTHRU_MAX_PEER; i++) {
+		for (i = 0; i < g_wt_ctx->max_wt_peers_allowed; i++) {
 			if (qdf_is_macaddr_equal(&peer_tbl[i].mac_addr,
 						 &peer_mac))
 				break;
 		}
-		if (i == WLAN_PASSTHRU_MAX_PEER) {
+		if (i == g_wt_ctx->max_wt_peers_allowed) {
 			hdd_err("DEL: peer not found " QDF_MAC_ADDR_FMT,
 				QDF_MAC_ADDR_REF(info->mac));
 			errno = -ENOENT;
@@ -1934,12 +2150,12 @@ wlan_hdd_wondertap_set_station_info(void *handle,
 		break;
 
 	case WONDERTAP_STATION_STATE_QUERY:
-		for (i = 0; i < WLAN_PASSTHRU_MAX_PEER; i++) {
+		for (i = 0; i < g_wt_ctx->max_wt_peers_allowed; i++) {
 			if (qdf_is_macaddr_equal(&peer_tbl[i].mac_addr,
 						 &peer_mac))
 				break;
 		}
-		if (i == WLAN_PASSTHRU_MAX_PEER) {
+		if (i == g_wt_ctx->max_wt_peers_allowed) {
 			hdd_err("QUERY: peer not found " QDF_MAC_ADDR_FMT,
 				QDF_MAC_ADDR_REF(info->mac));
 			errno = -ENOENT;
@@ -1979,6 +2195,8 @@ static const qdf_wondertap_ops_t wlan_drv_wondertap_ops = {
 	.get_capabilities = wlan_hdd_wondertap_get_capabilities,
 	.channel_schedule_request = wlan_hdd_wondertap_set_chan_sched,
 	.get_mac_tsf = wlan_hdd_wondertap_get_mac_tsf,
+	.get_channel_status_report =
+		wlan_hdd_wondertap_get_channel_status_report,
 	.set_station_info = wlan_hdd_wondertap_set_station_info,
 };
 
@@ -2011,10 +2229,14 @@ void wlan_hdd_wondertap_unregister_ops(struct device *dev, bool force_cleanup)
 		  g_wt_ctx ? 1 : 0, force_cleanup);
 
 	hdd_hold_rtnl_lock();
+	mutex_lock(&g_wt_ctx_mutex);
 
 	if (force_cleanup && g_wt_ctx) {
 		hdd_ctx = g_wt_ctx->hdd_ctx;
 		adapter = g_wt_ctx->wt_adapter;
+		/* Keep reference to event for later use */
+		qdf_event_t *vdev_event = &g_wt_ctx->wondertap_vdev_event;
+		mutex_unlock(&g_wt_ctx_mutex);
 
 		wlan_hdd_netif_queue_control(adapter,
 				     WLAN_STOP_ALL_NETIF_QUEUE_N_CARRIER,
@@ -2022,11 +2244,11 @@ void wlan_hdd_wondertap_unregister_ops(struct device *dev, bool force_cleanup)
 
 		dev_close(adapter->dev);
 
-		qdf_event_reset(&g_wt_ctx->wondertap_vdev_event);
+		qdf_event_reset(vdev_event);
 		sme_delete_pe_session(hdd_ctx->mac_handle, adapter->deflink->vdev_id,
 				      QDF_PASSTHRU_MODE);
 
-		status = qdf_wait_for_event_completion(&g_wt_ctx->wondertap_vdev_event,
+		status = qdf_wait_for_event_completion(vdev_event,
 						       WLAN_WONDERTAP_VDEV_OP_TIMEOUT_MS);
 		if (QDF_IS_STATUS_ERROR(status))
 			hdd_err("wondertap vdev teardown failed:%d", status);
@@ -2042,18 +2264,24 @@ void wlan_hdd_wondertap_unregister_ops(struct device *dev, bool force_cleanup)
 
 		__wlan_hdd_destroy_wondertap_intf(hdd_ctx, adapter);
 
-		qdf_runtime_pm_allow_suspend(&g_wt_ctx->wondertap_rtpm_lock);
-		qdf_wake_lock_release(&g_wt_ctx->wondertap_wakelock,
-				      WIFI_POWER_EVENT_WAKELOCK_PASSTHRU);
-		qdf_wake_lock_destroy(&g_wt_ctx->wondertap_wakelock);
-		qdf_runtime_lock_deinit(&g_wt_ctx->wondertap_rtpm_lock);
-
+		/* Final cleanup under mutex */
 		mutex_lock(&g_wt_ctx_mutex);
-		qdf_event_destroy(&g_wt_ctx->wondertap_vdev_event);
-		qdf_mem_free(g_wt_ctx);
-		g_wt_ctx = NULL;
-		mutex_unlock(&g_wt_ctx_mutex);
+		if (g_wt_ctx) {
+			qdf_runtime_pm_allow_suspend(
+						&g_wt_ctx->wondertap_rtpm_lock);
+			qdf_wake_lock_release(
+					&g_wt_ctx->wondertap_wakelock,
+					WIFI_POWER_EVENT_WAKELOCK_PASSTHRU);
+			qdf_wake_lock_destroy(&g_wt_ctx->wondertap_wakelock);
+			qdf_runtime_lock_deinit(&g_wt_ctx->wondertap_rtpm_lock);
+
+			qdf_event_destroy(&g_wt_ctx->wondertap_vdev_event);
+			qdf_mem_free(g_wt_ctx);
+			g_wt_ctx = NULL;
+		}
 	}
+
+	mutex_unlock(&g_wt_ctx_mutex);
 
 	hdd_release_rtnl_lock();
 	hdd_exit();

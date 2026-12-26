@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2015-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -342,11 +342,6 @@ static void hdd_soc_recovery_cleanup(void)
 	/* nothing to do if the soc is already unloaded */
 	if (hdd_ctx->driver_status == DRIVER_MODULES_CLOSED) {
 		hdd_info("Driver modules are already closed");
-		return;
-	}
-
-	if (cds_is_load_or_unload_in_progress()) {
-		hdd_info("Load/unload in progress, ignore SSR shutdown");
 		return;
 	}
 
@@ -1802,6 +1797,13 @@ static int wlan_hdd_runtime_suspend(struct device *dev)
 	if (status == QDF_STATUS_SUCCESS)
 		ucfg_dp_bus_bw_compute_timer_stop(hdd_ctx->psoc);
 
+	/*
+	 * Arm the TBTT-nack retry delay only after this suspend attempt
+	 * (and any WMI traffic it generated) has fully returned, so the
+	 * shortened delay is not immediately reset by that same attempt.
+	 */
+	ucfg_pmo_psoc_apply_tbtt_nack_rtpm_delay(hdd_ctx->psoc);
+
 	hdd_debug("Runtime suspend done result: %d", err);
 
 	return err;
@@ -2227,6 +2229,7 @@ wlan_hdd_pld_uevent(struct device *dev, struct pld_uevent_data *event_data)
 	case PLD_FW_DOWN:
 		hdd_debug("Received firmware down indication");
 		hdd_dump_log_buffer(NULL, NULL);
+		hif_set_target_access_allowed(false);
 		cds_set_target_ready(false);
 		cds_set_recovery_in_progress(true);
 		hdd_init_start_completion();
@@ -2284,11 +2287,13 @@ wlan_hdd_pld_uevent(struct device *dev, struct pld_uevent_data *event_data)
 		break;
 	case PLD_BUS_EVENT:
 		hdd_debug("Bus event received");
+		hif_set_target_access_allowed(false);
 
 		/* Currently only link_down and link_resume_fail taken care.
 		 * Need to extend event buffer to define more bus info,
 		 * if need later.
 		 */
+		cds_set_recovery_in_progress(true);
 		if (event_data->bus_data.etype == PLD_BUS_EVENT_PCIE_LINK_DOWN)
 			host_log_device_status(WLAN_STATUS_BUS_EXCEPTION);
 		if (event_data->bus_data.etype == PLD_BUS_EVENT_PCIE_LINK_RESUME_FAIL)

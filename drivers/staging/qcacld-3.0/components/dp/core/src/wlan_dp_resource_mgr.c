@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  * SPDX-License-Identifier: ISC
  */
 
@@ -15,6 +15,13 @@
 #include <cdp_txrx_cmn.h>
 #include <cdp_txrx_ctrl.h>
 #include "cfg_ucfg_api.h"
+#include <wlan_dp_api.h>
+
+/*DP resource MAP used in resource level selection*/
+static struct wlan_dp_resource_map dp_resource_map[] = {
+	{RESOURCE_LVL_1, RESOURCE_LVL_1_TPUT_MBPS, RESOURCE_LVL_1_RX_BUFFERS},
+	{RESOURCE_LVL_2, RESOURCE_LVL_2_TPUT_MBPS, RESOURCE_LVL_2_RX_BUFFERS},
+};
 
 static uint64_t
 wlan_dp_resource_mgr_phymode_to_tput(enum wlan_phymode phymode)
@@ -764,6 +771,11 @@ wlan_dp_resource_mgr_notify_ndp_channel_info(
 
 	qdf_spin_lock_bh(&rsrc_ctx->rsrc_mgr_lock);
 	priv_ctx = dp_get_peer_priv_obj(peer);
+	if (!priv_ctx) {
+		qdf_spin_unlock_bh(&rsrc_ctx->rsrc_mgr_lock);
+		dp_err("DP peer priv ctx not present");
+		return;
+	}
 	if (priv_ctx->vote_node) {
 		vote_node = priv_ctx->vote_node;
 		if (vote_node->phymode0 == mac0_phymode &&
@@ -854,6 +866,11 @@ wlan_dp_resource_mgr_phymode_update(struct wlan_objmgr_peer *peer, void *arg)
 
 	qdf_spin_lock_bh(&rsrc_ctx->rsrc_mgr_lock);
 	priv_ctx = dp_get_peer_priv_obj(vote_peer);
+	if (!priv_ctx) {
+		qdf_spin_unlock_bh(&rsrc_ctx->rsrc_mgr_lock);
+		dp_err("DP peer priv ctx not present");
+		return;
+	}
 	if (priv_ctx->vote_node) {
 		vote_node = priv_ctx->vote_node;
 		if (vote_node->phymode == vote_phymode) {
@@ -933,6 +950,11 @@ wlan_dp_resource_mgr_vote_node_free(struct wlan_objmgr_peer *peer)
 
 	qdf_spin_lock_bh(&rsrc_ctx->rsrc_mgr_lock);
 	priv_ctx = dp_get_peer_priv_obj(vote_peer);
+	if (!priv_ctx) {
+		qdf_spin_unlock_bh(&rsrc_ctx->rsrc_mgr_lock);
+		dp_err("DP peer priv ctx not present");
+		return;
+	}
 	if (priv_ctx->vote_node) {
 		vote_node = priv_ctx->vote_node;
 		if (opmode != QDF_NDI_MODE && vote_node->nan_vote) {
@@ -968,7 +990,7 @@ void wlan_dp_resource_mgr_notify_vdev_mac_id_migration(
 	enum QDF_OPMODE opmode = wlan_vdev_mlme_get_opmode(vdev);
 	struct wlan_dp_resource_vote_node *vote_node;
 	struct wlan_dp_peer_priv_context *priv_ctx;
-	struct wlan_objmgr_peer *peer;
+	struct wlan_objmgr_peer *peer, *next;
 	bool list_update = false;
 
 	if (!rsrc_ctx)
@@ -979,11 +1001,11 @@ void wlan_dp_resource_mgr_notify_vdev_mac_id_migration(
 		return;
 
 	qdf_spin_lock_bh(&rsrc_ctx->rsrc_mgr_lock);
-	wlan_objmgr_for_each_vdev_peer(vdev, peer) {
+	wlan_objmgr_for_each_vdev_peer(vdev, peer, next) {
 		wlan_objmgr_peer_get_ref(peer, WLAN_DP_ID);
 		/*If vote node is present then no active connection*/
 		priv_ctx = dp_get_peer_priv_obj(peer);
-		if (priv_ctx->vote_node) {
+		if (priv_ctx && priv_ctx->vote_node) {
 			dp_info("vote_node found for vdev_id:%u migration prev:%u new:%u",
 				wlan_vdev_get_id(vdev), old_mac_id, new_mac_id);
 			vote_node = priv_ctx->vote_node;

@@ -342,7 +342,7 @@ sap_process_avoid_ie(struct mac_context *mac_ctx,
 							 avoid_ch_ie->channel);
 			/*
 			 * Mark weight of these channel present in IE to MAX
-			 * so that ACS logic will to avoid thse channels
+			 * so that ACS logic will to avoid those channels
 			 */
 			for (i = 0; i < spect_info->num_ch; i++) {
 				if (spect_ch[i].chan_freq != chan_freq)
@@ -511,7 +511,7 @@ static bool sap_chan_sel_init(struct mac_context *mac,
 
 		if (!include_dfs_ch ||
 		    (sta_sap_scc_on_dfs_chnl_config_value ==
-				PM_STA_SAP_ON_DFS_MASTER_MODE_DISABLED &&
+				PM_STA_SAP_ON_DFS_MASTER_MODE_ENABLED &&
 		     !policy_mgr_is_sta_sap_scc(mac->psoc,
 						ch_info->chan_freq, true))) {
 			if (wlan_reg_is_dfs_for_freq(mac->pdev,
@@ -527,8 +527,9 @@ static bool sap_chan_sel_init(struct mac_context *mac,
 			}
 		}
 
-		if (!policy_mgr_is_sap_freq_allowed(mac->psoc,
-						    mode, *ch_list)) {
+		if (!policy_mgr_is_unsafe_freq_allowed(mac->psoc,
+						       sap_ctx->vdev_id,
+						       *ch_list)) {
 			if (sap_acs_is_puncture_applicable(sap_ctx->acs_cfg)) {
 				ch_support_puncture = true;
 				len += qdf_scnprintf(
@@ -998,6 +999,41 @@ static void sap_update_rssi_bsscount(struct sap_ch_info *ch_info,
 		case 7:
 			rsssi_effect = SAP_SUBBAND7_RSSI_EFFECT_PRIMARY;
 			break;
+		/* Since SAP_MIN_RSSI is -100, using the -80
+		 * offset for rest of the subbands.
+		 */
+		case -8:
+		case 8:
+			rsssi_effect = SAP_SUBBAND7_RSSI_EFFECT_PRIMARY;
+			break;
+		case -9:
+		case 9:
+			rsssi_effect = SAP_SUBBAND7_RSSI_EFFECT_PRIMARY;
+			break;
+		case -10:
+		case 10:
+			rsssi_effect = SAP_SUBBAND7_RSSI_EFFECT_PRIMARY;
+			break;
+		case -11:
+		case 11:
+			rsssi_effect = SAP_SUBBAND7_RSSI_EFFECT_PRIMARY;
+			break;
+		case -12:
+		case 12:
+			rsssi_effect = SAP_SUBBAND7_RSSI_EFFECT_PRIMARY;
+			break;
+		case -13:
+		case 13:
+			rsssi_effect = SAP_SUBBAND7_RSSI_EFFECT_PRIMARY;
+			break;
+		case -14:
+		case 14:
+			rsssi_effect = SAP_SUBBAND7_RSSI_EFFECT_PRIMARY;
+			break;
+		case -15:
+		case 15:
+			rsssi_effect = SAP_SUBBAND7_RSSI_EFFECT_PRIMARY;
+			break;
 		default:
 			rsssi_effect = 0;
 			break;
@@ -1129,6 +1165,42 @@ static void sap_interference_rssi_count_5G(struct sap_ch_info *spect_ch,
 		else if ((ch_freq0 - op_chan_freq) == -70)
 			offset = -7;
 		break;
+	case eHT_CHANNEL_WIDTH_320MHZ:
+		num_ch = 15;
+		if ((ch_freq0 - op_chan_freq) == 150)
+			offset = 1;
+		else if ((ch_freq0 - op_chan_freq) == 130)
+			offset = -1;
+		else if ((ch_freq0 - op_chan_freq) == 110)
+			offset = -2;
+		else if ((ch_freq0 - op_chan_freq) == 90)
+			offset = -3;
+		else if ((ch_freq0 - op_chan_freq) == 70)
+			offset = -4;
+		else if ((ch_freq0 - op_chan_freq) == 50)
+			offset = -5;
+		else if ((ch_freq0 - op_chan_freq) == 30)
+			offset = -6;
+		else if ((ch_freq0 - op_chan_freq) == 10)
+			offset = -7;
+		else if ((ch_freq0 - op_chan_freq) == -10)
+			offset = -8;
+		else if ((ch_freq0 - op_chan_freq) == -30)
+			offset = -9;
+		else if ((ch_freq0 - op_chan_freq) == -50)
+			offset = -10;
+		else if ((ch_freq0 - op_chan_freq) == -70)
+			offset = -11;
+		else if ((ch_freq0 - op_chan_freq) == -90)
+			offset = -12;
+		else if ((ch_freq0 - op_chan_freq) == -110)
+			offset = -13;
+		else if ((ch_freq0 - op_chan_freq) == -130)
+			offset = -14;
+		else if ((ch_freq0 - op_chan_freq) == -150)
+			offset = -15;
+		break;
+
 	default:
 		return;
 	}
@@ -1636,7 +1708,8 @@ static void sap_compute_spect_weight(struct sap_sel_ch_info *ch_info_params,
 	uint8_t *info;
 	struct chan_stats_weight_info weight_info;
 	uint8_t nf_cfg, chan_free_cfg, txpwr_range_cfg, txpwr_tput_cfg;
-	uint32_t weight_config, normalized_weight;
+	uint32_t weight_config, normalized_weight = 0;
+	uint8_t connected_vdev_id;
 
 	info = qdf_mem_malloc(SAP_MAX_CHANNEL_INFO_LOG);
 	if (!info)
@@ -1647,6 +1720,16 @@ static void sap_compute_spect_weight(struct sap_sel_ch_info *ch_info_params,
 	while (cur_lst) {
 		cur_node = qdf_container_of(cur_lst, struct scan_cache_node,
 					    node);
+		if (mac->pdev &&
+		    wlan_get_connected_vdev_by_bssid(
+				mac->pdev, cur_node->entry->bssid.bytes,
+				&connected_vdev_id)) {
+			qdf_list_peek_next(scan_list, cur_lst, &next_lst);
+			cur_lst = next_lst;
+			next_lst = NULL;
+			continue;
+		}
+
 		ch_info = ch_info_params->ch_info;
 		/* Defining the default values, so that any value will hold the default values */
 
@@ -2087,8 +2170,9 @@ sap_sort_chl_weight_80_mhz(struct mac_context *mac_ctx,
 			if (chan_info[j + i].valid)
 				has_valid = true;
 
-			if (!policy_mgr_is_sap_freq_allowed(mac_ctx->psoc, mode,
-							    chan_info[j + i].chan_freq))
+			if (!policy_mgr_is_unsafe_freq_allowed(mac_ctx->psoc,
+							       sap_ctx->vdev_id,
+						chan_info[j + i].chan_freq))
 				all_ch_safe = false;
 
 			is_acs_channel =
@@ -2299,8 +2383,9 @@ sap_sort_chl_weight_160_mhz(struct mac_context *mac_ctx,
 			if (chan_info[j + i].valid)
 				has_valid = true;
 
-			if (!policy_mgr_is_sap_freq_allowed(mac_ctx->psoc, mode,
-							    chan_info[j + i].chan_freq))
+			if (!policy_mgr_is_unsafe_freq_allowed(mac_ctx->psoc,
+							       sap_ctx->vdev_id,
+						chan_info[j + i].chan_freq))
 				all_ch_safe = false;
 
 			is_acs_channel = wlansap_is_channel_present_in_acs_list(
@@ -2344,6 +2429,56 @@ sap_sort_chl_weight_160_mhz(struct mac_context *mac_ctx,
 }
 
 #if defined(WLAN_FEATURE_11BE)
+/**
+ * sap_is_psc_channel_support_320_mhz() - Check if PSC channel supports 320 MHz
+ * @mac_ctx: Pointer to MAC context
+ * @sap_ctx: Pointer to SAP context
+ * @ch_freq: Channel frequency to check
+ * @pwr_type: 6 GHz power type (LPI/SP/VLP)
+ *
+ * This function checks whether a given channel frequency is a 6 GHz Preferred
+ * Scanning Channel (PSC) and whether it supports 320 MHz channel bandwidth.
+ * PSC channels are specific channels in the 6 GHz band that are preferred for
+ * initial scanning operations.
+ *
+ * Return: true if the channel is a 6 GHz PSC channel that supports 320 MHz
+ *         bandwidth, false otherwise
+ */
+static bool
+sap_is_psc_channel_support_320_mhz(struct mac_context *mac_ctx,
+				   struct sap_context *sap_ctx,
+				   qdf_freq_t ch_freq,
+				   enum supported_6g_pwr_types pwr_type)
+{
+	struct ch_params ch_params = {0};
+
+	if (!wlan_reg_is_6ghz_chan_freq(ch_freq) ||
+	    !wlan_reg_is_6ghz_psc_chan_freq(ch_freq))
+		return false;
+
+	if (!policy_mgr_is_unsafe_freq_allowed(mac_ctx->psoc,
+					       sap_ctx->vdev_id,
+					       ch_freq))
+		return false;
+
+	if (!wlansap_is_channel_present_in_acs_list(
+				ch_freq,
+				sap_ctx->acs_cfg->freq_list,
+				sap_ctx->acs_cfg->ch_list_count))
+		return false;
+
+	qdf_mem_zero(&ch_params, sizeof(ch_params));
+	ch_params.ch_width = CH_WIDTH_320MHZ;
+	sap_acs_set_puncture_support(sap_ctx, &ch_params);
+
+	wlan_reg_set_channel_params_for_pwrmode(mac_ctx->pdev,
+						ch_freq,
+						0, &ch_params,
+						pwr_type);
+
+	return (ch_params.ch_width == CH_WIDTH_320MHZ);
+}
+
 /**
  * sap_sort_chl_weight_320_mhz() - to sort the channels with the least weight
  * @mac_ctx: pointer to max context
@@ -2592,7 +2727,15 @@ sap_sort_chl_weight_320_mhz(struct mac_context *mac_ctx,
 			}
 
 			if (chan_info[j + i].num_bonded_pairs == 0) {
-				chan_info[j + i].weight =
+				if (chan_info[j + i].valid &&
+				    sap_is_psc_channel_support_320_mhz(
+					mac_ctx, sap_ctx,
+					chan_info[j + i].chan_freq,
+					supported_ap_pwr_type))
+					chan_info[j + i].weight =
+						combined_weight;
+				else
+					chan_info[j + i].weight =
 						SAP_ACS_WEIGHT_MAX * 16;
 				chan_info[j + i].weight_calc_done = true;
 			}
@@ -2600,8 +2743,9 @@ sap_sort_chl_weight_320_mhz(struct mac_context *mac_ctx,
 			if (chan_info[j + i].valid)
 				has_valid = true;
 
-			if (!policy_mgr_is_sap_freq_allowed(mac_ctx->psoc, mode,
-							    chan_info[j + i].chan_freq))
+			if (!policy_mgr_is_unsafe_freq_allowed(mac_ctx->psoc,
+							       sap_ctx->vdev_id,
+						chan_info[j + i].chan_freq))
 				all_ch_safe = false;
 
 			is_acs_channel = wlansap_is_channel_present_in_acs_list(
@@ -2988,8 +3132,9 @@ sap_sort_chl_weight_40_mhz(struct mac_context *mac_ctx,
 			if (chan_info[j + i].valid)
 				has_valid = true;
 
-			if (!policy_mgr_is_sap_freq_allowed(mac_ctx->psoc, mode,
-							    chan_info[j + i].chan_freq))
+			if (!policy_mgr_is_unsafe_freq_allowed(mac_ctx->psoc,
+							       sap_ctx->vdev_id,
+						chan_info[j + i].chan_freq))
 				all_ch_safe = false;
 
 			is_acs_channel = wlansap_is_channel_present_in_acs_list(
@@ -3136,7 +3281,7 @@ next_bw:
  *
  * Returns: true if non-overlapping (1, 6, 11) channel, false otherwise
  */
-static bool sap_is_ch_non_overlap(struct sap_context *sap_ctx, uint16_t ch)
+bool sap_is_ch_non_overlap(struct sap_context *sap_ctx, uint16_t ch)
 {
 	if (sap_ctx->enableOverLapCh)
 		return true;
@@ -3160,25 +3305,45 @@ sap_acs_next_lower_bandwidth(enum phy_ch_width ch_width)
 }
 
 /*
- * Consider 4 char for Freq, 6 for weight, 1 for space and 1 for EOS.
+ * Consider 4 char for Freq, 8 for weight, 1 for space and 1 for EOS.
  */
-#define SAP_SORTED_CHANNEL_INFO_LOG_LEN 12
+#define SAP_SORTED_CHANNEL_INFO_LOG_LEN 14
+uint8_t sap_get_bw_score_multiplier(enum phy_ch_width ch_width)
+{
+	switch (ch_width) {
+	case CH_WIDTH_320MHZ:
+		return 16;
+	case CH_WIDTH_160MHZ:
+	case CH_WIDTH_80P80MHZ:
+		return 8;
+	case CH_WIDTH_80MHZ:
+		return 4;
+	case CH_WIDTH_40MHZ:
+		return 2;
+	default:
+		return 1;
+	}
+}
 
-static void sap_dump_sorted_list(struct sap_sel_ch_info *ch_info)
+static void sap_dump_sorted_list(struct sap_sel_ch_info *ch_info,
+				 enum phy_ch_width cur_bw)
 {
 	uint32_t i;
 	struct sap_ch_info *chan_info = ch_info->ch_info;
 	uint8_t *info;
 	uint32_t len = 0;
+	uint8_t max_score_multiplyer = sap_get_bw_score_multiplier(cur_bw);
 
 	info = qdf_mem_malloc(SAP_MAX_CHANNEL_INFO_LOG);
 	if (!info)
 		return;
 
-	sap_nofl_debug("ACS sorted freq list: freq[weight]:");
+	sap_nofl_debug("ACS sorted freq list for width %d: freq[weight]:",
+		       cur_bw);
 	for (i = 0; i < ch_info->num_ch; i++) {
 		if (chan_info->valid &&
-		    chan_info->weight < SAP_ACS_WEIGHT_ADJUSTABLE) {
+		    chan_info->weight <
+		    (SAP_ACS_WEIGHT_ADJUSTABLE * max_score_multiplyer)) {
 			len += qdf_scnprintf(info + len,
 					     SAP_MAX_CHANNEL_INFO_LOG - len,
 					     "%d[%d] ",
@@ -3203,7 +3368,8 @@ static void sap_dump_sorted_list(struct sap_sel_ch_info *ch_info)
 QDF_STATUS
 sap_sort_channel_list(struct mac_context *mac_ctx, uint8_t vdev_id,
 		      qdf_list_t *ch_list, struct sap_sel_ch_info *ch_info,
-		      v_REGDOMAIN_t *domain, uint32_t *operating_band)
+		      v_REGDOMAIN_t *domain, uint32_t *operating_band,
+		      bool only_2g_freq)
 {
 	uint8_t country[CDS_COUNTRY_CODE_LEN + 1];
 	struct sap_context *sap_ctx;
@@ -3239,10 +3405,15 @@ sap_sort_channel_list(struct mac_context *mac_ctx, uint8_t vdev_id,
 
 	SET_ACS_BAND(op_band, sap_ctx);
 
+	/* for 2 GHz scan driver is considering bw 20 MHz only */
+	if (only_2g_freq) {
+		op_band = eCSR_DOT11_MODE_11g;
+		cur_bw = CH_WIDTH_20MHZ;
+	}
 	/* Sort the ch lst as per the computed weights, lesser weight first. */
 	sap_sort_chl_weight_all(mac_ctx, sap_ctx, ch_info, op_band,
 				reg_domain, &cur_bw);
-	sap_dump_sorted_list(ch_info);
+	sap_dump_sorted_list(ch_info, cur_bw);
 	sap_ctx->acs_cfg->ch_width = cur_bw;
 
 	if (domain)
@@ -3273,7 +3444,8 @@ uint32_t sap_select_channel(mac_handle_t mac_handle,
 	mac_ctx = MAC_CONTEXT(mac_handle);
 
 	status = sap_sort_channel_list(mac_ctx, sap_ctx->vdev_id, scan_list,
-				       spect_info, &domain, &operating_band);
+				       spect_info, &domain, &operating_band,
+				       false);
 	if (QDF_IS_STATUS_ERROR(status)) {
 		sap_err("vdev %d failed to sort sap channel list",
 			sap_ctx->vdev_id);

@@ -905,8 +905,8 @@ extract_all_stats_counts_tlv(wmi_unified_t wmi_handle, void *evt_buf,
 		(((uint64_t)ev->num_mib_extd_stats) *
 		 sizeof(wmi_mib_extd_stats));
 	if (param_buf->num_data != min_data_len) {
-		wmi_err("data len: %u isn't same as calculated: %llu",
-			 param_buf->num_data, min_data_len);
+		wmi_err_rl("data len: %u isn't same as calculated: %llu",
+			   param_buf->num_data, min_data_len);
 		return QDF_STATUS_E_FAULT;
 	}
 

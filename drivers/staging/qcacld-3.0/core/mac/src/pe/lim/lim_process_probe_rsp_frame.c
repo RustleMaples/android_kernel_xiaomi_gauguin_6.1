@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2011-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -118,7 +118,9 @@ lim_process_updated_ies_in_probe_rsp(struct mac_context *mac_ctx,
 
 		limGetQosMode(session_entry, &qos_enabled);
 		limGetWmeMode(session_entry, &wme_enabled);
-		pe_debug("wmeEdcaPresent: %d wme_enabled: %d edcaPresent: %d, qos_enabled: %d edcaParams.qosInfo.count: %d schObject.gLimEdcaParamSetCount: %d",
+		pe_debug("Vdev_id: %d mac: "QDF_MAC_ADDR_FMT" wmeEdcaPresent: %d wme_enabled: %d edcaPresent: %d, qos_enabled: %d edcaParams.qosInfo.count: %d schObject.gLimEdcaParamSetCount: %d",
+			 session_entry->vdev_id,
+			 QDF_MAC_ADDR_REF(session_entry->bssId),
 			 probe_rsp->wmeEdcaPresent, wme_enabled,
 			 probe_rsp->edcaPresent, qos_enabled,
 			 probe_rsp->edcaParams.qosInfo.count,
@@ -169,7 +171,7 @@ void lim_process_gen_probe_rsp_frame(struct mac_context *mac_ctx,
 	struct wlan_frame_hdr *header;
 	QDF_STATUS status;
 
-	if (!bcn_probe || len < sizeof(struct wlan_frame_hdr)) {
+	if (!bcn_probe || !len) {
 		pe_err("bcn_probe is null or invalid len %d", len);
 		return;
 	}
@@ -230,10 +232,13 @@ lim_update_mlo_mgr_prb_info(struct mac_context *mac_ctx,
 	if (QDF_IS_STATUS_ERROR(status))
 		pe_err("failed to add assoc link probe rsp %d freq %d", status,
 		       probe_rsp->chan_freq);
+	if (session_entry->curr_op_freq != probe_rsp->chan_freq)
+		pe_debug("probe_rsp->chan_freq %d curr_op_freq %d mismatching",
+			 probe_rsp->chan_freq, session_entry->curr_op_freq);
 
 	lim_update_mlo_mgr_info(mac_ctx, session_entry->vdev, mac_addr,
 				session_entry->lim_join_req->assoc_link_id,
-				probe_rsp->chan_freq);
+				session_entry->curr_op_freq);
 
 	link_info = mlo_mgr_get_ap_link_by_link_id(
 			session_entry->vdev->mlo_dev_ctx,
@@ -415,7 +420,8 @@ lim_process_probe_rsp_frame(struct mac_context *mac_ctx, uint8_t *rx_Packet_info
 					frame_len,
 					mac_ctx->lim.bss_rssi);
 
-	if (mlo_is_mld_sta(session_entry->vdev)) {
+	if (mlo_is_mld_sta(session_entry->vdev) &&
+	    wlan_cm_is_vdev_connected(session_entry->vdev)) {
 		cu_flag = false;
 		status = lim_get_bpcc_from_mlo_ie(probe_rsp, &bpcc);
 		if (QDF_IS_STATUS_SUCCESS(status)) {

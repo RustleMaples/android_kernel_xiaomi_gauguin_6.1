@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2011-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -685,7 +685,7 @@ static QDF_STATUS sme_rrm_scan_request_callback(struct mac_context *mac,
 
 	/*
 	 * Even if RRM scan response is received after roaming to different AP
-	 * the messege shall be posted to PE for rrm cleanup.
+	 * the message shall be posted to PE for rrm cleanup.
 	 */
 
 	freq_list = pSmeRrmContext->channelList.freq_list;
@@ -1418,9 +1418,7 @@ static QDF_STATUS sme_rrm_process_chan_load_req_ind(struct mac_context *mac,
 	sme_rrm_ctx->randnIntvl = QDF_MAX(chan_load->randomization_intv,
 			mac->rrm.rrmConfig.max_randn_interval);
 	sme_rrm_ctx->currentIndex = 0;
-	qdf_mem_copy((uint8_t *)&sme_rrm_ctx->duration,
-		     (uint8_t *)&chan_load->meas_duration,
-		     SIR_ESE_MAX_MEAS_IE_REQS);
+	sme_rrm_ctx->duration[0] = chan_load->meas_duration;
 	sme_rrm_ctx->measurement_type = RRM_CHANNEL_LOAD;
 	req_info = &sme_rrm_ctx->chan_load_req_info;
 	req_info->channel = chan_load->channel;

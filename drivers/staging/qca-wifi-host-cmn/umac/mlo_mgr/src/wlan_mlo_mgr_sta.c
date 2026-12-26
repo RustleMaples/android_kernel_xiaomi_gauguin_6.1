@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -387,6 +387,23 @@ int mlo_mgr_get_per_link_chan_info(struct wlan_objmgr_vdev *vdev, int link_id,
 
 	qdf_mem_copy(chan_info, ml_link_info->link_chan_info,
 		     sizeof(*chan_info));
+
+	return 0;
+}
+
+int mlo_mgr_set_per_link_chan_info(struct wlan_objmgr_vdev *vdev, int link_id,
+				   enum phy_ch_width ch_width)
+{
+	struct mlo_link_info *ml_link_info;
+
+	ml_link_info = mlo_mgr_get_ap_link_by_link_id(vdev->mlo_dev_ctx,
+						      link_id);
+	if (!ml_link_info) {
+		mlo_debug("ml_link_info null for link_id: %d", link_id);
+		return -EINVAL;
+	}
+
+	ml_link_info->link_chan_info->ch_width = ch_width;
 
 	return 0;
 }
@@ -828,7 +845,7 @@ mlo_update_connect_req_chan_info(struct wlan_cm_connect_req *req)
 
 static void
 mlo_prepare_and_send_connect(struct wlan_objmgr_vdev *vdev,
-			     struct mlo_partner_info ml_parnter_info,
+			     struct mlo_partner_info *ml_parnter_info,
 			     struct mlo_link_info link_info,
 			     struct wlan_ssid ssid,
 			     struct qdf_mac_addr *mld_addr)
@@ -861,7 +878,7 @@ mlo_prepare_and_send_connect(struct wlan_objmgr_vdev *vdev,
 	qdf_copy_macaddr(&req.bssid, &link_info.link_addr);
 	qdf_copy_macaddr(&req.bssid_hint, &link_info.link_addr);
 
-	qdf_mem_copy(&req.ml_parnter_info, &ml_parnter_info,
+	qdf_mem_copy(&req.ml_parnter_info, ml_parnter_info,
 		     sizeof(struct mlo_partner_info));
 
 	req.vdev_id = wlan_vdev_get_id(vdev);
@@ -1088,7 +1105,7 @@ static void mlo_send_link_connect(struct wlan_objmgr_vdev *vdev,
 		wlan_crypto_free_vdev_key(wlan_vdev_list[i]);
 		mlo_prepare_and_send_connect(
 				wlan_vdev_list[i],
-				*ml_parnter_info,
+				ml_parnter_info,
 				ml_parnter_info->partner_link_info[partner_idx],
 				ssid, &resp->mld_addr);
 		mlo_update_connected_links(wlan_vdev_list[i], 1);
@@ -1135,7 +1152,7 @@ static void mlo_send_link_connect(struct wlan_objmgr_vdev *vdev,
 							&ssid.length);
 						mlo_prepare_and_send_connect(
 							mlo_dev_ctx->wlan_vdev_list[i],
-							*ml_parnter_info,
+							ml_parnter_info,
 							ml_parnter_info->partner_link_info[j],
 							ssid, NULL);
 						mlo_dev_lock_release(mlo_dev_ctx);
@@ -1151,7 +1168,7 @@ static void mlo_send_link_connect(struct wlan_objmgr_vdev *vdev,
 
 void
 mlo_update_connected_links_bmap(struct wlan_mlo_dev_context *mlo_dev_ctx,
-				struct mlo_partner_info ml_parnter_info)
+				struct mlo_partner_info *ml_parnter_info)
 {
 	uint8_t i = 0;
 	uint8_t j = 0;
@@ -1165,9 +1182,9 @@ mlo_update_connected_links_bmap(struct wlan_mlo_dev_context *mlo_dev_ctx,
 		if (!mlo_dev_ctx->wlan_vdev_list[i])
 			continue;
 
-		for (j = 0; j < ml_parnter_info.num_partner_links; j++) {
+		for (j = 0; j < ml_parnter_info->num_partner_links; j++) {
 			if (wlan_vdev_get_link_id(mlo_dev_ctx->wlan_vdev_list[i]) ==
-			    ml_parnter_info.partner_link_info[j].link_id)
+			    ml_parnter_info->partner_link_info[j].link_id)
 				mlo_update_connected_links(
 					mlo_dev_ctx->wlan_vdev_list[i], 1);
 		}
@@ -1606,6 +1623,11 @@ void mlo_sta_link_connect_notify(struct wlan_objmgr_vdev *vdev,
 		return;
 	}
 
+	if (wlan_cm_is_link_add_connect_resp(rsp)) {
+		mlo_info("Skip for link_add connect request");
+		return;
+	}
+
 	if (mlo_sta_ignore_link_connect_fail(vdev))
 		return;
 
@@ -1647,7 +1669,7 @@ void mlo_sta_link_connect_notify(struct wlan_objmgr_vdev *vdev,
 			 */
 			mlo_update_connected_links(vdev, 1);
 			mlo_update_connected_links_bmap(mlo_dev_ctx,
-							rsp->ml_parnter_info);
+							&rsp->ml_parnter_info);
 		}
 		mlo_mgr_update_parnter_info(vdev, rsp);
 		mlo_send_link_connect(vdev, rsp);
@@ -2117,6 +2139,214 @@ void mlo_get_assoc_rsp(struct wlan_objmgr_vdev *vdev,
 	}
 }
 
+QDF_STATUS mlo_get_cache_link_assoc_rsp(struct wlan_objmgr_vdev *vdev,
+					uint8_t link_id,
+					struct element_info *link_assoc_rsp)
+{
+	struct wlan_mlo_dev_context *mlo_dev_ctx = vdev->mlo_dev_ctx;
+	struct wlan_mlo_sta *sta_ctx;
+	struct link_assoc_rsp_info *info;
+	uint8_t i;
+	QDF_STATUS status = QDF_STATUS_E_INVAL;
+
+	if (link_id == WLAN_INVALID_LINK_ID)
+		return QDF_STATUS_E_INVAL;
+
+	if (!mlo_dev_ctx) {
+		mlo_err("invalid mlo_dev_ctx");
+		return QDF_STATUS_E_INVAL;
+	}
+
+	mlo_dev_lock_acquire(mlo_dev_ctx);
+	if (!mlo_dev_ctx->sta_ctx) {
+		mlo_dev_lock_release(mlo_dev_ctx);
+		mlo_err("invalid sta_ctx");
+		return QDF_STATUS_E_INVAL;
+	}
+
+	sta_ctx = mlo_dev_ctx->sta_ctx;
+	for (i = 0; i < QDF_ARRAY_SIZE(sta_ctx->link_assoc_rsp_cache); i++) {
+		info = &sta_ctx->link_assoc_rsp_cache[i];
+		if (info->link_id != link_id)
+			continue;
+
+		if (!info->assoc_rsp.len || !info->assoc_rsp.ptr) {
+			mlo_debug("vdev %d link %d len %d in slot %d !",
+				  wlan_vdev_get_id(vdev), link_id,
+				  info->assoc_rsp.len, i);
+			break;
+		}
+		link_assoc_rsp->ptr =
+			qdf_mem_malloc(info->assoc_rsp.len);
+		if (!link_assoc_rsp->ptr)
+			break;
+		link_assoc_rsp->len = info->assoc_rsp.len;
+		qdf_mem_copy(link_assoc_rsp->ptr,
+			     info->assoc_rsp.ptr,
+			     info->assoc_rsp.len);
+		mlo_debug("vdev %d link %d get assc rsp len %d from slot %d",
+			  wlan_vdev_get_id(vdev), link_id,
+			  info->assoc_rsp.len, i);
+		status = QDF_STATUS_SUCCESS;
+		break;
+	}
+	mlo_dev_lock_release(mlo_dev_ctx);
+
+	return status;
+}
+
+QDF_STATUS mlo_free_cache_link_assoc_rsp(
+				struct wlan_objmgr_vdev *vdev,
+				uint8_t link_id)
+{
+	struct wlan_mlo_dev_context *mlo_dev_ctx = vdev->mlo_dev_ctx;
+	struct wlan_mlo_sta *sta_ctx;
+	struct link_assoc_rsp_info *info;
+	uint8_t i;
+
+	if (link_id == WLAN_INVALID_LINK_ID)
+		return QDF_STATUS_E_INVAL;
+
+	if (!mlo_dev_ctx) {
+		mlo_err("invalid mlo_dev_ctx");
+		return QDF_STATUS_E_INVAL;
+	}
+
+	mlo_dev_lock_acquire(mlo_dev_ctx);
+	if (!mlo_dev_ctx->sta_ctx) {
+		mlo_dev_lock_release(mlo_dev_ctx);
+		mlo_err("invalid sta_ctx");
+		return QDF_STATUS_E_INVAL;
+	}
+
+	sta_ctx = mlo_dev_ctx->sta_ctx;
+	for (i = 0; i < QDF_ARRAY_SIZE(sta_ctx->link_assoc_rsp_cache); i++) {
+		info = &sta_ctx->link_assoc_rsp_cache[i];
+		if (info->link_id != link_id)
+			continue;
+		info->link_id = WLAN_INVALID_LINK_ID;
+		if (info->assoc_rsp.ptr) {
+			qdf_mem_free(info->assoc_rsp.ptr);
+			info->assoc_rsp.ptr = NULL;
+		}
+		info->assoc_rsp.len = 0;
+		mlo_debug("vdev %d link %d free from slot %d",
+			  wlan_vdev_get_id(vdev), link_id, i);
+	}
+	mlo_dev_lock_release(mlo_dev_ctx);
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS mlo_update_cache_link_assoc_rsp(
+				struct wlan_objmgr_vdev *vdev,
+				uint8_t link_id,
+				struct element_info *assoc_rsp)
+{
+	struct wlan_mlo_dev_context *mlo_dev_ctx = vdev->mlo_dev_ctx;
+	struct wlan_mlo_sta *sta_ctx;
+	struct link_assoc_rsp_info *info;
+	uint8_t i;
+	int8_t free_slot = -1;
+
+	if (link_id == WLAN_INVALID_LINK_ID)
+		return QDF_STATUS_E_INVAL;
+
+	if (!mlo_dev_ctx) {
+		mlo_err("invalid mlo_dev_ctx");
+		return QDF_STATUS_E_INVAL;
+	}
+
+	mlo_dev_lock_acquire(mlo_dev_ctx);
+	if (!mlo_dev_ctx->sta_ctx) {
+		mlo_dev_lock_release(mlo_dev_ctx);
+		mlo_err("invalid sta_ctx");
+		return QDF_STATUS_E_INVAL;
+	}
+
+	sta_ctx = mlo_dev_ctx->sta_ctx;
+	for (i = 0; i < QDF_ARRAY_SIZE(sta_ctx->link_assoc_rsp_cache); i++) {
+		info = &sta_ctx->link_assoc_rsp_cache[i];
+		if (info->link_id == link_id)
+			break;
+		if (info->link_id == WLAN_INVALID_LINK_ID &&
+		    free_slot == -1) {
+			free_slot = i;
+			mlo_debug("find free slot %d", i);
+		}
+	}
+
+	if (i == QDF_ARRAY_SIZE(sta_ctx->link_assoc_rsp_cache) &&
+	    free_slot == -1) {
+		mlo_dev_lock_release(mlo_dev_ctx);
+		mlo_err("no free slot, link id %d", link_id);
+		return QDF_STATUS_E_INVAL;
+	}
+
+	if (i == QDF_ARRAY_SIZE(sta_ctx->link_assoc_rsp_cache)) {
+		i = free_slot;
+		info = &sta_ctx->link_assoc_rsp_cache[i];
+	}
+
+	if (info->assoc_rsp.ptr) {
+		qdf_mem_free(info->assoc_rsp.ptr);
+		info->assoc_rsp.ptr = NULL;
+	}
+	info->assoc_rsp.ptr = qdf_mem_malloc(assoc_rsp->len);
+	if (!info->assoc_rsp.ptr) {
+		mlo_dev_lock_release(mlo_dev_ctx);
+		mlo_err("no free mem, link id %d, len %d",
+			link_id, assoc_rsp->len);
+		return QDF_STATUS_E_INVAL;
+	}
+	wlan_vdev_get_bss_peer_mld_mac(vdev, &info->ap_mld_addr);
+	info->link_id = link_id;
+	info->assoc_rsp.len = assoc_rsp->len;
+	qdf_mem_copy(info->assoc_rsp.ptr, assoc_rsp->ptr,
+		     assoc_rsp->len);
+	mlo_debug("vdev %d link %d rsp len %d updated to slot %d ap mld " QDF_MAC_ADDR_FMT "",
+		  wlan_vdev_get_id(vdev), link_id,
+		  assoc_rsp->len, i,
+		  QDF_MAC_ADDR_REF(info->ap_mld_addr.bytes));
+	mlo_dev_lock_release(mlo_dev_ctx);
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS
+mlo_reset_cache_link_assoc_rsp(struct wlan_mlo_dev_context *mlo_dev_ctx)
+{
+	struct wlan_mlo_sta *sta_ctx;
+	struct link_assoc_rsp_info *info;
+	uint8_t i;
+
+	if (!mlo_dev_ctx) {
+		mlo_err("invalid mlo_dev_ctx");
+		return QDF_STATUS_E_INVAL;
+	}
+
+	mlo_dev_lock_acquire(mlo_dev_ctx);
+	if (!mlo_dev_ctx->sta_ctx) {
+		mlo_dev_lock_release(mlo_dev_ctx);
+		mlo_debug("sta_ctx not present");
+		return QDF_STATUS_E_INVAL;
+	}
+	mlo_debug("reset link assoc rsp cache");
+	sta_ctx = mlo_dev_ctx->sta_ctx;
+	for (i = 0; i < QDF_ARRAY_SIZE(sta_ctx->link_assoc_rsp_cache); i++) {
+		info = &sta_ctx->link_assoc_rsp_cache[i];
+		info->link_id = WLAN_INVALID_LINK_ID;
+		if (info->assoc_rsp.ptr) {
+			qdf_mem_free(info->assoc_rsp.ptr);
+			info->assoc_rsp.ptr = NULL;
+		}
+		info->assoc_rsp.len = 0;
+	}
+	mlo_dev_lock_release(mlo_dev_ctx);
+
+	return QDF_STATUS_SUCCESS;
+}
+
 QDF_STATUS mlo_sta_save_quiet_status(struct wlan_mlo_dev_context *mlo_dev_ctx,
 				     uint8_t link_id,
 				     bool quiet_status)
@@ -2326,6 +2556,11 @@ QDF_STATUS mlo_sta_handle_csa_standby_link(
 
 	mlo_mgr_update_csa_link_info(pdev, mlo_dev_ctx, csa_param, link_id);
 
+	/* sending csa event notification to userspace for standby link */
+	status = mlo_mgr_standby_link_csa_notify(&link_info->ap_link_addr);
+	if (QDF_IS_STATUS_ERROR(status))
+		return status;
+
 	params.link_id = link_info->link_id;
 	params.chan = qdf_mem_malloc(sizeof(struct wlan_channel));
 	if (!params.chan) {
@@ -2337,6 +2572,7 @@ QDF_STATUS mlo_sta_handle_csa_standby_link(
 				vdev,
 				(struct qdf_mac_addr *)&params.ap_mld_mac[0]);
 
+	params.op_code = MLO_LINK_BSS_OP_UPDATE;
 	params.chan->ch_freq = link_info->link_chan_info->ch_freq;
 	params.chan->ch_cfreq1 = link_info->link_chan_info->ch_cfreq1;
 	params.chan->ch_cfreq2 = link_info->link_chan_info->ch_cfreq2;
@@ -2381,6 +2617,35 @@ static void mlo_sta_handle_link_reconfig_standby_link(
 				vdev_mlme,
 				reconfig_info);
 	}
+}
+
+QDF_STATUS mlo_mgr_standby_link_csa_notify(
+			struct qdf_mac_addr *link_mac_address)
+{
+	struct mlo_mgr_context *g_mlo_ctx = wlan_objmgr_get_mlo_ctx();
+	QDF_STATUS status = QDF_STATUS_SUCCESS;
+	QDF_STATUS (*chan_switch_hdd_cb)(struct qdf_mac_addr *link_mac_address);
+
+	if (!g_mlo_ctx) {
+		mlo_err("mlo context is NULL");
+		return QDF_STATUS_E_NULL_VALUE;
+	}
+
+	chan_switch_hdd_cb =
+		g_mlo_ctx->osif_ops->mlo_mgr_osif_chan_switch_notification;
+	if (!chan_switch_hdd_cb) {
+		mlo_err("chan_switch_hdd_cb is NULL");
+		return QDF_STATUS_E_NULL_VALUE;
+	}
+
+	status = chan_switch_hdd_cb(link_mac_address);
+	if (QDF_IS_STATUS_ERROR(status)) {
+		mlo_err("Standby link csa notify to user space failed BSSID: "
+			QDF_MAC_ADDR_FMT,
+			QDF_MAC_ADDR_REF(link_mac_address->bytes));
+	}
+
+	return status;
 }
 #else
 static void mlo_sta_handle_link_reconfig_standby_link(
@@ -3142,7 +3407,8 @@ void
 wlan_mlo_send_vdev_pause(struct wlan_objmgr_psoc *psoc,
 			 struct wlan_objmgr_vdev *vdev,
 			 uint16_t session_id,
-			 uint16_t vdev_pause_dur)
+			 uint16_t vdev_pause_dur,
+			 enum mlo_vdev_pause_type type)
 {
 	struct wlan_lmac_if_mlo_tx_ops *mlo_tx_ops;
 	struct mlo_vdev_pause vdev_pause_info;
@@ -3161,6 +3427,7 @@ wlan_mlo_send_vdev_pause(struct wlan_objmgr_psoc *psoc,
 
 	vdev_pause_info.vdev_id = session_id;
 	vdev_pause_info.vdev_pause_duration = vdev_pause_dur;
+	vdev_pause_info.type = type;
 	status = mlo_tx_ops->send_vdev_pause(psoc, &vdev_pause_info);
 	if (QDF_IS_STATUS_ERROR(status))
 		mlo_err("Failed to send vdev pause to FW");
@@ -3239,4 +3506,149 @@ uint8_t mlo_get_sta_num_links(struct wlan_mlo_dev_context *mld_ctx)
 	return num_links;
 }
 #endif /* WLAN_FEATURE_11BE_MLO_ADV_FEATURE */
+
+uint8_t mlo_get_ml_links_info(struct wlan_objmgr_psoc *psoc,
+			      uint8_t vdev_id,
+			      struct ml_link_info *link_info)
+{
+	uint8_t i, num_links = 0;
+	struct mlo_link_info *link_i;
+	struct wlan_mlo_dev_context *mld_ctx;
+	struct wlan_objmgr_vdev *vdev;
+
+	vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc, vdev_id,
+						    WLAN_MLO_MGR_ID);
+	if (!vdev) {
+		mlo_err("invalid vdev for id %d", vdev_id);
+		return num_links;
+	}
+
+	if (!wlan_vdev_mlme_is_mlo_vdev(vdev))
+		goto rel_ref;
+
+	mld_ctx = vdev->mlo_dev_ctx;
+	if (!mld_ctx)
+		goto rel_ref;
+
+	for (i = 0; i < WLAN_MAX_ML_BSS_LINKS; i++) {
+		link_i = &mld_ctx->link_ctx->links_info[i];
+		if (qdf_is_macaddr_zero(&link_i->ap_link_addr) ||
+		    qdf_is_macaddr_zero(&link_i->link_addr))
+			continue;
+		link_info->vdev_id = link_i->vdev_id;
+		link_info->chan_freq = link_i->link_chan_info->ch_freq;
+		link_info->link_id = link_i->link_id;
+		link_info++;
+
+		num_links++;
+	}
+
+rel_ref:
+	wlan_objmgr_vdev_release_ref(vdev, WLAN_MLO_MGR_ID);
+
+	return num_links;
+}
+
+void
+mlo_mgr_flush_connected_profile_scan_entry(struct wlan_objmgr_vdev *vdev)
+{
+	struct wlan_objmgr_pdev *pdev;
+	struct scan_filter *filter;
+
+	if (!wlan_vdev_mlme_is_mlo_vdev(vdev))
+		return;
+
+	pdev = wlan_vdev_get_pdev(vdev);
+	if (!pdev)
+		return;
+
+	filter = qdf_mem_malloc(sizeof(*filter));
+	if (!filter)
+		return;
+
+	filter->num_of_ssid = 1;
+	wlan_vdev_mlme_get_ssid(vdev, filter->ssid_list[0].ssid,
+				&filter->ssid_list[0].length);
+	filter->flush_local_gen = 1;
+
+	wlan_scan_flush_results(pdev, filter);
+
+	qdf_mem_free(filter);
+}
+
+struct wlan_channel *
+mlo_get_standby_mlo_link_chan_in_freq_range(struct wlan_objmgr_psoc *psoc,
+					    enum QDF_OPMODE device_mode,
+					    qdf_freq_t start_freq,
+					    qdf_freq_t end_freq)
+{
+	struct wlan_objmgr_vdev *vdev;
+	struct wlan_mlo_dev_context *mlo_dev_ctx;
+	struct mlo_link_info *ml_link_info;
+	uint8_t vdev_id, link_iter;
+
+	/* Iterate through vdevs to find MLO adapters */
+	for (vdev_id = 0; vdev_id < WLAN_UMAC_PSOC_MAX_VDEVS; vdev_id++) {
+		vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc, vdev_id,
+							    WLAN_LEGACY_MAC_ID);
+		if (!vdev)
+			continue;
+
+		/* Check if this is an MLO vdev with matching device mode */
+		if (!wlan_vdev_mlme_is_mlo_vdev(vdev) ||
+		    vdev->vdev_mlme.vdev_opmode != device_mode) {
+			wlan_objmgr_vdev_release_ref(vdev, WLAN_LEGACY_MAC_ID);
+			continue;
+		}
+
+		/* Only consider standby links from connected STA vdevs */
+		if (device_mode == QDF_STA_MODE &&
+		    !wlan_cm_is_vdev_connected(vdev)) {
+			wlan_objmgr_vdev_release_ref(vdev, WLAN_LEGACY_MAC_ID);
+			continue;
+		}
+
+		/* Get MLO dev context */
+		mlo_dev_ctx = vdev->mlo_dev_ctx;
+		if (!mlo_dev_ctx || !mlo_dev_ctx->link_ctx) {
+			wlan_objmgr_vdev_release_ref(vdev, WLAN_LEGACY_MAC_ID);
+			continue;
+		}
+
+		/* Check all links for standby links */
+		ml_link_info = &mlo_dev_ctx->link_ctx->links_info[0];
+		for (link_iter = 0; link_iter < WLAN_MAX_ML_BSS_LINKS;
+		     link_iter++) {
+			/* Skip unconfigured links */
+			if (qdf_is_macaddr_zero(&ml_link_info->ap_link_addr)) {
+				ml_link_info++;
+				continue;
+			}
+
+			/* Check if this is a STANDBY link (no vdev_id) */
+			if (ml_link_info->vdev_id != WLAN_INVALID_VDEV_ID) {
+				ml_link_info++;
+				continue;
+			}
+
+			/* Check if standby link is in frequency range */
+			if (ml_link_info->link_chan_info &&
+			    ml_link_info->link_chan_info->ch_freq >=
+			    start_freq &&
+			    ml_link_info->link_chan_info->ch_freq <=
+			    end_freq) {
+				wlan_objmgr_vdev_release_ref(vdev,
+							     WLAN_LEGACY_MAC_ID);
+				return ml_link_info->link_chan_info;
+			}
+
+			ml_link_info++;
+		}
+
+		wlan_objmgr_vdev_release_ref(vdev, WLAN_LEGACY_MAC_ID);
+	}
+
+	return NULL;
+}
+
 #endif

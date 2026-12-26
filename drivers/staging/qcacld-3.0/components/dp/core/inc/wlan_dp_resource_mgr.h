@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * Copyright (c) 2024-2025 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: ISC
  */
 
@@ -19,7 +19,7 @@
 #define RESOURCE_LVL_2_TPUT_MBPS  5900
 
 #if defined(QCA_WIFI_WCN7750) || defined(QCA_WIFI_QCA6750) || \
-	defined(QCA_WIFI_WCN6450) || defined(QCA_WIFI_QCC2072)
+    defined(QCA_WIFI_WCN6450)
 #define MAX_MAC_RESOURCES 1
 /*RX buffers required in different resource levels*/
 #define RESOURCE_LVL_1_RX_BUFFERS (6 * 1024)
@@ -55,12 +55,6 @@ struct wlan_dp_resource_map {
 	enum wlan_dp_resource_level resource_level;
 	uint16_t max_tput;
 	uint16_t num_rx_buffers;
-};
-
-/*DP resource MAP used in resource level selection*/
-static struct wlan_dp_resource_map dp_resource_map[] = {
-	{RESOURCE_LVL_1, RESOURCE_LVL_1_TPUT_MBPS, RESOURCE_LVL_1_RX_BUFFERS},
-	{RESOURCE_LVL_2, RESOURCE_LVL_2_TPUT_MBPS, RESOURCE_LVL_2_RX_BUFFERS},
 };
 
 /**

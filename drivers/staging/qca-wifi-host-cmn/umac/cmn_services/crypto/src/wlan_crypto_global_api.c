@@ -60,8 +60,7 @@ const struct wlan_crypto_cipher *wlan_crypto_cipher_ops[WLAN_CRYPTO_CIPHER_MAX];
 
 bool is_valid_keyix(uint16_t keyix)
 {
-	if (keyix >= (WLAN_CRYPTO_MAXKEYIDX + WLAN_CRYPTO_MAXIGTKKEYIDX
-			+ WLAN_CRYPTO_MAXBIGTKKEYIDX))
+	if (keyix >= WLAN_CRYPTO_TOTAL_KEYIDX)
 		return 0;
 	else
 		return 1;
@@ -87,6 +86,58 @@ bool is_bigtk(uint16_t keyix)
 	else
 		return 1;
 }
+
+#ifdef QCA_MULTIPASS_SUPPORT
+bool is_vgtk(uint16_t keyix)
+{
+	if (keyix < WLAN_CRYPTO_VLAN_MIN_KEY_IDX)
+		return false;
+	if (keyix >= WLAN_CRYPTO_MAX_VLANKEYIX)
+		return false;
+	return true;
+}
+
+void
+wlan_crypto_save_vlan_key(struct wlan_crypto_keys *priv_key,
+			  uint8_t key_index,
+			  struct wlan_crypto_key *crypto_key)
+{
+	priv_key->vlan_key[key_index - WLAN_CRYPTO_VLAN_MIN_KEY_IDX] =
+		crypto_key;
+}
+
+struct wlan_crypto_key *
+wlan_crypto_get_vlan_key(struct wlan_crypto_keys *priv_key, uint8_t key_index)
+{
+	return priv_key->vlan_key[key_index - WLAN_CRYPTO_VLAN_MIN_KEY_IDX];
+}
+
+static struct wlan_crypto_key *
+wlan_crypto_del_vlan_key(struct wlan_crypto_keys *priv_key, uint8_t key_index)
+{
+	uint8_t idx = key_index - WLAN_CRYPTO_VLAN_MIN_KEY_IDX;
+	struct wlan_crypto_key *key = priv_key->vlan_key[idx];
+
+	priv_key->vlan_key[idx] = NULL;
+	return key;
+}
+
+void wlan_crypto_free_vlan_keys(struct wlan_crypto_keys *priv_key)
+{
+	uint8_t i;
+
+	for (i = 0; i < WLAN_CRYPTO_MAXVLANKEYIDX; i++) {
+		if (priv_key->vlan_key[i]) {
+			qdf_mem_free(priv_key->vlan_key[i]);
+			priv_key->vlan_key[i] = NULL;
+		}
+	}
+}
+#else
+static inline struct wlan_crypto_key *
+wlan_crypto_del_vlan_key(struct wlan_crypto_keys *priv_key,
+			 uint8_t key_index) { return NULL; }
+#endif /* QCA_MULTIPASS_SUPPORT */
 
 bool is_gtk(uint16_t keyix)
 {
@@ -332,18 +383,87 @@ int32_t wlan_crypto_get_peer_param(struct wlan_objmgr_peer *peer,
 qdf_export_symbol(wlan_crypto_get_peer_param);
 
 static
-QDF_STATUS wlan_crypto_del_pmksa(struct wlan_crypto_params *crypto_params,
+QDF_STATUS wlan_crypto_del_pmksa(struct wlan_objmgr_vdev *vdev,
+				 struct wlan_crypto_params *crypto_params,
 				 struct wlan_crypto_pmksa *pmksa);
 
+#if defined(WLAN_SAE_SINGLE_PMK) && defined(WLAN_FEATURE_ROAM_OFFLOAD)
+static inline bool
+wlan_crypto_get_single_pmk_supported(struct wlan_crypto_pmksa *pmksa)
+{
+	return pmksa->single_pmk_supported;
+}
+#else
+static inline bool
+wlan_crypto_get_single_pmk_supported(struct wlan_crypto_pmksa *pmksa)
+{
+	return false;
+}
+#endif
+
+/* Number of PMK bytes to dump for debug (avoids logging full key material) */
+#define WLAN_MAX_PMK_DUMP_BYTES 2
+
+#ifdef WLAN_FEATURE_PMKSA_DEBUG_DUMP
+/**
+ * wlan_crypto_dump_pmksa_table() - Dump all filled PMKSA cache entries
+ * @crypto_params: pointer to crypto params containing the PMKSA table
+ * @caller: label string identifying the call site (lookup/set/delete)
+ *
+ * Iterates through all WLAN_CRYPTO_MAX_PMKID slots and for each non-NULL
+ * entry prints: slot index, BSSID, pmk_len, single_pmk_supported, and a
+ * hex dump of the first WLAN_MAX_PMK_DUMP_BYTES bytes of the PMK.
+ *
+ * Compiled in only when WLAN_FEATURE_PMKSA_DEBUG_DUMP is defined;
+ * otherwise resolves to a no-op inline stub so all call sites remain
+ * unconditional.
+ */
+static void
+wlan_crypto_dump_pmksa_table(struct wlan_crypto_params *crypto_params,
+			     const char *caller)
+{
+	uint8_t i;
+	struct wlan_crypto_pmksa *pmksa;
+	bool single_pmk;
+
+	crypto_debug("PMKSA table dump [%s]:", caller);
+	for (i = 0; i < WLAN_CRYPTO_MAX_PMKID; i++) {
+		if (!crypto_params->pmksa[i])
+			continue;
+		pmksa = crypto_params->pmksa[i];
+		single_pmk = wlan_crypto_get_single_pmk_supported(pmksa);
+		crypto_debug("  [%d] BSSID=" QDF_MAC_ADDR_FMT
+			     " pmk_len:%d single_pmk:%d",
+			     i,
+			     QDF_MAC_ADDR_REF(pmksa->bssid.bytes),
+			     pmksa->pmk_len,
+			     single_pmk);
+		if (pmksa->pmk_len)
+			QDF_TRACE_HEX_DUMP(QDF_MODULE_ID_CRYPTO,
+					   QDF_TRACE_LEVEL_DEBUG,
+					   pmksa->pmk,
+					   QDF_MIN(pmksa->pmk_len,
+						   WLAN_MAX_PMK_DUMP_BYTES));
+	}
+}
+#else
+static inline void
+wlan_crypto_dump_pmksa_table(struct wlan_crypto_params *crypto_params,
+			     const char *caller)
+{
+}
+#endif
+
 static
-QDF_STATUS wlan_crypto_set_pmksa(struct wlan_crypto_params *crypto_params,
+QDF_STATUS wlan_crypto_set_pmksa(struct wlan_objmgr_vdev *vdev,
+				 struct wlan_crypto_params *crypto_params,
 				 struct wlan_crypto_pmksa *pmksa)
 {
 	uint8_t i, first_available_slot = 0;
 	bool slot_found = false;
 
-	/* Delete the old entry and then Add new entry */
-	wlan_crypto_del_pmksa(crypto_params, pmksa);
+	/* Delete the old entry for same BSSID, then add new entry */
+	wlan_crypto_del_pmksa(vdev, crypto_params, pmksa);
 
 	/* find the empty slot as duplicate is already deleted */
 	for (i = 0; i < WLAN_CRYPTO_MAX_PMKID; i++) {
@@ -361,19 +481,37 @@ QDF_STATUS wlan_crypto_set_pmksa(struct wlan_crypto_params *crypto_params,
 	crypto_params->pmksa[first_available_slot] = pmksa;
 	crypto_debug("PMKSA: Added the PMKSA entry at index=%d",
 		     first_available_slot);
+	wlan_crypto_dump_pmksa_table(crypto_params, "set_pmksa");
 
 	return QDF_STATUS_SUCCESS;
 }
 
 static
-QDF_STATUS wlan_crypto_del_pmksa(struct wlan_crypto_params *crypto_params,
+QDF_STATUS wlan_crypto_del_pmksa(struct wlan_objmgr_vdev *vdev,
+				 struct wlan_crypto_params *crypto_params,
 				 struct wlan_crypto_pmksa *pmksa)
 {
 	uint8_t i, j, valid_entries_in_table = 0;
 	bool match_found = false;
 	u8 del_pmk[MAX_PMK_LEN] = {0};
+	struct wlan_objmgr_psoc *psoc;
+	struct wlan_crypto_pmksa *tmp;
+	bool is_host_4way_hs_supported;
 
 	/* find slot with same bssid */
+	psoc = wlan_vdev_get_psoc(vdev);
+	if (!psoc) {
+		crypto_err("psoc is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+	is_host_4way_hs_supported =
+		wlan_psoc_nif_fw_ext2_cap_get(
+				psoc, WLAN_ROAM_4WAY_HS_OFFLOAD_DISABLE) ||
+		wlan_psoc_nif_fw_ext2_cap_get(
+				psoc, WLAN_ROAM_SKIP_PMK_MATCH_DELETE_SUPPORT);
+	crypto_debug("is_host_4way_hs_supported:%d",
+		     is_host_4way_hs_supported);
+
 	for (i = 0; i < WLAN_CRYPTO_MAX_PMKID; i++) {
 		if (!crypto_params->pmksa[i])
 			continue;
@@ -406,17 +544,22 @@ QDF_STATUS wlan_crypto_del_pmksa(struct wlan_crypto_params *crypto_params,
 			crypto_debug("PMKSA: Deleted PMKSA entry at index=%d",
 				     i);
 
-			/* Find and remove the entries matching the pmk */
-			for (j = 0; j < WLAN_CRYPTO_MAX_PMKID; j++) {
-				if (!crypto_params->pmksa[j])
-					continue;
-				if (crypto_params->pmksa[j]->pmk_len &&
-				    (!qdf_mem_cmp(crypto_params->pmksa[j]->pmk,
-				     del_pmk,
-				     crypto_params->pmksa[j]->pmk_len))) {
-					qdf_mem_zero(crypto_params->pmksa[j],
-					sizeof(struct wlan_crypto_pmksa));
-					qdf_mem_free(crypto_params->pmksa[j]);
+			/*
+			 * When host handles 4-way HS, PMK may be shared
+			 * across APs (OKC). Skip matching-PMK sweep to
+			 * avoid collateral deletes of valid peer entries.
+			 */
+			if (!is_host_4way_hs_supported) {
+				/* Remove entries matching the pmk */
+				for (j = 0; j < WLAN_CRYPTO_MAX_PMKID; j++) {
+					tmp = crypto_params->pmksa[j];
+					if (!tmp || !tmp->pmk_len)
+						continue;
+					if (qdf_mem_cmp(tmp->pmk, del_pmk,
+							tmp->pmk_len))
+						continue;
+					qdf_mem_zero(tmp, sizeof(*tmp));
+					qdf_mem_free(tmp);
 					crypto_params->pmksa[j] = NULL;
 					crypto_debug("PMKSA: Deleted PMKSA at idx=%d",
 						     j);
@@ -425,6 +568,7 @@ QDF_STATUS wlan_crypto_del_pmksa(struct wlan_crypto_params *crypto_params,
 			/* reset stored pmk */
 			qdf_mem_zero(del_pmk, MAX_PMK_LEN);
 
+			wlan_crypto_dump_pmksa_table(crypto_params, "del_pmksa");
 			return QDF_STATUS_SUCCESS;
 		}
 	}
@@ -440,6 +584,8 @@ QDF_STATUS wlan_crypto_pmksa_flush(struct wlan_crypto_params *crypto_params)
 {
 	uint8_t i;
 
+	wlan_crypto_dump_pmksa_table(crypto_params, "pre_flush_pmksa");
+
 	for (i = 0; i < WLAN_CRYPTO_MAX_PMKID; i++) {
 		if (!crypto_params->pmksa[i])
 			continue;
@@ -448,8 +594,6 @@ QDF_STATUS wlan_crypto_pmksa_flush(struct wlan_crypto_params *crypto_params)
 		qdf_mem_free(crypto_params->pmksa[i]);
 		crypto_params->pmksa[i] = NULL;
 	}
-
-	crypto_debug("Flushed the pmksa table");
 
 	return QDF_STATUS_SUCCESS;
 }
@@ -483,6 +627,7 @@ QDF_STATUS wlan_crypto_set_del_pmksa(struct wlan_objmgr_vdev *vdev,
 	}
 
 	crypto_params = &crypto_priv->crypto_params;
+
 	if (set) {
 		pmkid_cache = wlan_crypto_get_pmksa(vdev, &pmksa->bssid);
 		if (pmkid_cache && (pmksa->pmk_len &&
@@ -494,14 +639,16 @@ QDF_STATUS wlan_crypto_set_del_pmksa(struct wlan_objmgr_vdev *vdev,
 			return QDF_STATUS_E_EXISTS;
 		}
 
-		status = wlan_crypto_set_pmksa(crypto_params, pmksa);
+		status = wlan_crypto_set_pmksa(vdev, crypto_params, pmksa);
 		/* Set pmksa */
 	} else {
 		/* del pmksa */
 		if (!pmksa)
 			status = wlan_crypto_pmksa_flush(crypto_params);
 		else
-			status = wlan_crypto_del_pmksa(crypto_params, pmksa);
+			status = wlan_crypto_del_pmksa(vdev,
+						       crypto_params,
+						       pmksa);
 	}
 
 	return status;
@@ -653,11 +800,19 @@ wlan_crypto_get_pmksa(struct wlan_objmgr_vdev *vdev, struct qdf_mac_addr *bssid)
 			continue;
 		if (qdf_is_macaddr_equal(bssid,
 					 &crypto_params->pmksa[i]->bssid)) {
-			crypto_debug("PMKSA: Entry found at index %d", i);
+			crypto_debug("PMKSA: Entry found at index %d pmk_len:%d",
+				     i, crypto_params->pmksa[i]->pmk_len);
+			if (crypto_params->pmksa[i]->pmk_len)
+				QDF_TRACE_HEX_DUMP(QDF_MODULE_ID_CRYPTO,
+						   QDF_TRACE_LEVEL_DEBUG,
+						   crypto_params->pmksa[i]->pmk,
+						   QDF_MIN(crypto_params->pmksa[i]->pmk_len,
+							   WLAN_MAX_PMK_DUMP_BYTES));
 			return crypto_params->pmksa[i];
 		}
 	}
 
+	wlan_crypto_dump_pmksa_table(crypto_params, "get_pmksa_miss");
 	return NULL;
 }
 
@@ -804,10 +959,9 @@ QDF_STATUS wlan_crypto_setkey(struct wlan_objmgr_vdev *vdev,
 						| WLAN_CRYPTO_KEY_RECV);
 		}
 	} else {
-		if ((req_key->keyix >= WLAN_CRYPTO_MAX_VLANKEYIX)
-			&& (!IS_MGMT_CIPHER(req_key->type))) {
+		if (req_key->keyix >= WLAN_CRYPTO_MAXKEYIDX &&
+		    !IS_MGMT_CIPHER(req_key->type))
 			return QDF_STATUS_CRYPTO_INVALID_KEYID;
-		}
 
 		req_key->flags |= (WLAN_CRYPTO_KEY_XMIT
 					| WLAN_CRYPTO_KEY_RECV);
@@ -990,7 +1144,7 @@ QDF_STATUS wlan_crypto_setkey(struct wlan_objmgr_vdev *vdev,
 			uint16_t kid = req_key->keyix;
 			if (kid == WLAN_CRYPTO_KEYIX_NONE)
 				kid = 0;
-			if (kid >= WLAN_CRYPTO_MAX_VLANKEYIX) {
+			if (kid >= WLAN_CRYPTO_MAXKEYIDX) {
 				crypto_err("invalid keyid %d", kid);
 				status = QDF_STATUS_CRYPTO_INVALID_KEYID;
 				goto err;
@@ -1164,6 +1318,8 @@ struct wlan_crypto_key *wlan_crypto_vdev_getkey(struct wlan_objmgr_vdev *vdev,
 						- WLAN_CRYPTO_MAXIGTKKEYIDX];
 	else if (is_igtk(keyix))
 		key = priv_key->igtk_key[keyix - WLAN_CRYPTO_MAXKEYIDX];
+	else if (is_vgtk(keyix))
+		key = wlan_crypto_get_vlan_key(priv_key, keyix);
 	else
 		key = priv_key->key[keyix];
 
@@ -1203,6 +1359,8 @@ struct wlan_crypto_key *wlan_crypto_peer_getkey(struct wlan_objmgr_peer *peer,
 						- WLAN_CRYPTO_MAXIGTKKEYIDX];
 	else if (is_igtk(keyix))
 		key = priv_key->igtk_key[keyix - WLAN_CRYPTO_MAXKEYIDX];
+	else if (is_vgtk(keyix))
+		key = wlan_crypto_get_vlan_key(priv_key, keyix);
 	else
 		key = priv_key->key[keyix];
 
@@ -1415,17 +1573,22 @@ QDF_STATUS wlan_crypto_delkey(struct wlan_objmgr_vdev *vdev,
 		uint8_t igtk_idx = key_idx - WLAN_CRYPTO_MAXKEYIDX;
 		uint8_t bigtk_idx = igtk_idx - WLAN_CRYPTO_MAXIGTKKEYIDX;
 
-		if (!is_igtk(key_idx) && !(is_bigtk(key_idx))) {
-			crypto_err("igtk/bigtk key invalid keyid %d", key_idx);
+		if (!is_igtk(key_idx) && !(is_bigtk(key_idx)) &&
+		    !is_vgtk(key_idx)) {
+			crypto_err("igtk/bigtk/vgtk key invalid keyid %d",
+				   key_idx);
 			ret = QDF_STATUS_E_INVAL;
 			goto ret_rel_ref;
 		}
 		if (is_igtk(key_idx)) {
 			key = crypto_priv->crypto_key.igtk_key[igtk_idx];
 			crypto_priv->crypto_key.igtk_key[igtk_idx] = NULL;
-		} else {
+		} else if (is_bigtk(key_idx)) {
 			key = crypto_priv->crypto_key.bigtk_key[bigtk_idx];
 			crypto_priv->crypto_key.bigtk_key[bigtk_idx] = NULL;
+		} else {
+			key = wlan_crypto_del_vlan_key(&crypto_priv->crypto_key,
+						       key_idx);
 		}
 		if (key)
 			key->valid = 0;
@@ -1471,38 +1634,6 @@ ret_rel_ref:
 
 	return ret;
 }
-
-#ifdef CRYPTO_SET_KEY_CONVERGED
-static QDF_STATUS wlan_crypto_set_default_key(struct wlan_objmgr_vdev *vdev,
-					      uint8_t key_idx, uint8_t *macaddr)
-{
-	return QDF_STATUS_SUCCESS;
-}
-#else
-static QDF_STATUS wlan_crypto_set_default_key(struct wlan_objmgr_vdev *vdev,
-					      uint8_t key_idx, uint8_t *macaddr)
-{
-	struct wlan_objmgr_psoc *psoc;
-	struct wlan_lmac_if_tx_ops *tx_ops;
-
-	psoc = wlan_vdev_get_psoc(vdev);
-	if (!psoc) {
-		crypto_err("psoc is NULL");
-		return QDF_STATUS_E_INVAL;
-	}
-
-	tx_ops = wlan_psoc_get_lmac_if_txops(psoc);
-	if (!tx_ops) {
-		crypto_err("tx_ops is NULL");
-		return QDF_STATUS_E_INVAL;
-	}
-
-	if (WLAN_CRYPTO_TX_OPS_DEFAULTKEY(tx_ops))
-		WLAN_CRYPTO_TX_OPS_DEFAULTKEY(tx_ops)(vdev, key_idx, macaddr);
-
-	return QDF_STATUS_SUCCESS;
-}
-#endif
 
 QDF_STATUS wlan_crypto_default_key(struct wlan_objmgr_vdev *vdev,
 					uint8_t *macaddr,
@@ -1574,9 +1705,6 @@ QDF_STATUS wlan_crypto_default_key(struct wlan_objmgr_vdev *vdev,
 	if (!key->valid)
 		return QDF_STATUS_E_INVAL;
 
-	if (wlan_crypto_set_default_key(vdev, key_idx, macaddr) !=
-			QDF_STATUS_SUCCESS)
-		return QDF_STATUS_E_INVAL;
 	crypto_priv->crypto_key.def_tx_keyid = key_idx;
 
 	return QDF_STATUS_SUCCESS;
@@ -1967,7 +2095,8 @@ QDF_STATUS wlan_crypto_demic(struct wlan_objmgr_vdev *vdev,
 	return status;
 }
 
-bool wlan_crypto_vdev_is_pmf_enabled(struct wlan_objmgr_vdev *vdev)
+bool wlan_crypto_vdev_is_pmf_enabled(struct wlan_objmgr_vdev *vdev,
+				     uint8_t rsno_gen)
 {
 
 	struct wlan_crypto_comp_priv *crypto_priv;
@@ -1975,10 +2104,16 @@ bool wlan_crypto_vdev_is_pmf_enabled(struct wlan_objmgr_vdev *vdev)
 
 	if (!vdev)
 		return false;
-	vdev_crypto_params = wlan_crypto_vdev_get_comp_params(vdev,
-							&crypto_priv);
-	if (!crypto_priv) {
-		crypto_err("crypto_priv NULL");
+
+	if (rsno_gen)
+		vdev_crypto_params = wlan_crypto_vdev_get_rsno_crypto(vdev,
+								      rsno_gen);
+	else
+		vdev_crypto_params = wlan_crypto_vdev_get_comp_params(vdev,
+								&crypto_priv);
+
+	if (!vdev_crypto_params) {
+		crypto_err("ULL crypto params");
 		return false;
 	}
 
@@ -1992,7 +2127,8 @@ bool wlan_crypto_vdev_is_pmf_enabled(struct wlan_objmgr_vdev *vdev)
 	return false;
 }
 
-bool wlan_crypto_vdev_is_pmf_required(struct wlan_objmgr_vdev *vdev)
+bool wlan_crypto_vdev_is_pmf_required(struct wlan_objmgr_vdev *vdev,
+				      uint8_t rsno_gen)
 {
 	struct wlan_crypto_comp_priv *crypto_priv;
 	struct wlan_crypto_params *vdev_crypto_params;
@@ -2000,10 +2136,14 @@ bool wlan_crypto_vdev_is_pmf_required(struct wlan_objmgr_vdev *vdev)
 	if (!vdev)
 		return false;
 
-	vdev_crypto_params = wlan_crypto_vdev_get_comp_params(vdev,
-							      &crypto_priv);
-	if (!crypto_priv) {
-		crypto_err("crypto_priv NULL");
+	if (rsno_gen)
+		vdev_crypto_params = wlan_crypto_vdev_get_rsno_crypto(vdev,
+								      rsno_gen);
+	else
+		vdev_crypto_params = wlan_crypto_vdev_get_comp_params(vdev,
+								&crypto_priv);
+	if (!vdev_crypto_params) {
+		crypto_err("NULL crypto params");
 		return false;
 	}
 
@@ -2107,7 +2247,7 @@ wlan_crypto_is_store_in_psoc(struct wlan_objmgr_vdev *vdev)
 		wlan_vdev_mlme_get_opmode(vdev) == QDF_SAP_MODE) &&
 		((wlan_vdev_mlme_is_mlo_vdev(vdev) &&
 		  is_mlo_adv_enable()) ||
-		 wlan_crypto_vdev_is_pmf_enabled(vdev));
+		 wlan_crypto_vdev_is_pmf_enabled(vdev, 0));
 }
 
 /**
@@ -2493,7 +2633,7 @@ static int32_t wlan_crypto_rsn_cipher_to_suite(uint32_t cipher)
  * Convert an RSN key management/authentication algorithm
  * to an internal code.
  */
-static int32_t
+int32_t
 wlan_crypto_rsn_keymgmt_to_suite(uint32_t keymgmt)
 {
 	int32_t status = -1;
@@ -2712,7 +2852,8 @@ static int32_t wlan_crypto_rsn_suite_to_keymgmt(const uint8_t *sel)
 }
 
 QDF_STATUS wlan_crypto_wpaie_check(struct wlan_crypto_params *crypto_params,
-				   const uint8_t *frm)
+				   const uint8_t *frm,
+				   enum wlan_status_code *status_code)
 {
 	uint8_t len = frm[1];
 	int32_t w;
@@ -2725,52 +2866,72 @@ QDF_STATUS wlan_crypto_wpaie_check(struct wlan_crypto_params *crypto_params,
 	 */
 	SET_AUTHMODE(crypto_params, WLAN_CRYPTO_AUTH_WPA);
 
-	if (len < 14)
+	if (len < 14) {
+		if (status_code)
+			*status_code = STATUS_INVALID_IE;
 		return QDF_STATUS_E_INVAL;
+	}
 
 	frm += 6, len -= 4;
 
 	w = LE_READ_2(frm);
-	if (w != WPA_VERSION)
+	if (w != WPA_VERSION) {
+		if (status_code)
+			*status_code = STATUS_UNSUPPORTED_RSN_IE_VERSION;
 		return QDF_STATUS_E_INVAL;
+	}
 
 	frm += 2, len -= 2;
 
 	/* multicast/group cipher */
 	w = wlan_crypto_wpa_suite_to_cipher(frm);
-	if (w < 0)
+	if (w < 0) {
+		if (status_code)
+			*status_code = STATUS_GROUP_CIPHER_NOT_VALID;
 		return QDF_STATUS_E_INVAL;
+	}
 	SET_MCAST_CIPHER(crypto_params, w);
 	frm += 4, len -= 4;
 
 	/* unicast ciphers */
 	n = LE_READ_2(frm);
 	frm += 2, len -= 2;
-	if (len < n*4+2)
+	if (len < n * 4 + 2) {
+		if (status_code)
+			*status_code = STATUS_INVALID_IE;
 		return QDF_STATUS_E_INVAL;
+	}
 
 	for (; n > 0; n--) {
 		w = wlan_crypto_wpa_suite_to_cipher(frm);
-		if (w < 0)
-			return QDF_STATUS_E_INVAL;
-		SET_UCAST_CIPHER(crypto_params, w);
+		if (w >= 0)
+			SET_UCAST_CIPHER(crypto_params, w);
 		frm += 4, len -= 4;
 	}
 
-	if (!crypto_params->ucastcipherset)
+	if (!crypto_params->ucastcipherset) {
+		if (status_code)
+			*status_code = STATUS_PAIRWISE_CIPHER_NOT_VALID;
 		return QDF_STATUS_E_INVAL;
+	}
 
 	/* key management algorithms */
 	n = LE_READ_2(frm);
 	frm += 2, len -= 2;
-	if (len < n*4)
+	if (len < n * 4) {
+		if (status_code)
+			*status_code = STATUS_INVALID_IE;
 		return QDF_STATUS_E_INVAL;
+	}
 
 	w = 0;
 	for (; n > 0; n--) {
 		w = wlan_crypto_wpa_suite_to_keymgmt(frm);
-		if (w < 0)
+		if (w < 0) {
+			if (status_code)
+				*status_code = STATUS_AKMP_NOT_VALID;
 			return QDF_STATUS_E_INVAL;
+		}
 		SET_KEY_MGMT(crypto_params, w);
 		frm += 4, len -= 4;
 	}
@@ -2864,7 +3025,8 @@ wlan_crypto_get_ie_offset(const uint8_t **frm, uint8_t *len,
 }
 
 QDF_STATUS wlan_crypto_rsnie_check(struct wlan_crypto_params *crypto_params,
-				   const uint8_t *frm)
+				   const uint8_t *frm,
+				   enum wlan_status_code *status_code)
 {
 	uint8_t len = frm[1];
 	int32_t w;
@@ -2872,8 +3034,11 @@ QDF_STATUS wlan_crypto_rsnie_check(struct wlan_crypto_params *crypto_params,
 	QDF_STATUS status;
 
 	/* Check the length once for fixed parts: OUI, type & version */
-	if (len < 2)
+	if (len < 2) {
+		if (status_code)
+			*status_code = STATUS_INVALID_IE;
 		return QDF_STATUS_E_INVAL;
+	}
 
 	/* initialize crypto params */
 	qdf_mem_zero(crypto_params, sizeof(struct wlan_crypto_params));
@@ -2881,13 +3046,19 @@ QDF_STATUS wlan_crypto_rsnie_check(struct wlan_crypto_params *crypto_params,
 	SET_AUTHMODE(crypto_params, WLAN_CRYPTO_AUTH_RSNA);
 
 	status = wlan_crypto_get_ie_offset(&frm, &len, WLAN_ELEMID_RSN);
-	if (QDF_IS_STATUS_ERROR(status))
+	if (QDF_IS_STATUS_ERROR(status)) {
+		if (status_code)
+			*status_code = STATUS_INVALID_IE;
 		return status;
+	}
 
 	/* NB: iswapoui already validated the OUI and type */
 	w = LE_READ_2(frm);
-	if (w != RSN_VERSION)
+	if (w != RSN_VERSION) {
+		if (status_code)
+			*status_code = STATUS_UNSUPPORTED_RSN_IE_VERSION;
 		return QDF_STATUS_E_INVAL;
+	}
 
 	frm += 2, len -= 2;
 
@@ -2901,20 +3072,27 @@ QDF_STATUS wlan_crypto_rsnie_check(struct wlan_crypto_params *crypto_params,
 		SET_KEY_MGMT(crypto_params, WLAN_CRYPTO_KEY_MGMT_IEEE8021X);
 		return QDF_STATUS_SUCCESS;
 	} else if (len < 4) {
+		if (status_code)
+			*status_code = STATUS_INVALID_IE;
 		return QDF_STATUS_E_INVAL;
 	}
 
 	/* multicast/group cipher */
 	w = wlan_crypto_rsn_suite_to_cipher(frm);
-	if (w < 0)
+	if (w < 0) {
+		if (status_code)
+			*status_code = STATUS_GROUP_CIPHER_NOT_VALID;
 		return QDF_STATUS_E_INVAL;
-	else {
-		SET_MCAST_CIPHER(crypto_params, w);
-		frm += 4, len -= 4;
 	}
 
-	if (crypto_params->mcastcipherset == 0)
+	SET_MCAST_CIPHER(crypto_params, w);
+	frm += 4, len -= 4;
+
+	if (crypto_params->mcastcipherset == 0) {
+		if (status_code)
+			*status_code = STATUS_GROUP_CIPHER_NOT_VALID;
 		return QDF_STATUS_E_INVAL;
+	}
 
 	if (!len) {
 		/* default ucast cipher CCMP-128 */
@@ -2923,6 +3101,8 @@ QDF_STATUS wlan_crypto_rsnie_check(struct wlan_crypto_params *crypto_params,
 		SET_KEY_MGMT(crypto_params, WLAN_CRYPTO_KEY_MGMT_IEEE8021X);
 		return QDF_STATUS_SUCCESS;
 	} else if (len < 2) {
+		if (status_code)
+			*status_code = STATUS_INVALID_IE;
 		return QDF_STATUS_E_INVAL;
 	}
 
@@ -2930,8 +3110,11 @@ QDF_STATUS wlan_crypto_rsnie_check(struct wlan_crypto_params *crypto_params,
 	n = LE_READ_2(frm);
 	frm += 2, len -= 2;
 	if (n) {
-		if (len < n * 4)
+		if (len < n * 4) {
+			if (status_code)
+				*status_code = STATUS_INVALID_IE;
 			return QDF_STATUS_E_INVAL;
+		}
 
 		for (; n > 0; n--) {
 			w = wlan_crypto_rsn_suite_to_cipher(frm);
@@ -2944,14 +3127,19 @@ QDF_STATUS wlan_crypto_rsnie_check(struct wlan_crypto_params *crypto_params,
 		SET_UCAST_CIPHER(crypto_params, WLAN_CRYPTO_CIPHER_AES_CCM);
 	}
 
-	if (crypto_params->ucastcipherset == 0)
+	if (crypto_params->ucastcipherset == 0) {
+		if (status_code)
+			*status_code = STATUS_PAIRWISE_CIPHER_NOT_VALID;
 		return QDF_STATUS_E_INVAL;
+	}
 
 	if (!len) {
 		/* default key mgmt 8021x */
 		SET_KEY_MGMT(crypto_params, WLAN_CRYPTO_KEY_MGMT_IEEE8021X);
 		return QDF_STATUS_SUCCESS;
 	} else if (len < 2) {
+		if (status_code)
+			*status_code = STATUS_INVALID_IE;
 		return QDF_STATUS_E_INVAL;
 	}
 
@@ -2960,8 +3148,11 @@ QDF_STATUS wlan_crypto_rsnie_check(struct wlan_crypto_params *crypto_params,
 	frm += 2, len -= 2;
 
 	if (n) {
-		if (len < n * 4)
+		if (len < n * 4) {
+			if (status_code)
+				*status_code = STATUS_INVALID_IE;
 			return QDF_STATUS_E_INVAL;
+		}
 		akm_index = 0;
 		for (; n > 0; n--) {
 			w = wlan_crypto_rsn_suite_to_keymgmt(frm);
@@ -2979,14 +3170,19 @@ QDF_STATUS wlan_crypto_rsnie_check(struct wlan_crypto_params *crypto_params,
 		SET_KEY_MGMT(crypto_params, WLAN_CRYPTO_KEY_MGMT_IEEE8021X);
 	}
 
-	if (crypto_params->key_mgmt == 0)
+	if (crypto_params->key_mgmt == 0) {
+		if (status_code)
+			*status_code = STATUS_AKMP_NOT_VALID;
 		return QDF_STATUS_E_INVAL;
+	}
 
 	/* optional capabilities */
 	if (len >= 2) {
 		crypto_params->rsn_caps = LE_READ_2(frm);
 		frm += 2, len -= 2;
 	} else if (len && len < 2) {
+		if (status_code)
+			*status_code = STATUS_INVALID_IE;
 		return QDF_STATUS_E_INVAL;
 	}
 
@@ -2996,16 +3192,23 @@ QDF_STATUS wlan_crypto_rsnie_check(struct wlan_crypto_params *crypto_params,
 		n = LE_READ_2(frm);
 		frm += 2, len -= 2;
 		if (n && len) {
-			if (len >= n * PMKID_LEN)
+			if (len >= n * PMKID_LEN) {
 				frm += (n * PMKID_LEN), len -= (n * PMKID_LEN);
-			else
+			} else {
+				if (status_code)
+					*status_code = STATUS_INVALID_PMKID;
 				return QDF_STATUS_E_INVAL;
+			}
 		} else if (n && !len) {
+			if (status_code)
+				*status_code = STATUS_INVALID_IE;
 			return QDF_STATUS_E_INVAL;
 		}
 		/*TODO: Save pmkid in params for further reference */
 	} else if (len == 1) {
 		crypto_err("PMKID is truncated");
+		if (status_code)
+			*status_code = STATUS_INVALID_IE;
 		return QDF_STATUS_E_INVAL;
 	}
 
@@ -3018,9 +3221,17 @@ QDF_STATUS wlan_crypto_rsnie_check(struct wlan_crypto_params *crypto_params,
 		return QDF_STATUS_SUCCESS;
 	} else if (len < 4) {
 		crypto_err("Mgmt cipher is truncated");
+		if (status_code)
+			*status_code = STATUS_INVALID_IE;
 		return QDF_STATUS_E_INVAL;
 	}
 	w = wlan_crypto_rsn_suite_to_cipher(frm);
+	if (w < 0) {
+		if (status_code)
+			*status_code = STATUS_CIPHER_REJECTED_PER_POLICY;
+		return QDF_STATUS_E_INVAL;
+	}
+
 	frm += 4, len -= 4;
 	SET_MGMT_CIPHER(crypto_params, w);
 
@@ -3113,6 +3324,7 @@ static inline uint8_t *generate_pmkid(struct wlan_objmgr_vdev *vdev,
 {
 	int32_t random_pmkid;
 	uint8_t *pmkid_buf = NULL, *temp_ptr = NULL;
+	uint8_t zero_pmkid[PMKID_LEN] = {0};
 
 	random_pmkid = wlan_crypto_get_param(vdev,
 					     WLAN_CRYPTO_PARAM_RANDOM_PMKID);
@@ -3131,11 +3343,15 @@ static inline uint8_t *generate_pmkid(struct wlan_objmgr_vdev *vdev,
 	if (!pmksa && !random_pmkid)
 		return NULL;
 
-	if (pmksa)
+	if (pmksa && qdf_mem_cmp(pmksa->pmkid, zero_pmkid, PMKID_LEN))
 		*pmkid_cnt = 1;
 
 	*pmkid_cnt += random_pmkid;
 
+	if (*pmkid_cnt == 0) {
+		crypto_debug("vdev:%d PMKID is 0", vdev->vdev_objmgr.vdev_id);
+		return NULL;
+	}
 	if (*pmkid_cnt > 1)
 		crypto_debug("Appending %d PMKIDs to the RSN IE", *pmkid_cnt);
 
@@ -3147,7 +3363,7 @@ static inline uint8_t *generate_pmkid(struct wlan_objmgr_vdev *vdev,
 
 	temp_ptr = pmkid_buf;
 
-	if (pmksa) {
+	if (pmksa && qdf_mem_cmp(pmksa->pmkid, zero_pmkid, PMKID_LEN)) {
 		qdf_mem_copy(pmkid_buf, pmksa->pmkid, PMKID_LEN);
 		pmkid_buf += PMKID_LEN;
 	}
@@ -3167,18 +3383,30 @@ uint8_t *wlan_crypto_build_rsnie_with_pmksa(struct wlan_objmgr_vdev *vdev,
 	struct wlan_crypto_comp_priv *crypto_priv;
 	struct wlan_crypto_params *crypto_params;
 	uint8_t *rsn_pmkid = NULL, pmkid_cnt = 0;
+	struct wlan_crypto_pmksa *pmksa_ptr = pmksa;
+	int32_t akm;
 
-	if (!frm) {
+	if (!frm)
 		return NULL;
-	}
 
 	crypto_params = wlan_crypto_vdev_get_comp_params(vdev, &crypto_priv);
 
-	if (!crypto_params) {
+	if (!crypto_params)
 		return NULL;
+
+	akm = wlan_crypto_get_param(vdev, WLAN_CRYPTO_PARAM_KEY_MGMT);
+
+	/* Set pmksa_ptr to NULL if no valid pmksa or no lifetime configured */
+	if ((akm > 0 && WLAN_CRYPTO_IS_AKM_ENTERPRISE(akm)) &&
+	    (!pmksa || pmksa->pmk_lifetime == 0 ||
+	     pmksa->pmk_lifetime_threshold == 0)) {
+		pmksa_ptr = NULL;
+		crypto_debug("No valid PMKSA or lifetime not configured, using NULL");
 	}
 
-	rsn_pmkid = generate_pmkid(vdev, pmksa, &pmkid_cnt);
+	/* Call generate_pmkid only once with the determined pointer */
+	rsn_pmkid = generate_pmkid(vdev, pmksa_ptr, &pmkid_cnt);
+
 
 	*frm++ = WLAN_ELEMID_RSN;
 	*frm++ = 0;
@@ -3390,13 +3618,71 @@ uint8_t *wlan_crypto_build_rsnie(struct wlan_objmgr_vdev *vdev,
 	return wlan_crypto_build_rsnie_with_pmksa(vdev, iebuf, pmksa);
 }
 
-bool wlan_crypto_rsn_info(struct wlan_objmgr_vdev *vdev,
-				struct wlan_crypto_params *crypto_params)
+#ifdef WLAN_FEATURE_CHECK_RSN_BIP
+/**
+ * wlan_crypto_rsn_bip_mismatch() - function to check if bip of vdev and
+ * peer is match
+ * @vdev: vdev object
+ * @crypto_params: peer crypto parameters
+ * @rsno_gen: RSNO generation
+ *
+ * Return: true if rsn bip mismatch, otherwise false
+ */
+static bool
+wlan_crypto_rsn_bip_mismatch(struct wlan_objmgr_vdev *vdev,
+			     struct wlan_crypto_params *crypto_params,
+			     uint8_t rsno_gen)
 {
 	struct wlan_crypto_params *my_crypto_params;
+
 	my_crypto_params = wlan_crypto_vdev_get_crypto_params(vdev);
+	if (!my_crypto_params) {
+		crypto_debug("vdev crypto params is null");
+		return false;
+	}
+
+	/* Only check RSN case */
+	if (!AUTH_IS_RSNA(crypto_params) || !AUTH_IS_RSNA(my_crypto_params))
+		return false;
+
+	if (!wlan_crypto_vdev_is_pmf_required(vdev, rsno_gen))
+		return false;
+
+	if (MGMT_CIPHER_MATCH(my_crypto_params, crypto_params))
+		return false;
+
+	crypto_debug("PMF required, bip 0x%x mismatch with peer 0x%x",
+		     my_crypto_params->mgmtcipherset,
+		     crypto_params->mgmtcipherset);
+
+	return true;
+}
+#else
+static inline bool
+wlan_crypto_rsn_bip_mismatch(struct wlan_objmgr_vdev *vdev,
+			     struct wlan_crypto_params *crypto_params,
+			     uint8_t rsno_gen)
+{
+	return false;
+}
+#endif
+
+bool wlan_crypto_rsn_info(struct wlan_objmgr_vdev *vdev,
+			  struct wlan_crypto_params *crypto_params,
+			  enum wlan_status_code *status_code,
+			  uint8_t rsno_gen)
+{
+	struct wlan_crypto_params *my_crypto_params;
+
+	if (rsno_gen)
+		my_crypto_params = wlan_crypto_vdev_get_rsno_crypto(vdev,
+								    rsno_gen);
+	else
+		my_crypto_params = wlan_crypto_vdev_get_crypto_params(vdev);
 
 	if (!my_crypto_params) {
+		if (status_code)
+			*status_code = STATUS_UNSPECIFIED_FAILURE;
 		crypto_debug("vdev crypto params is NULL");
 		return false;
 	}
@@ -3405,6 +3691,8 @@ bool wlan_crypto_rsn_info(struct wlan_objmgr_vdev *vdev,
 	 * At least one must match with our unicast cipher
 	 */
 	if (!UCAST_CIPHER_MATCH(crypto_params, my_crypto_params)) {
+		if (status_code)
+			*status_code = STATUS_PAIRWISE_CIPHER_NOT_VALID;
 		crypto_debug("Unicast cipher match failed");
 		return false;
 	}
@@ -3412,6 +3700,8 @@ bool wlan_crypto_rsn_info(struct wlan_objmgr_vdev *vdev,
 	 * Check peer's group cipher is our enabled multicast cipher.
 	 */
 	if (!MCAST_CIPHER_MATCH(crypto_params, my_crypto_params)) {
+		if (status_code)
+			*status_code = STATUS_GROUP_CIPHER_NOT_VALID;
 		crypto_debug("Multicast cipher match failed");
 		return false;
 	}
@@ -3419,17 +3709,29 @@ bool wlan_crypto_rsn_info(struct wlan_objmgr_vdev *vdev,
 	 * Check peer's key management class set (PSK or UNSPEC)
 	 */
 	if (!KEY_MGMTSET_MATCH(crypto_params, my_crypto_params)) {
+		if (status_code)
+			*status_code = STATUS_AKMP_NOT_VALID;
 		crypto_debug("Key mgmt match failed");
 		return false;
 	}
-	if (wlan_crypto_vdev_is_pmf_required(vdev) &&
+	if (wlan_crypto_vdev_is_pmf_required(vdev, rsno_gen) &&
 	    !(crypto_params->rsn_caps & WLAN_CRYPTO_RSN_CAP_MFP_ENABLED)) {
+		if (status_code)
+			*status_code = STATUS_INVALID_RSN_IE_CAPAB;
 		crypto_debug("Peer is not PMF capable");
 		return false;
 	}
-	if (!wlan_crypto_vdev_is_pmf_enabled(vdev) &&
+	if (!wlan_crypto_vdev_is_pmf_enabled(vdev, rsno_gen) &&
 	    (crypto_params->rsn_caps & WLAN_CRYPTO_RSN_CAP_MFP_REQUIRED)) {
+		if (status_code)
+			*status_code = STATUS_INVALID_RSN_IE_CAPAB;
 		crypto_debug("Peer needs PMF, but vdev is not capable");
+		return false;
+	}
+
+	if (wlan_crypto_rsn_bip_mismatch(vdev, crypto_params, rsno_gen)) {
+		if (status_code)
+			*status_code = STATUS_CIPHER_REJECTED_PER_POLICY;
 		return false;
 	}
 
@@ -3624,6 +3926,18 @@ struct wlan_crypto_params *wlan_crypto_vdev_get_crypto_params(
 	struct wlan_crypto_comp_priv *crypto_priv;
 
 	return wlan_crypto_vdev_get_comp_params(vdev, &crypto_priv);
+}
+
+struct wlan_crypto_params *
+wlan_crypto_vdev_get_rsno_crypto(struct wlan_objmgr_vdev *vdev, uint8_t gen)
+{
+	struct wlan_crypto_comp_priv *crypto_priv;
+
+	crypto_priv = wlan_get_vdev_crypto_obj(vdev);
+	if (!crypto_priv || gen < RSNO_GEN_WIFI6 || gen > RSNO_GEN_WIFI7)
+		return NULL;
+
+	return &crypto_priv->rsno_crypto[gen - RSNO_GEN_WIFI6];
 }
 
 struct wlan_crypto_params *wlan_crypto_peer_get_crypto_params(
@@ -4138,7 +4452,8 @@ void wlan_crypto_restore_keys(struct wlan_objmgr_vdev *vdev)
 
 QDF_STATUS
 wlan_get_crypto_params_from_rsn_ie(struct wlan_crypto_params *crypto_params,
-				   const uint8_t *ie_ptr, uint16_t ie_len)
+				   const uint8_t *ie_ptr, uint16_t ie_len,
+				   enum wlan_status_code *status_code)
 {
 	const uint8_t *rsn_ie = NULL;
 	QDF_STATUS status;
@@ -4147,10 +4462,12 @@ wlan_get_crypto_params_from_rsn_ie(struct wlan_crypto_params *crypto_params,
 	rsn_ie = wlan_get_rsn_data_from_ie_ptr(ie_ptr, ie_len);
 	if (!rsn_ie) {
 		crypto_debug("RSN IE not present");
+		if (status_code)
+			*status_code = STATUS_UNSPECIFIED_FAILURE;
 		return QDF_STATUS_E_INVAL;
 	}
 
-	status = wlan_crypto_rsnie_check(crypto_params, rsn_ie);
+	status = wlan_crypto_rsnie_check(crypto_params, rsn_ie, status_code);
 	if (QDF_STATUS_SUCCESS != status) {
 		crypto_err("RSN IE check failed");
 		return status;
@@ -4160,8 +4477,42 @@ wlan_get_crypto_params_from_rsn_ie(struct wlan_crypto_params *crypto_params,
 }
 
 QDF_STATUS
+wlan_get_crypto_params_from_mrsno_ie(struct wlan_crypto_params *crypto_params,
+				     const uint8_t *ie_ptr, uint16_t ie_len,
+				     uint8_t rsno_gen)
+{
+	const uint8_t *rsn_ie = NULL;
+	QDF_STATUS status;
+
+	qdf_mem_zero(crypto_params, sizeof(struct wlan_crypto_params));
+
+	if (rsno_gen == RSNO_GEN_WIFI7)
+		rsn_ie = wlan_get_vendor_ie_ptr_from_oui(RSNO_OUI_WIFI7_RSN,
+							 RSNO_OUI_SIZE,
+							 ie_ptr, ie_len);
+	else if (rsno_gen == RSNO_GEN_WIFI6)
+		rsn_ie = wlan_get_vendor_ie_ptr_from_oui(RSNO_OUI_WIFI6_RSN,
+							 RSNO_OUI_SIZE,
+							 ie_ptr, ie_len);
+	else
+		return QDF_STATUS_E_FAILURE;
+
+	if (!rsn_ie)
+		return QDF_STATUS_E_INVAL;
+
+	status = wlan_crypto_rsnie_check(crypto_params, rsn_ie, NULL);
+	if (QDF_IS_STATUS_ERROR(status)) {
+		crypto_err("MRSNO crypto generation failed");
+		return status;
+	}
+
+	return QDF_STATUS_SUCCESS;
+}
+
+QDF_STATUS
 wlan_get_crypto_params_from_wpa_ie(struct wlan_crypto_params *crypto_params,
-				   const uint8_t *ie_ptr, uint16_t ie_len)
+				   const uint8_t *ie_ptr, uint16_t ie_len,
+				   enum wlan_status_code *status_code)
 {
 	const uint8_t *wpa_ie = NULL;
 	uint32_t wpa_oui;
@@ -4174,10 +4525,12 @@ wlan_get_crypto_params_from_wpa_ie(struct wlan_crypto_params *crypto_params,
 						 WLAN_OUI_SIZE, ie_ptr, ie_len);
 	if (!wpa_ie) {
 		crypto_debug("WPA IE not present");
+		if (status_code)
+			*status_code = STATUS_UNSPECIFIED_FAILURE;
 		return QDF_STATUS_E_INVAL;
 	}
 
-	status = wlan_crypto_wpaie_check(crypto_params, wpa_ie);
+	status = wlan_crypto_wpaie_check(crypto_params, wpa_ie, status_code);
 	if (QDF_STATUS_SUCCESS != status) {
 		crypto_err("WPA IE check failed");
 		return status;
@@ -4211,43 +4564,44 @@ wlan_get_crypto_params_from_wapi_ie(struct wlan_crypto_params *crypto_params,
 }
 #endif
 
-bool wlan_crypto_check_rsn_match(struct wlan_objmgr_psoc *psoc,
-				 uint8_t vdev_id, uint8_t *ie_ptr,
-				 uint16_t ie_len, struct wlan_crypto_params *
-				 peer_crypto_params)
+QDF_STATUS
+wlan_crypto_check_rsn_match(struct wlan_objmgr_vdev *vdev,
+			    uint8_t *ie_ptr, uint16_t ie_len,
+			    struct wlan_crypto_params *peer_crypto_params,
+			    enum wlan_status_code *status_code,
+			    uint8_t rsno_gen)
 {
-	struct wlan_objmgr_vdev *vdev;
 	bool match = true;
 	QDF_STATUS status;
 
-	if (!psoc) {
-		crypto_err("PSOC is NULL");
-		return false;
+	if (!vdev) {
+		crypto_err("vdev is NULL");
+		if (status_code)
+			*status_code = STATUS_UNSPECIFIED_FAILURE;
+		return QDF_STATUS_E_NULL_VALUE;
 	}
 	status = wlan_get_crypto_params_from_rsn_ie(peer_crypto_params,
-						    ie_ptr, ie_len);
-	if (QDF_STATUS_SUCCESS != status) {
+						    ie_ptr, ie_len,
+						    status_code);
+	if (QDF_IS_STATUS_ERROR(status)) {
 		crypto_err("get crypto prarams from RSN IE failed");
-		return false;
-	}
-	vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc, vdev_id,
-						    WLAN_CRYPTO_ID);
-	if (!vdev) {
-		crypto_err("vdev is NULL");
-		return false;
+		return status;
 	}
 
-	match = wlan_crypto_rsn_info(vdev, peer_crypto_params);
+	match = wlan_crypto_rsn_info(vdev, peer_crypto_params,
+				     status_code, rsno_gen);
+	if (!match)
+		status = QDF_STATUS_E_FAILURE;
 
-	wlan_objmgr_vdev_release_ref(vdev, WLAN_CRYPTO_ID);
-
-	return match;
+	return status;
 }
 
-bool wlan_crypto_check_wpa_match(struct wlan_objmgr_psoc *psoc,
-				 uint8_t vdev_id, uint8_t *ie_ptr,
-				 uint16_t ie_len, struct wlan_crypto_params *
-				 peer_crypto_params)
+QDF_STATUS
+wlan_crypto_check_wpa_match(struct wlan_objmgr_psoc *psoc,
+			    uint8_t vdev_id, uint8_t *ie_ptr,
+			    uint16_t ie_len,
+			    struct wlan_crypto_params *peer_crypto_params,
+			    enum wlan_status_code *status_code)
 {
 	struct wlan_objmgr_vdev *vdev;
 	bool match = true;
@@ -4255,28 +4609,34 @@ bool wlan_crypto_check_wpa_match(struct wlan_objmgr_psoc *psoc,
 
 	if (!psoc) {
 		crypto_err("PSOC is NULL");
-		return false;
+		if (status_code)
+			*status_code = STATUS_UNSPECIFIED_FAILURE;
+		return QDF_STATUS_E_NULL_VALUE;
 	}
 	vdev = wlan_objmgr_get_vdev_by_id_from_psoc(psoc, vdev_id,
 						    WLAN_CRYPTO_ID);
 	if (!vdev) {
 		crypto_err("vdev is NULL");
-		return false;
+		if (status_code)
+			*status_code = STATUS_UNSPECIFIED_FAILURE;
+		return QDF_STATUS_E_NULL_VALUE;
 	}
 
 	status = wlan_get_crypto_params_from_wpa_ie(peer_crypto_params,
-						    ie_ptr, ie_len);
-	if (QDF_STATUS_SUCCESS != status) {
+						    ie_ptr, ie_len,
+						    status_code);
+	if (QDF_IS_STATUS_ERROR(status)) {
 		crypto_err("get crypto prarams from WPA IE failed");
-		match = false;
 		goto send_res;
 	}
-	match = wlan_crypto_rsn_info(vdev, peer_crypto_params);
+	match = wlan_crypto_rsn_info(vdev, peer_crypto_params, status_code, 0);
+	if (!match)
+		status = QDF_STATUS_E_FAILURE;
 
 send_res:
 	wlan_objmgr_vdev_release_ref(vdev, WLAN_CRYPTO_ID);
 
-	return match;
+	return status;
 }
 
 
@@ -4328,6 +4688,52 @@ wlan_crypto_parse_rsnxe_ie(const uint8_t *rsnxe_ie, uint8_t *cap_len)
 	return ie;
 }
 
+QDF_STATUS wlan_set_crypto_params_from_mrsno(struct wlan_objmgr_vdev *vdev,
+					     uint8_t *ie_ptr, uint16_t ie_len)
+{
+	struct wlan_crypto_params crypto_params;
+	QDF_STATUS status;
+	struct wlan_crypto_params *vdev_crypto_params;
+	struct wlan_crypto_comp_priv *crypto_priv;
+
+	if (!vdev) {
+		crypto_err("VDEV is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	if (!ie_ptr) {
+		crypto_err("IE ptr is NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	crypto_priv = (struct wlan_crypto_comp_priv *)
+				wlan_get_vdev_crypto_obj(vdev);
+	if (!crypto_priv) {
+		crypto_err("crypto_priv NULL");
+		return QDF_STATUS_E_FAILURE;
+	}
+
+	vdev_crypto_params = &crypto_priv->rsno_crypto[0];
+	status = wlan_get_crypto_params_from_mrsno_ie(&crypto_params,
+						      ie_ptr, ie_len,
+						      RSNO_GEN_WIFI6);
+	if (QDF_IS_STATUS_SUCCESS(status))
+		wlan_crypto_merge_prarams(vdev_crypto_params, &crypto_params);
+	else
+		crypto_err("Parsing of RSNO1 failed");
+
+	vdev_crypto_params = &crypto_priv->rsno_crypto[1];
+	status = wlan_get_crypto_params_from_mrsno_ie(&crypto_params,
+						      ie_ptr, ie_len,
+						      RSNO_GEN_WIFI7);
+	if (QDF_IS_STATUS_SUCCESS(status))
+		wlan_crypto_merge_prarams(vdev_crypto_params, &crypto_params);
+	else
+		crypto_err("Parsing of RSNO2 failed");
+
+	return QDF_STATUS_SUCCESS;
+}
+
 QDF_STATUS wlan_set_vdev_crypto_params_from_ie(struct wlan_objmgr_vdev *vdev,
 					       uint8_t *ie_ptr,
 					       uint16_t ie_len)
@@ -4360,14 +4766,15 @@ QDF_STATUS wlan_set_vdev_crypto_params_from_ie(struct wlan_objmgr_vdev *vdev,
 
 	wlan_crypto_reset_prarams(vdev_crypto_params);
 	status = wlan_get_crypto_params_from_rsn_ie(&crypto_params,
-						    ie_ptr, ie_len);
+						    ie_ptr, ie_len, NULL);
 	if (QDF_IS_STATUS_SUCCESS(status))
 		wlan_crypto_merge_prarams(vdev_crypto_params, &crypto_params);
 	else
 		send_fail = true;
 
 	status = wlan_get_crypto_params_from_wpa_ie(&crypto_params,
-						    ie_ptr, ie_len);
+						    ie_ptr, ie_len,
+						    NULL);
 	if (QDF_IS_STATUS_SUCCESS(status)) {
 		wlan_crypto_merge_prarams(vdev_crypto_params, &crypto_params);
 		send_fail = false;
@@ -4477,7 +4884,6 @@ wlan_crypto_key_mgmt wlan_crypto_get_secure_akm_available(uint32_t akm)
 		return WLAN_CRYPTO_KEY_MGMT_MAX;
 }
 
-#ifdef CRYPTO_SET_KEY_CONVERGED
 QDF_STATUS wlan_crypto_validate_key_params(enum wlan_crypto_cipher_type cipher,
 					   uint8_t key_index, uint8_t key_len,
 					   uint8_t seq_len)
@@ -4490,11 +4896,25 @@ QDF_STATUS wlan_crypto_validate_key_params(enum wlan_crypto_cipher_type cipher,
 		crypto_err("Invalid Cipher %d", cipher);
 		return QDF_STATUS_E_INVAL;
 	}
-	if ((!(cipher == WLAN_CRYPTO_CIPHER_AES_CMAC ||
-	       cipher == WLAN_CRYPTO_CIPHER_AES_CMAC_256 ||
-	       cipher == WLAN_CRYPTO_CIPHER_AES_GMAC ||
-	       cipher == WLAN_CRYPTO_CIPHER_AES_GMAC_256)) &&
-	    (key_index >= WLAN_CRYPTO_MAXKEYIDX)) {
+	if (is_vgtk(key_index)) {
+		/*
+		 * Slots WLAN_CRYPTO_VLAN_MIN_KEY_IDX(8) to
+		 * WLAN_CRYPTO_MAX_VLANKEYIX(16) - 1 hold the per-VLAN group
+		 * keys of a multipass SAP; is_vgtk() bounds the index to that
+		 * range. These are data keys, so a BIP cipher here would be
+		 * routed into vlan_key[] by wlan_crypto_save_key().
+		 */
+		if (IS_MGMT_CIPHER(cipher)) {
+			crypto_err("MGMT cipher %d invalid at VLAN key idx %d",
+				   cipher, key_index);
+			return QDF_STATUS_E_INVAL;
+		}
+	} else if (!IS_MGMT_CIPHER(cipher) &&
+		   key_index >= WLAN_CRYPTO_MAXKEYIDX) {
+		/*
+		 * The remaining slots at or above WLAN_CRYPTO_MAXKEYIDX are
+		 * IGTK(4-5)/BIGTK(6-7) and accept only a BIP cipher.
+		 */
 		crypto_err("Invalid key index %d for cipher %d",
 			   key_index, cipher);
 		return QDF_STATUS_E_INVAL;
@@ -4657,8 +5077,8 @@ QDF_STATUS wlan_crypto_save_key(struct wlan_objmgr_vdev *vdev,
 	}
 
 	if (wlan_crypto_is_store_in_psoc(vdev)) {
-		wlan_crypto_save_key_at_psoc(vdev, peer_mac,
-					     key_index, crypto_key);
+		return wlan_crypto_save_key_at_psoc(vdev, peer_mac,
+						    key_index, crypto_key);
 	} else {
 		priv_key = &crypto_priv->crypto_key;
 		if (key_index < WLAN_CRYPTO_MAXKEYIDX) {
@@ -4669,12 +5089,24 @@ QDF_STATUS wlan_crypto_save_key(struct wlan_objmgr_vdev *vdev,
 			priv_key->def_igtk_tx_keyid =
 				key_index - WLAN_CRYPTO_MAXKEYIDX;
 			priv_key->igtk_key_type = crypto_key->cipher_type;
-		} else {
+		} else if (is_bigtk(key_index)) {
 			priv_key->bigtk_key[key_index - WLAN_CRYPTO_MAXKEYIDX
 				- WLAN_CRYPTO_MAXIGTKKEYIDX] = crypto_key;
 			priv_key->def_bigtk_tx_keyid =
 				key_index - WLAN_CRYPTO_MAXKEYIDX
 				- WLAN_CRYPTO_MAXIGTKKEYIDX;
+		} else if (is_vgtk(key_index)) {
+			wlan_crypto_save_vlan_key(priv_key, key_index,
+						  crypto_key);
+		} else {
+			/*
+			 * is_valid_keyix() admits every index below
+			 * WLAN_CRYPTO_TOTAL_KEYIDX. A key class added to that
+			 * total without a matching branch above would be
+			 * dropped.
+			 */
+			crypto_err("No slot class for key index %d", key_index);
+			return QDF_STATUS_E_INVAL;
 		}
 		crypto_key->valid = true;
 	}
@@ -4720,10 +5152,13 @@ struct wlan_crypto_key *wlan_crypto_get_ml_sta_link_key(
 		else if (is_igtk(key_index))
 			return key_entry->keys.igtk_key[key_index
 						- WLAN_CRYPTO_MAXKEYIDX];
-		else
+		else if (is_bigtk(key_index))
 			return key_entry->keys.bigtk_key[key_index
 						- WLAN_CRYPTO_MAXKEYIDX
 						- WLAN_CRYPTO_MAXIGTKKEYIDX];
+		else if (is_vgtk(key_index))
+			return wlan_crypto_get_vlan_key(&key_entry->keys,
+							key_index);
 	}
 	return NULL;
 }
@@ -4807,10 +5242,13 @@ wlan_crypto_get_ml_keys_from_index(struct wlan_objmgr_vdev *vdev,
 		else if (is_igtk(key_index))
 			return key_entry->keys.igtk_key[key_index
 						- WLAN_CRYPTO_MAXKEYIDX];
-		else
+		else if (is_bigtk(key_index))
 			return key_entry->keys.bigtk_key[key_index
 						- WLAN_CRYPTO_MAXKEYIDX
 						- WLAN_CRYPTO_MAXIGTKKEYIDX];
+		else if (is_vgtk(key_index))
+			return wlan_crypto_get_vlan_key(&key_entry->keys,
+							key_index);
 	}
 
 	return NULL;
@@ -4844,10 +5282,16 @@ struct wlan_crypto_key *wlan_crypto_get_key(struct wlan_objmgr_vdev *vdev,
 		else if (is_igtk(key_index))
 			return priv_key->igtk_key[key_index
 					- WLAN_CRYPTO_MAXKEYIDX];
-		else
+		else if (is_bigtk(key_index))
 			return priv_key->bigtk_key[key_index
 					- WLAN_CRYPTO_MAXKEYIDX
 						- WLAN_CRYPTO_MAXIGTKKEYIDX];
+		else if (is_vgtk(key_index)) {
+			crypto_debug("get_key: vgtk key_idx %d vlan_min %d max %d",
+				     key_index, WLAN_CRYPTO_VLAN_MIN_KEY_IDX,
+				     WLAN_CRYPTO_MAX_VLANKEYIX);
+			return wlan_crypto_get_vlan_key(priv_key, key_index);
+		}
 	}
 	return NULL;
 }
@@ -4983,12 +5427,13 @@ wlan_crypto_set_sae_single_pmk_info(struct wlan_objmgr_vdev *vdev,
 			crypto_params->pmksa[i]->single_pmk_supported =
 					roam_sync_pmksa->single_pmk_supported;
 			crypto_params->pmksa[i]->pmk_len =
-						roam_sync_pmksa->pmk_len;
+					roam_sync_pmksa->pmk_len;
 			qdf_mem_copy(crypto_params->pmksa[i]->pmk,
 				     roam_sync_pmksa->pmk,
 				     roam_sync_pmksa->pmk_len);
 		}
 	}
+	wlan_crypto_dump_pmksa_table(crypto_params, "set_sae_single_pmk_info");
 }
 
 #endif
@@ -5040,7 +5485,6 @@ QDF_STATUS wlan_crypto_psoc_disable(struct wlan_objmgr_psoc *psoc)
 
 	return QDF_STATUS_E_FAILURE;
 }
-#endif
 
 #ifdef WLAN_FEATURE_FILS_SK
 QDF_STATUS wlan_crypto_create_fils_rik(uint8_t *rrk, uint8_t rrk_len,

@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2021, The Linux Foundation. All rights reserved.
  * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -43,6 +44,59 @@
 #define CTS_INTERVAL (40)
 #define DEFAULT_NOISE_FLOOR (-95)
 #define LPC_TX_HDR_DMA_LENGTH 256
+
+/* Timeout for stale TX monitor descriptor wait */
+#define DP_STALE_TX_MON_WAIT_TIMEOUT_US 1000
+
+/**
+ * dp_tx_mon_stale_entry_handle() - Detect stale entry condition in tx monitor
+ *                                  destination srng.
+ * @soc: DP SoC handle
+ * @mac_id: LMAC ID
+ *
+ * Return: QDF_STATUS_SUCCESS if stale entry is detected and handled
+ *         QDF_STATUS_E_FAILURE if timeout exceeded (should crash)
+ */
+static QDF_STATUS
+dp_tx_mon_stale_entry_handle(struct dp_soc *soc, uint32_t mac_id)
+{
+	uint64_t curr_timestamp = qdf_get_log_timestamp_usecs();
+	uint64_t delta_us;
+
+	if (soc->tx_mon_stale_entry[mac_id].detected) {
+		/* stale entry process continuation */
+		delta_us = curr_timestamp -
+				soc->tx_mon_stale_entry[mac_id].start_time;
+		if (delta_us > DP_STALE_TX_MON_WAIT_TIMEOUT_US) {
+			dp_mon_err("Stale tx mon desc, waited %llu us, mac_id %d",
+				   delta_us, mac_id);
+			return QDF_STATUS_E_FAILURE;
+		}
+	} else {
+		/* This is the start of stale entry detection */
+		soc->tx_mon_stale_entry[mac_id].detected = 1;
+		soc->tx_mon_stale_entry[mac_id].start_time =
+						curr_timestamp;
+		dp_mon_debug("Started stale entry detection for mac_id %d",
+			     mac_id);
+	}
+
+	return QDF_STATUS_SUCCESS;
+}
+
+/**
+ * dp_tx_mon_reset_stale_entry_detection() - Reset stale entry detection
+ * @soc: DP SoC handle
+ * @mac_id: LMAC ID
+ *
+ * Return: void
+ */
+static inline void
+dp_tx_mon_reset_stale_entry_detection(struct dp_soc *soc, uint32_t mac_id)
+{
+	if (qdf_unlikely(soc->tx_mon_stale_entry[mac_id].detected))
+		soc->tx_mon_stale_entry[mac_id].detected = 0;
+}
 
 #ifdef TXMON_DEBUG
 /*
@@ -121,6 +175,7 @@ dp_tx_mon_srng_process_2_0(struct dp_soc *soc, struct dp_intr *int_ctx,
 	struct dp_tx_mon_desc_list mon_desc_list;
 	uint32_t replenish_cnt = 0;
 	struct dp_mon_mac *mon_mac;
+	QDF_STATUS stale_status;
 
 	if (!pdev) {
 		dp_mon_err("%pK: pdev is null for mac_id = %d", soc, mac_id);
@@ -158,6 +213,7 @@ dp_tx_mon_srng_process_2_0(struct dp_soc *soc, struct dp_intr *int_ctx,
 		return work_done;
 	}
 
+	hal_srng_update_ring_usage_wm_no_lock(soc->hal_soc, mon_dst_srng);
 	while (qdf_likely((tx_mon_dst_ring_desc =
 		(void *)hal_srng_dst_peek(hal_soc, mon_dst_srng))
 				&& quota--)) {
@@ -165,7 +221,6 @@ dp_tx_mon_srng_process_2_0(struct dp_soc *soc, struct dp_intr *int_ctx,
 		struct dp_mon_desc *mon_desc = NULL;
 		qdf_frag_t status_frag = NULL;
 		uint32_t end_offset = 0;
-		uint32_t cookie_2;
 
 		hal_be_get_mon_dest_status(soc->hal_soc,
 					   tx_mon_dst_ring_desc,
@@ -205,14 +260,25 @@ dp_tx_mon_srng_process_2_0(struct dp_soc *soc, struct dp_intr *int_ctx,
 			    hal_mon_tx_desc.end_offset,
 			    hal_mon_tx_desc.end_reason);
 
-		cookie_2 = DP_MON_GET_COOKIE(hal_mon_tx_desc.buf_addr);
-		mon_desc = dp_mon_get_desc_addr(hal_mon_tx_desc.buf_addr);
-		qdf_assert_always(mon_desc);
+		/* Check for stale entry condition - buf_addr is 0 (empty) */
+		if (qdf_unlikely(!hal_mon_tx_desc.buf_addr)) {
+			stale_status = dp_tx_mon_stale_entry_handle(
+								soc, mac_id);
+			/* Waiting for next time reaping */
+			if (QDF_IS_STATUS_SUCCESS(stale_status))
+				break;
 
-		if (mon_desc->cookie_2 != cookie_2) {
-			qdf_err("duplicate cookie found mon_desc:%pK", mon_desc);
+			dp_mon_err("Stale TX MON Desc, mac_id %d",
+				   mac_id);
 			qdf_assert_always(0);
+			hal_srng_dst_get_next(hal_soc, mon_dst_srng);
+			continue;
 		}
+
+		/* Reset stale entry detection if we have a valid buf_addr */
+		dp_tx_mon_reset_stale_entry_detection(soc, mac_id);
+		mon_desc = (struct dp_mon_desc *)(uintptr_t)(hal_mon_tx_desc.buf_addr);
+		qdf_assert_always(mon_desc);
 
 		if (!mon_desc->unmapped) {
 			qdf_mem_unmap_page(soc->osdev, mon_desc->paddr,
@@ -338,6 +404,25 @@ dp_tx_mon_print_ring_stat_2_0(struct dp_pdev *pdev)
 				    TX_MONITOR_BUF);
 	dp_print_ring_stat_from_hal(soc, &mon_soc_be->tx_mon_dst_ring[lmac_id],
 				    TX_MONITOR_DST);
+}
+
+hal_ring_handle_t
+dp_tx_mon_get_hal_ring_2_0(struct dp_soc *soc, uint32_t mac_id,
+			   enum hal_ring_type ring_type)
+{
+	void *mon_srng_hdr = NULL;
+	struct dp_mon_soc *mon_soc = soc->monitor_soc;
+	struct dp_mon_soc_be *mon_soc_be =
+			dp_get_be_mon_soc_from_dp_mon_soc(mon_soc);
+
+	if (ring_type == TX_MONITOR_DST)
+		mon_srng_hdr = mon_soc_be->tx_mon_dst_ring[mac_id].hal_srng;
+	else if (ring_type == TX_MONITOR_BUF)
+		mon_srng_hdr = mon_soc_be->tx_mon_buf_ring.hal_srng;
+	else
+		dp_mon_debug("unknown TX MON type %d", ring_type);
+
+	return mon_srng_hdr;
 }
 
 void
@@ -533,6 +618,9 @@ void dp_tx_mon_free_ppdu_info(struct dp_tx_ppdu_info *tx_ppdu_info,
 
 		mpdu_q = &TXMON_PPDU_USR(tx_ppdu_info, user, mpdu_q);
 
+		if (!mpdu_q)
+			continue;
+
 		while ((buf = qdf_nbuf_queue_remove(mpdu_q)) != NULL) {
 			num_frag += dp_tx_mon_nbuf_get_num_frag(buf);
 			qdf_nbuf_free(buf);
@@ -581,6 +669,7 @@ struct dp_tx_ppdu_info *dp_tx_mon_get_ppdu_info(struct dp_pdev *pdev,
 	}
 
 	TXMON_PPDU_HAL(tx_ppdu_info, is_used) = 0;
+	TXMON_PPDU_HAL(tx_ppdu_info, ba_user_id) = -1;
 	TXMON_PPDU_HAL(tx_ppdu_info, num_users) = num_user;
 	TXMON_PPDU_HAL(tx_ppdu_info, ppdu_id) = ppdu_id;
 	TXMON_PPDU(tx_ppdu_info, ppdu_id) = ppdu_id;
@@ -1136,30 +1225,51 @@ dp_tx_lite_mon_filtering(struct dp_pdev *pdev,
 
 /**
  * dp_lite_mon_filter_rx_ctrl() - ctrl filter for litemon
+ * @soc: dp soc
  * @mon_pdev_be: Pointer to be mon pdev
+ * @ppdu_info: tx ppdu info
  * @subtype_filter: subtype filter mask
  * @wh: Pointer to header
  *
  * Return: QDF_STATUS
  */
 static inline QDF_STATUS
-dp_lite_mon_filter_rx_ctrl(struct dp_mon_pdev_be *mon_pdev_be,
+dp_lite_mon_filter_rx_ctrl(struct dp_soc *soc,
+			   struct dp_mon_pdev_be *mon_pdev_be,
+			   struct dp_tx_ppdu_info *ppdu_info,
 			   uint16_t subtype_filter,
 			   struct ieee80211_frame *wh)
 {
 	struct dp_lite_mon_rx_config *config =
 			mon_pdev_be->lite_mon_rx_config;
 	struct dp_lite_mon_peer *peer;
+	struct dp_peer *self_peer = NULL;
 	uint16_t ctrl_filter;
 
 	ctrl_filter = config->rx_config.ctrl_filter[DP_MON_FRM_FILTER_MODE_MO];
 	if (ctrl_filter & subtype_filter)
 		return QDF_STATUS_E_FAILURE;
 
+	if (ppdu_info->hal_txmon.ack_recvd) {
+		self_peer = dp_peer_find_hash_find(soc, &wh->i_addr2[0],
+						   false,
+						   DP_VDEV_ALL,
+						   DP_MOD_ID_TX_CAPTURE);
+		if (!self_peer)
+			return QDF_STATUS_E_FAILURE;
+
+		if (self_peer->peer_id ==
+				ppdu_info->hal_txmon.rx_user_status[0].sw_peer_id) {
+			/* Excluding ACK for Non connected clients*/
+			dp_peer_unref_delete(self_peer, DP_MOD_ID_TX_CAPTURE);
+			return QDF_STATUS_E_FAILURE;
+		}
+		dp_peer_unref_delete(self_peer, DP_MOD_ID_TX_CAPTURE);
+	}
+
 	ctrl_filter =
 		config->rx_config.ctrl_filter[DP_MON_FRM_FILTER_MODE_FP_MO];
-	if ((ctrl_filter & subtype_filter) &&
-	    config->rx_config.peer_count) {
+	if (config->rx_config.peer_count) {
 		qdf_spin_lock_bh(&config->lite_mon_rx_lock);
 		TAILQ_FOREACH(peer,
 			      &config->rx_config.peer_list,
@@ -1168,11 +1278,18 @@ dp_lite_mon_filter_rx_ctrl(struct dp_mon_pdev_be *mon_pdev_be,
 					 &wh->i_addr1[0],
 					 QDF_MAC_ADDR_SIZE)) {
 				qdf_spin_unlock_bh(&config->lite_mon_rx_lock);
-				return QDF_STATUS_SUCCESS;
+				if (ctrl_filter & subtype_filter)
+					return QDF_STATUS_SUCCESS;
+				else
+					return QDF_STATUS_E_FAILURE;
 			}
 		}
 		qdf_spin_unlock_bh(&config->lite_mon_rx_lock);
 	}
+
+	ctrl_filter = config->rx_config.ctrl_filter[DP_MON_FRM_FILTER_MODE_FP];
+	if (ctrl_filter & subtype_filter)
+		return QDF_STATUS_SUCCESS;
 
 	return QDF_STATUS_E_FAILURE;
 }
@@ -1201,7 +1318,9 @@ dp_tx_lite_mon_filtering(struct dp_pdev *pdev,
 }
 
 static inline QDF_STATUS
-dp_lite_mon_filter_rx_ctrl(struct dp_mon_pdev_be *mon_pdev_be,
+dp_lite_mon_filter_rx_ctrl(struct dp_soc *soc,
+			   struct dp_mon_pdev_be *mon_pdev_be,
+			   struct dp_tx_ppdu_info *ppdu_info,
 			   uint16_t subtype_filter,
 			   struct ieee80211_frame *wh)
 {
@@ -1325,14 +1444,10 @@ dp_tx_mon_disable_pf(qdf_nbuf_t rxbuf)
 }
 #endif
 
-static int
-dp_tx_handle_local_pkt_capture(struct dp_pdev *pdev, qdf_nbuf_t nbuf)
+static QDF_STATUS
+dp_tx_handle_local_pkt_capture(struct dp_pdev *pdev, qdf_nbuf_t nbuf,
+			       uint8_t mac_id)
 {
-	/*
-	 * mac_id value is required in case where per MAC mon_mac handle
-	 * is required in single pdev multiple MAC case.
-	 */
-	uint8_t mac_id = 0;
 	struct dp_mon_vdev *mon_vdev;
 	struct dp_mon_mac *mon_mac = dp_get_mon_mac(pdev, mac_id);
 	struct dp_vdev *mvdev;
@@ -1344,7 +1459,8 @@ dp_tx_handle_local_pkt_capture(struct dp_pdev *pdev, qdf_nbuf_t nbuf)
 		if (mvdev)
 			dp_vdev_unref_delete(pdev->soc, mvdev,
 					     DP_MOD_ID_TX_PPDU_STATS);
-		return 1;
+		mon_mac->lpc_coc_stats.tx_dropped++;
+		return QDF_STATUS_E_INVAL;
 	}
 
 	mon_vdev = mvdev->monitor_vdev;
@@ -1352,16 +1468,20 @@ dp_tx_handle_local_pkt_capture(struct dp_pdev *pdev, qdf_nbuf_t nbuf)
 	if (mon_vdev && mon_vdev->osif_rx_mon) {
 		dp_tx_mon_disable_pf(nbuf);
 		mon_vdev->osif_rx_mon(mvdev->osif_vdev, nbuf, NULL);
+		mon_mac->lpc_coc_stats.tx_delivered++;
+	} else {
+		mon_mac->lpc_coc_stats.tx_dropped++;
+		return QDF_STATUS_E_INVAL;
 	}
 
 	dp_vdev_unref_delete(pdev->soc, mvdev, DP_MOD_ID_TX_PPDU_STATS);
-	return 0;
+	return QDF_STATUS_SUCCESS;
 }
 #else
-static int
+static QDF_STATUS
 dp_tx_handle_local_pkt_capture(struct dp_pdev *pdev, qdf_nbuf_t nbuf)
 {
-	return 0;
+	return QDF_STATUS_SUCCESS;
 }
 
 static inline QDF_STATUS
@@ -1570,8 +1690,8 @@ dp_tx_mon_generate_cts_rx_frm(struct dp_pdev *pdev,
 	}
 
 	if (QDF_STATUS_SUCCESS ==
-	    dp_lite_mon_filter_rx_ctrl(mon_pdev_be,
-				       FILTER_CTRL_CTS, wh)) {
+	    dp_lite_mon_filter_rx_ctrl(pdev->soc, mon_pdev_be,
+				       ppdu_info, FILTER_CTRL_CTS, wh)) {
 		rx_mpdu_nbuf = qdf_nbuf_alloc(pdev->soc->osdev,
 					      MAX_DUMMY_FRM_BODY, 0, 4, FALSE);
 		if (!rx_mpdu_nbuf)
@@ -1693,7 +1813,8 @@ dp_tx_mon_generate_ack_rx_frm(struct dp_pdev *pdev,
 	}
 
 	if (QDF_STATUS_SUCCESS ==
-	    dp_lite_mon_filter_rx_ctrl(mon_pdev_be, FILTER_CTRL_ACK, wh)) {
+	    dp_lite_mon_filter_rx_ctrl(pdev->soc, mon_pdev_be,
+				       ppdu_info, FILTER_CTRL_ACK, wh)) {
 		rx_mpdu_nbuf = qdf_nbuf_alloc(pdev->soc->osdev,
 					      MAX_DUMMY_FRM_BODY,
 					      0, 4, FALSE);
@@ -1798,13 +1919,14 @@ dp_tx_mon_send_to_stack(struct dp_pdev *pdev, qdf_nbuf_t mpdu,
 
 	if (qdf_unlikely(IS_LOCAL_PKT_CAPTURE_RUNNING(mon_pdev,
 			is_local_pkt_capture_running))) {
-		int ret = dp_tx_handle_local_pkt_capture(pdev, mpdu);
+		QDF_STATUS ret =
+			dp_tx_handle_local_pkt_capture(pdev, mpdu, mac_id);
 
 		/*
 		 * On error, free the memory here,
 		 * otherwise it will be freed by the network stack
 		 */
-		if (ret)
+		if (QDF_IS_STATUS_ERROR(ret))
 			qdf_nbuf_free(mpdu);
 		return;
 	} else if (!dp_lite_mon_is_tx_enabled(mon_pdev)) {
@@ -1898,28 +2020,33 @@ dp_tx_mon_remove_mic_data(struct mon_rx_user_status *rx_user_status,
 			  qdf_nbuf_t buf)
 {
 	uint8_t mic_len, last_f, num_frags;
+	uint32_t last_frag_size;
 
 	if (qdf_nbuf_len(buf) >= LPC_TX_HDR_DMA_LENGTH)
 		return;
 
 	mic_len = hal_get_rx_status_mic_len(rx_user_status);
+	if (!mic_len)
+		return;
 
-	if (mic_len > 0) {
-		num_frags = dp_tx_mon_nbuf_get_num_frag(buf);
+	num_frags = dp_tx_mon_nbuf_get_num_frag(buf);
+	if (!num_frags)
+		return;
+
+	if (num_frags >= 2) {
 		last_f = num_frags - 1;
-		if (num_frags >= 2) {
-			uint8_t last_frag_size = qdf_nbuf_get_frag_size(buf, last_f);
+		last_frag_size = qdf_nbuf_get_frag_size(buf, last_f);
 
-			if (last_frag_size < mic_len) {
-				qdf_nbuf_remove_frag(buf, last_f,
-						     DP_MON_DATA_BUFFER_SIZE);
+		if (last_frag_size < mic_len) {
+			qdf_nbuf_remove_frag(buf, last_f,
+					     DP_MON_DATA_BUFFER_SIZE);
 
-				mic_len -= last_frag_size;
-			}
+			mic_len -= last_frag_size;
 		}
-		qdf_nbuf_trim_add_frag_size(buf, dp_tx_mon_nbuf_get_num_frag(buf) - 1,
-					    -mic_len, DP_MON_DATA_BUFFER_SIZE);
 	}
+
+	qdf_nbuf_trim_add_frag_size(buf, dp_tx_mon_nbuf_get_num_frag(buf) - 1,
+				    -mic_len, DP_MON_DATA_BUFFER_SIZE);
 }
 
 /**

@@ -198,6 +198,7 @@ struct nan_psoc_priv_obj {
  * @num_peer_migrated: Number of peers migrated
  * @peer_migrated_addr_list: list containing migrated peer mac address
  * @nan_disable_req_info: NAN disable request info
+ * @migration_complete_event: NAN migration complete event
  */
 struct nan_vdev_priv_obj {
 	qdf_spinlock_t lock;
@@ -216,18 +217,21 @@ struct nan_vdev_priv_obj {
 	uint8_t num_peer_migrated;
 	struct qdf_mac_addr peer_migrated_addr_list[MAX_NAN_MIGRATED_PEERS];
 	uint8_t nan_disable_req_info;
+	qdf_event_t migration_complete_event;
 };
 
 /**
  * struct nan_peer_priv_obj - nan private peer obj
  * @lock: lock to be acquired before reading or writing to object
  * @active_ndp_sessions: number of active ndp sessions for this peer
+ * @ndp_instance_id: NDP instance identifiers
  * @home_chan_info: Home channel info for the NDP associated with the Peer
  * @ndi_vdev_id: NDI vdev ID
  */
 struct nan_peer_priv_obj {
 	qdf_spinlock_t lock;
 	uint32_t active_ndp_sessions;
+	uint32_t ndp_instance_id[MAX_NDP_SESSIONS];
 	struct nan_datapath_channel_info home_chan_info;
 	uint8_t ndi_vdev_id;
 };
@@ -517,6 +521,29 @@ void nan_clean_up_all_ndp_peers(struct wlan_objmgr_psoc *psoc, uint8_t vdev_id);
  */
 bool nan_is_allowed(struct wlan_objmgr_psoc *psoc);
 
+#ifdef NDP_TX_BW_FLOW_CTRL
+/**
+ * nan_get_peer_ndi_addr_by_id() - Get peer ndi mac address using ndp
+ *  instance id
+ * @vdev: ndp vdev
+ * @ndp_instance_id: NDP instance identifier
+ * @peer_ndi_addr: peer NDI address to be filled
+ *
+ * Return: QDF status
+ */
+QDF_STATUS nan_get_peer_ndi_addr_by_id(struct wlan_objmgr_vdev *vdev,
+				       uint32_t ndp_instance_id,
+				       struct qdf_mac_addr *peer_ndi_addr);
+#else
+static inline
+QDF_STATUS nan_get_peer_ndi_addr_by_id(struct wlan_objmgr_vdev *vdev,
+				       uint32_t ndp_instance_id,
+				       struct qdf_mac_addr *peer_ndi_addr)
+{
+	return QDF_STATUS_E_NOSUPPORT;
+}
+#endif
+
 /**
  * nan_cache_disable_req_info() - This API set NAN disable request parameter
  * for NB or internal request.
@@ -538,5 +565,15 @@ QDF_STATUS nan_cache_disable_req_info(struct wlan_objmgr_psoc *psoc,
 QDF_STATUS nan_get_disable_req_info(struct wlan_objmgr_psoc *psoc,
 				    uint8_t *value);
 
+/**
+ * nan_wait_for_peer_migration_complete() - API to wait for peer migration to
+ * compltet
+ * @psoc: pointer to PSOC object
+ * @vdev_id: Vdev ID
+ *
+ * Return: QDF status
+ */
+QDF_STATUS nan_wait_for_peer_migration_complete(struct wlan_objmgr_psoc *psoc,
+						uint8_t vdev_id);
 #endif /* _WLAN_NAN_MAIN_I_H_ */
 #endif /* WLAN_FEATURE_NAN */

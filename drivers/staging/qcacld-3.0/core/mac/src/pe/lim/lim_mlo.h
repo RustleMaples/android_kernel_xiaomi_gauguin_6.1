@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2021, The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2025 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -176,6 +176,17 @@ QDF_STATUS lim_mlo_proc_assoc_req_frm(struct wlan_objmgr_vdev *vdev,
  * Return: void
  */
 void lim_mlo_ap_sta_assoc_suc(struct wlan_objmgr_peer *peer);
+
+/**
+ * lim_mlo_get_cb_mode_for_freq() - fetch cb_mode from freq
+ * @vdev_id: objmgr vdev id
+ * @freq: freq for which cb_mode is required
+ * @cb_mode: callback mode to fetch
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS lim_mlo_get_cb_mode_for_freq(uint8_t vdev_id, qdf_freq_t freq,
+					uint8_t *cb_mode);
 
 /**
  * lim_ap_mlo_sta_peer_ind() - Indicate mlo mgr after receiving sta rsp
@@ -393,6 +404,18 @@ QDF_STATUS lim_get_partner_link_info_from_rnr(const uint8_t *rnr,
 					      uint8_t *opclass, uint8_t *chan);
 
 /**
+ * lim_mlo_link_add_join_continue() - link add continue after link recfg
+ * response received
+ * @psoc: psoc object
+ * @vdev: vdev id
+ * @recfg_rsp_status: recfg status
+ * Return: QDF_STATUS
+ */
+QDF_STATUS lim_mlo_link_add_join_continue(struct wlan_objmgr_psoc *psoc,
+					  uint8_t vdev_id,
+					  QDF_STATUS recfg_rsp_status);
+
+/**
  * lim_get_bpcc_from_mlo_ie() - get the bpcc from mlo_ie info
  * @bcn: the pointer to tSchBeaconStruct
  * @bpcc: pbcc pointer to save the fetched value
@@ -458,6 +481,13 @@ static inline bool lim_mlo_partner_auth_type(struct pe_session *session,
 					     tAniAuthType *auth_type)
 {
 	return false;
+}
+
+static inline
+QDF_STATUS lim_mlo_get_cb_mode_for_freq(uint8_t vdev_id, qdf_freq_t freq,
+					uint8_t *cb_mode)
+{
+	return QDF_STATUS_SUCCESS;
 }
 
 static inline void lim_ap_mlo_sta_peer_ind(struct mac_context *mac,

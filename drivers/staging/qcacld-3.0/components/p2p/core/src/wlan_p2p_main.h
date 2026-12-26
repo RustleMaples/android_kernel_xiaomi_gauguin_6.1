@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2017-2020 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -163,7 +163,7 @@ struct p2p_noa_event {
 };
 
 /**
- * struct p2p_mac_filter_rsp - p2p set mac filter respone
+ * struct p2p_mac_filter_rsp - p2p set mac filter response
  * @p2p_soc_obj: p2p soc private object
  * @vdev_id: vdev id
  * @status: successfully(1) or not (0)
@@ -701,7 +701,7 @@ p2p_check_and_force_scc_go_plus_go(struct wlan_objmgr_psoc *psoc,
 
 /**
  * p2p_parse_assoc_ie_for_device_info() - This function finds P2P interface
- * address from assocaition IE
+ * address from association IE
  * @assoc_ie: Association request IE
  * @assoc_ie_len: Association IE length
  *
@@ -709,7 +709,8 @@ p2p_check_and_force_scc_go_plus_go(struct wlan_objmgr_psoc *psoc,
  */
 const uint8_t *p2p_parse_assoc_ie_for_device_info(const uint8_t *assoc_ie,
 						  uint32_t assoc_ie_len);
-#ifdef FEATURE_WLAN_SUPPORT_USD
+
+#if defined(FEATURE_WLAN_SUPPORT_USD) || defined(FEATURE_WLAN_SUPPORT_P2P_R2)
 /**
  * p2p_send_usd_params() - Sent USD parameters to target
  * @psoc: pointer to PSOC object
@@ -727,7 +728,9 @@ QDF_STATUS p2p_send_usd_params(struct wlan_objmgr_psoc *psoc,
  * Return: true if USD is supported by FW else false
  */
 bool p2p_is_fw_support_usd(struct wlan_objmgr_psoc *psoc);
+#endif /* FEATURE_WLAN_SUPPORT_USD || FEATURE_WLAN_SUPPORT_P2P_R2 */
 
+#ifdef FEATURE_WLAN_SUPPORT_P2P_R2
 /**
  * p2p_is_vdev_wfd_r2_mode() - Returns true if current mode of VDEV operation
  * is WFD-R2.
@@ -736,12 +739,32 @@ bool p2p_is_fw_support_usd(struct wlan_objmgr_psoc *psoc);
  * Return: bool
  */
 bool p2p_is_vdev_wfd_r2_mode(struct wlan_objmgr_vdev *vdev);
+
+/**
+ * p2p_is_fw_support_wfd_r2() - wrapper API for API
+ * tgt_p2p_is_fw_support_wfd_r2()
+ * @psoc: pointer to PSOC object
+ *
+ * Return: true if WFD R2 is supported by FW else false
+ */
+bool p2p_is_fw_support_wfd_r2(struct wlan_objmgr_psoc *psoc);
 #else
 static inline bool p2p_is_vdev_wfd_r2_mode(struct wlan_objmgr_vdev *vdev)
 {
 	return false;
 }
-#endif /* FEATURE_WLAN_SUPPORT_USD */
+#endif /* FEATURE_WLAN_SUPPORT_P2P_R2 */
+
+#ifdef FEATURE_WLAN_SUPPORT_PCC
+/**
+ * p2p_is_fw_support_pcc() - wrapper API of
+ * tgt_p2p_is_fw_support_pcc()
+ * @psoc: pointer to PSOC object
+ *
+ * Return: true if PCC is supported by FW else false
+ */
+bool p2p_is_fw_support_pcc(struct wlan_objmgr_psoc *psoc);
+#endif /* FEATURE_WLAN_SUPPORT_PCC */
 
 /**
  * p2p_extract_ap_assist_dfs_params() - Extract P2P2 IE for assisted AP
@@ -931,6 +954,17 @@ p2p_set_rand_mac_for_p2p_dev(struct wlan_objmgr_psoc *soc,
 			     uint64_t rnd_cookie, uint32_t duration);
 
 /**
+ * p2p_is_p2p_go_noa_in_progress() - Check whether P2P GO single shot noa
+ * is in progress or not
+ * @pdev: PDEV object manager for P2P GO
+ * @vdev_id: vdev id
+ *
+ * Return: True/False
+ */
+bool p2p_is_p2p_go_noa_in_progress(struct wlan_objmgr_pdev *pdev,
+				   uint8_t vdev_id);
+
+/**
  * p2p_force_restrict_dfs_go_csa() - API to handle user restricted CSA via
  * test configuration.
  * @vdev: VDEV object manager.
@@ -942,15 +976,4 @@ p2p_set_rand_mac_for_p2p_dev(struct wlan_objmgr_psoc *soc,
  */
 QDF_STATUS
 p2p_force_restrict_dfs_go_csa(struct wlan_objmgr_vdev *vdev, bool val);
-
-/**
- * p2p_is_p2p_go_noa_in_progress() - Check whether P2P GO single shot noa
- * is in progress or not
- * @pdev: PDEV object manager for P2P GO
- * @vdev_id: vdev id
- *
- * Return: True/False
- */
-bool p2p_is_p2p_go_noa_in_progress(struct wlan_objmgr_pdev *pdev,
-				   uint8_t vdev_id);
 #endif /* _WLAN_P2P_MAIN_H_ */

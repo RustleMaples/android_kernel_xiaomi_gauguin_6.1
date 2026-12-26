@@ -704,7 +704,9 @@ static struct pci_device_id pld_pcie_id_table[] = {
 #elif defined(QCA_WIFI_QCA6490)
 	{ 0x17cb, 0x1103, PCI_ANY_ID, PCI_ANY_ID },
 #elif defined(QCA_WIFI_KIWI)
-#if defined(QCA_WIFI_PEACH)
+#if defined(QCA_WIFI_FIG)
+	{ 0x17cb, 0x1111, PCI_ANY_ID, PCI_ANY_ID },
+#elif defined(QCA_WIFI_PEACH)
 	{ 0x17cb, 0x110E, PCI_ANY_ID, PCI_ANY_ID },
 #elif defined(QCA_WIFI_MANGO)
 	{ 0x17cb, 0x110A, PCI_ANY_ID, PCI_ANY_ID },
@@ -988,6 +990,9 @@ void pld_pcie_schedule_recovery_work(struct device *dev,
 	case PLD_REASON_LINK_DOWN:
 		cnss_reason = CNSS_REASON_LINK_DOWN;
 		break;
+	case PLD_REASON_FW_ASSERTION_FAIL:
+		cnss_reason = CNSS_REASON_FW_ASSERTION_FAIL;
+		break;
 	default:
 		cnss_reason = CNSS_REASON_DEFAULT;
 		break;
@@ -1010,6 +1015,17 @@ void pld_pcie_device_self_recovery(struct device *dev,
 	}
 	cnss_self_recovery(dev, cnss_reason);
 }
+
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0))
+int pld_pcie_set_host_param(struct device *dev, const char *chip_name)
+{
+	struct cnss_wlan_host_param param;
+
+	param.chip_name = chip_name;
+
+	return cnss_set_host_param(dev, &param);
+}
+#endif
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
 int pld_pcie_set_wfc_mode(struct device *dev,

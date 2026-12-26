@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2020 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -607,20 +607,13 @@ static int wlan_hdd_tdls_disable(struct hdd_context *hdd_ctx,
 {
 	struct wlan_hdd_link_info *link_info;
 	struct wlan_objmgr_vdev *vdev;
-	bool tdls_chan_switch_prohibited;
 
 	hdd_adapter_for_each_active_link_info(adapter, link_info) {
 		vdev = hdd_objmgr_get_vdev_by_user(link_info, WLAN_TDLS_NB_ID);
 		if (!vdev)
 			return -EINVAL;
 
-		tdls_chan_switch_prohibited =
-				ucfg_mlme_get_tdls_chan_switch_prohibited(vdev);
-
-		wlan_tdls_notify_sta_disconnect(wlan_vdev_get_id(vdev),
-						tdls_chan_switch_prohibited,
-						true, vdev);
-
+		ucfg_tdls_teardown_links(hdd_ctx->psoc);
 		ucfg_tdls_set_user_tdls_enable(vdev, false);
 
 		if (!wlan_vdev_mlme_is_mlo_vdev(vdev)) {
@@ -1144,11 +1137,18 @@ static int __wlan_hdd_cfg80211_tdls_oper(struct wiphy *wiphy,
 	vdev = hdd_objmgr_get_vdev_by_user(adapter->deflink, WLAN_OSIF_TDLS_ID);
 	if (!vdev)
 		return -EINVAL;
+
+	if (!wlan_hdd_is_tdls_allowed(hdd_ctx, vdev)) {
+		hdd_objmgr_put_vdev_by_user(vdev, WLAN_OSIF_TDLS_ID);
+		return -EINVAL;
+	}
+
 	status = wlan_cfg80211_tdls_oper(vdev, peer, oper);
 	hdd_objmgr_put_vdev_by_user(vdev, WLAN_OSIF_TDLS_ID);
 
 exit:
 	hdd_exit();
+
 	return status;
 }
 
@@ -1326,6 +1326,7 @@ void hdd_init_tdls_config(struct tdls_start_params *tdls_cfg)
 	tdls_cfg->tdls_add_sta_req = eWNI_SME_TDLS_ADD_STA_REQ;
 	tdls_cfg->tdls_del_sta_req = eWNI_SME_TDLS_DEL_STA_REQ;
 	tdls_cfg->tdls_update_peer_state = WMA_UPDATE_TDLS_PEER_STATE;
+	tdls_cfg->tdls_update_offchan_mode = WMA_UPDATE_TDLS_OFF_CHAN;
 }
 
 void hdd_config_tdls_with_band_switch(struct hdd_context *hdd_ctx)

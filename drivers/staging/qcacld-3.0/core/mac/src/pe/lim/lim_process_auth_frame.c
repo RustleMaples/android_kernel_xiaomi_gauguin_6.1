@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2011-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -247,7 +247,7 @@ static void lim_process_auth_shared_system_algo(struct mac_context *mac_ctx,
 			     challenge_txt_arr,
 			     sizeof(challenge_txt_arr));
 		/*
-		 * Sending Authenticaton frame with challenge.
+		 * Sending Authentication frame with challenge.
 		 */
 		auth_frame->authAlgoNumber = rx_auth_frm_body->authAlgoNumber;
 		auth_frame->authTransactionSeqNumber =
@@ -302,7 +302,7 @@ static void lim_process_auth_open_system_algo(struct mac_context *mac_ctx,
 
 	lim_add_pre_auth_node(mac_ctx, auth_node);
 	/*
-	 * Send Authenticaton frame with Success
+	 * Send Authentication frame with Success
 	 * status code.
 	 */
 	auth_frame->authAlgoNumber = rx_auth_frm_body->authAlgoNumber;
@@ -366,7 +366,7 @@ lim_process_fils_auth_req_frame(struct mac_context *mac_ctx,
 		lim_delete_pre_auth_node(mac_ctx, mac_hdr->sa);
 
 		/*
-		 * Send Authenticaton frame with Failure status code
+		 * Send Authentication frame with Failure status code
 		 */
 		auth_frame->authAlgoNumber = rx_auth_frm_body->authAlgoNumber;
 		auth_frame->authTransactionSeqNumber =
@@ -378,7 +378,7 @@ lim_process_fils_auth_req_frame(struct mac_context *mac_ctx,
 	}
 
 	/*
-	 * Send Authenticaton frame with Success status code.
+	 * Send Authentication frame with Success status code.
 	 */
 	auth_frame->authAlgoNumber = rx_auth_frm_body->authAlgoNumber;
 	auth_frame->authTransactionSeqNumber =
@@ -748,7 +748,7 @@ lim_check_and_trigger_pmf_sta_deletion(struct mac_context *mac,
 		pe_debug("TODO:Ack for deauth frame is pending Issue del sta for "
 			 QDF_MAC_ADDR_FMT,
 			 QDF_MAC_ADDR_REF(mlm_deauth_req->peer_macaddr.bytes));
-		lim_process_deauth_ack_timeout(mac, pe_session->vdev_id);
+		lim_send_deauth_cnf(mac, pe_session->vdev_id);
 		is_connected = false;
 	}
 
@@ -1454,12 +1454,6 @@ static void lim_process_auth_frame_type2(struct mac_context *mac_ctx,
 			STATUS_SUCCESS;
 		((tpSirMacAuthFrameBody)plainbody)->type =
 			WLAN_ELEMID_CHALLENGE;
-		if (rx_auth_frm_body->length >
-		    sizeof(rx_auth_frm_body->challengeText)) {
-			pe_err("invalid challenge text length: %u",
-			       rx_auth_frm_body->length);
-			return;
-		}
 		((tpSirMacAuthFrameBody)plainbody)->length =
 			rx_auth_frm_body->length;
 		qdf_mem_copy((uint8_t *) (
@@ -1566,7 +1560,7 @@ static void lim_process_auth_frame_type3(struct mac_context *mac_ctx,
 			/*
 			 * Received Auth Frame3 after Auth Response timeout.
 			 * Reject by sending Auth Frame4 with
-			 * Auth respone timeout Status Code.
+			 * Auth response timeout Status Code.
 			 */
 			auth_frame->authAlgoNumber = eSIR_SHARED_KEY;
 			auth_frame->authTransactionSeqNumber =
@@ -1773,7 +1767,7 @@ static void lim_process_auth_frame_type4(struct mac_context *mac_ctx,
  *    table 14 says that status code field is 'reserved' for frame3 !
  *    In the current implementation, Auth frame3 is returned with status
  *    code 15 overriding section 7.2.3.10.
- * 4. If number pre-authentications reach configrable max limit,
+ * 4. If number pre-authentications reach configurable max limit,
  *    Authentication frame with 'unspecified failure' status code is
  *    returned to requesting entity.
  *
@@ -1817,6 +1811,9 @@ lim_process_auth_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 		return;
 	}
 
+	if (LIM_IS_AP_ROLE(pe_session) && lim_mismatch_bssid_da(mac_hdr))
+		return;
+
 	if (qdf_atomic_read(&pe_session->vdev->is_ap_suspend)) {
 		pe_err("SAP is suspended, reject peer auth");
 		return;
@@ -1830,10 +1827,21 @@ lim_process_auth_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 		return;
 	}
 
+	if (wlan_vdev_mlme_is_mlo_link_removal_in_progress(pe_session->vdev)) {
+		pe_debug("vdev %d is link removal, drop auth frame sa:" QDF_MAC_ADDR_FMT,
+			 pe_session->vdev_id,
+			 QDF_MAC_ADDR_REF(mac_hdr->sa));
+		return;
+	}
+
 	curr_seq_num = (mac_hdr->seqControl.seqNumHi << 4) |
 		(mac_hdr->seqControl.seqNumLo);
 
-	if (pe_session->prev_auth_seq_num == curr_seq_num &&
+	/* Need to check in case of STA, As in case of SAP
+	 * mode reconnects may use same sequence number.
+	 */
+	if (!LIM_IS_AP_ROLE(pe_session) &&
+	    pe_session->prev_auth_seq_num == curr_seq_num &&
 	    !qdf_mem_cmp(pe_session->prev_auth_mac_addr, &mac_hdr->sa,
 			 ETH_ALEN) &&
 	    mac_hdr->fc.retry) {
@@ -1845,10 +1853,18 @@ lim_process_auth_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 	/* Duplicate Auth frame from peer */
 	auth_node = lim_search_pre_auth_list(mac_ctx, mac_hdr->sa);
 	if (auth_node && (auth_node->seq_num == curr_seq_num)) {
-		pe_err("Received an already processed auth frame with seq_num : %d",
-		       curr_seq_num);
+		pe_debug("Received an already processed auth frame with seq_num : %d",
+			 curr_seq_num);
+		if (LIM_IS_AP_ROLE(pe_session))
+			lim_del_stale_auth_node_assoc_req_timeout(mac_ctx,
+								  auth_node);
 		return;
 	}
+
+	/* allow new auth if previous one was too old */
+	if (auth_node && LIM_IS_AP_ROLE(pe_session))
+		lim_del_stale_auth_node_assoc_req_timeout(mac_ctx,
+							  auth_node);
 
 	/* save seq number and mac_addr in pe_session */
 	pe_session->prev_auth_seq_num = curr_seq_num;
@@ -2015,7 +2031,7 @@ lim_process_auth_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 			/*
 			 * Should not have received Authentication frame
 			 * with WEP bit set in FC in other states.
-			 * Reject by sending Authenticaton frame with
+			 * Reject by sending Authentication frame with
 			 * out of sequence Auth frame status code.
 			 */
 			auth_frame->authAlgoNumber = eSIR_SHARED_KEY;
@@ -2382,7 +2398,8 @@ lim_get_vdev_id_from_macaddr(struct wlan_objmgr_pdev *pdev, uint8_t *mac_addr)
 			return WLAN_UMAC_VDEV_ID_MAX;
 		}
 
-		wlan_objmgr_vdev_get_ref(vdev, WLAN_MGMT_RX_ID);
+		vdev_id =  wlan_vdev_get_id(vdev);
+		return vdev_id;
 	}
 
 	vdev_id =  wlan_vdev_get_id(vdev);

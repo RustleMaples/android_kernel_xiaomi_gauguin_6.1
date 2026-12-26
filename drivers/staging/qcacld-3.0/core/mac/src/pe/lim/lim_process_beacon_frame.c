@@ -110,7 +110,7 @@ void lim_process_beacon_mlo(struct mac_context *mac_ctx,
 	uint32_t per_sta_pro_len;
 	uint8_t *sta_pro;
 	uint32_t sta_pro_len;
-	uint16_t stacontrol;
+	uint16_t stacontrol, chan_space;
 	struct ieee80211_channelswitch_ie *csa_ie;
 	struct ieee80211_extendedchannelswitch_ie *xcsa_ie;
 	struct wlan_objmgr_vdev *vdev;
@@ -120,6 +120,8 @@ void lim_process_beacon_mlo(struct mac_context *mac_ctx,
 	struct mlo_link_info *link_info;
 	uint8_t sta_info_len = 0;
 	uint8_t tmp_rec_value;
+	uint8_t country_code[CDS_COUNTRY_CODE_LEN + 1];
+	uint16_t opclass_width;
 
 	if (!session || !bcn_ptr || !mac_ctx) {
 		pe_err("invalid input parameters");
@@ -144,6 +146,20 @@ void lim_process_beacon_mlo(struct mac_context *mac_ctx,
 		wlan_vdev_mlme_cap_clear(vdev, WLAN_VDEV_C_EMLSR_CAP);
 		pe_debug("EMLSR not supported with D2.0 AP");
 	}
+
+	wlan_reg_read_current_country(mac_ctx->psoc, country_code);
+
+	/* Check if AP beacons contain Extended MLD cap and op field */
+	mlo_ctx->mlo_extmld_cap_advertisement =
+		bcn_ptr->mlo_ie.mlo_ie.ext_mld_capab_and_op_present;
+
+	/* Peer link reconfig operation support */
+	mlo_ctx->link_recfg_op_support =
+		bcn_ptr->mlo_ie.mlo_ie.mld_capab_and_op_info.link_reconfig_operation_support;
+
+	pe_debug("AP caps: ext mld: %d, link reconfig oper support: %d",
+		 mlo_ctx->mlo_extmld_cap_advertisement,
+		 mlo_ctx->link_recfg_op_support);
 
 	/** max num of active links recommended by AP */
 	tmp_rec_value =
@@ -190,15 +206,29 @@ void lim_process_beacon_mlo(struct mac_context *mac_ctx,
 			csa_param.channel = xcsa_ie->newchannel;
 			csa_param.switch_mode = xcsa_ie->switchmode;
 			csa_param.new_op_class = xcsa_ie->newClass;
-			if (wlan_reg_is_6ghz_op_class(pdev, xcsa_ie->newClass))
+			if (wlan_reg_is_6ghz_op_class(pdev, xcsa_ie->newClass)) {
 				csa_param.csa_chan_freq =
 					wlan_reg_chan_band_to_freq(
 						pdev, xcsa_ie->newchannel,
 						BIT(REG_BAND_6G));
-			else
+				chan_space =
+					wlan_reg_get_op_class_width(pdev,
+								    xcsa_ie->newClass,
+								    true);
+			} else {
 				csa_param.csa_chan_freq =
 					wlan_reg_legacy_chan_to_freq(
 						pdev, xcsa_ie->newchannel);
+				chan_space =
+					wlan_reg_dmn_get_chanwidth_from_opclass_auto(country_code,
+						csa_param.channel, xcsa_ie->newClass);
+			}
+
+			wlan_reg_convert_chan_spacing_to_width(chan_space,
+							       &opclass_width);
+			csa_param.new_ch_width =
+				wlan_reg_find_chwidth_from_bw(opclass_width);
+
 			if (!csa_param.csa_chan_freq) {
 				pe_nofl_rl_debug("invalid freq from xcsa ie newchannel %d link %d",
 						 xcsa_ie->newchannel,
@@ -248,6 +278,31 @@ void lim_process_beacon_mlo(struct mac_context *mac_ctx,
 		}
 	}
 }
+
+bool lim_is_same_mld_addr(struct mac_context *mac_ctx,
+			  struct pe_session *session,
+			  struct sSirProbeRespBeacon *bcn_ptr)
+{
+	struct qdf_mac_addr mld_mac = {0};
+	QDF_STATUS status;
+
+	if (!mlo_is_mld_sta(session->vdev) && !bcn_ptr->mlo_ie.mlo_ie_present)
+		return true;
+	else if (!mlo_is_mld_sta(session->vdev) || !bcn_ptr->mlo_ie.mlo_ie_present)
+		return false;
+
+	status = wlan_vdev_get_bss_peer_mld_mac(session->vdev, &mld_mac);
+	if (QDF_IS_STATUS_SUCCESS(status) &&
+	    qdf_is_macaddr_equal(&mld_mac,
+				 (struct qdf_mac_addr *)bcn_ptr->mlo_ie.mlo_ie.mld_mac_addr))
+		return true;
+
+	pe_debug_rl("mld addr mismatch, bss peer " QDF_MAC_ADDR_FMT " bcn "
+		    QDF_MAC_ADDR_FMT, QDF_MAC_ADDR_REF(mld_mac.bytes),
+		    QDF_MAC_ADDR_REF(bcn_ptr->mlo_ie.mlo_ie.mld_mac_addr));
+
+	return false;
+}
 #endif
 
 static QDF_STATUS
@@ -262,7 +317,7 @@ lim_validate_rsn_ie(const uint8_t *ie_ptr, uint16_t ie_len)
 		return QDF_STATUS_SUCCESS;
 
 	qdf_mem_zero(&crypto_params, sizeof(struct wlan_crypto_params));
-	status = wlan_crypto_rsnie_check(&crypto_params, rsn_ie);
+	status = wlan_crypto_rsnie_check(&crypto_params, rsn_ie, NULL);
 	if (status != QDF_STATUS_SUCCESS) {
 		pe_debug_rl("RSN IE check failed %d", status);
 		return QDF_STATUS_E_INVAL;
@@ -276,7 +331,7 @@ lim_validate_rsn_ie(const uint8_t *ie_ptr, uint16_t ie_len)
  * lim_get_update_eht_bw_puncture_allow() - whether bw and puncture can be
  *                                          sent to target directly
  * @session: pe session
- * @ori_bw: bandwdith from beacon
+ * @ori_bw: bandwidth from beacon
  * @new_bw: bandwidth intersection between reference AP and STA
  * @update_allow: return true if bw and puncture can be updated directly
  * @phy_mode: update the value of phy_mode
@@ -345,7 +400,6 @@ void lim_process_beacon_eht_op(struct pe_session *session,
 	uint8_t             ccfs1;
 	tDot11fIEeht_op *eht_op;
 	tDot11fIEhe_op *he_op;
-	uint8_t  ch_width;
 	uint8_t chan_id;
 	struct wlan_channel bss_chan = {0};
 	struct wlan_channel *current_chan = NULL;
@@ -381,6 +435,7 @@ void lim_process_beacon_eht_op(struct pe_session *session,
 	if (eht_op->eht_op_information_present) {
 		ori_bw = wlan_mlme_convert_eht_op_bw_to_phy_ch_width(
 						eht_op->channel_width);
+		pe_debug("update bcn ch width from eht op");
 		ccfs0 = eht_op->ccfs0;
 		ccfs1 = eht_op->ccfs1;
 		if (eht_op->disabled_sub_chan_bitmap_present) {
@@ -419,14 +474,6 @@ void lim_process_beacon_eht_op(struct pe_session *session,
 				return;
 			}
 		}
-	} else if (he_op->oper_info_6g_present) {
-		ch_width = he_op->oper_info_6g.info.ch_width;
-		ccfs0 = he_op->oper_info_6g.info.center_freq_seg0;
-		ccfs1 = he_op->oper_info_6g.info.center_freq_seg1;
-		ori_bw = wlan_mlme_convert_he_6ghz_op_bw_to_phy_ch_width(ch_width,
-									 chan_id,
-									 ccfs0,
-									 ccfs1);
 	} else {
 		return;
 	}
@@ -666,6 +713,8 @@ lim_process_beacon_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 		if (session->lim_join_req)
 			bss = &session->lim_join_req->bssDescription;
 		tx_ops = wlan_reg_get_tx_ops(mac_ctx->psoc);
+		if (!tx_ops)
+			goto end;
 
 		if (!bss) {
 			pe_err("bss descriptor is NULL");
@@ -685,7 +734,7 @@ lim_process_beacon_frame(struct mac_context *mac_ctx, uint8_t *rx_pkt_info,
 			goto end;
 		}
 
-		lim_calculate_tpc(mac_ctx, session);
+		lim_calculate_tpc(mac_ctx, session, false);
 
 		if (tx_ops->set_tpc_power)
 			tx_ops->set_tpc_power(mac_ctx->psoc,

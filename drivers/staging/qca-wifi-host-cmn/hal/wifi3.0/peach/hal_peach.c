@@ -2302,7 +2302,8 @@ hal_get_tsf_time_peach(hal_soc_handle_t hal_soc_hdl, uint32_t tsf_id,
 	*tsf = global_time + (tsf_offset_low | (tsf_offset_hi << 32));
 	*tsf_sync_soc_time = qdf_log_timestamp_to_usecs(sync_time);
 
-	hif_force_wake_release(soc->hif_handle);
+	if (hif_force_wake_release(soc->hif_handle))
+		hal_err("Wake up release failed");
 }
 #else
 static inline void
@@ -3076,9 +3077,15 @@ struct hal_hw_srng_config hw_srng_table_peach[] = {
 	},
 	{ /* RXDMA_BUF */
 		.start_ring_id = HAL_SRNG_WMAC1_SW2RXDMA0_BUF0,
-#if defined(IPA_OFFLOAD) && defined(FEATURE_DIRECT_LINK)
+#if defined(IPA_OFFLOAD) && defined(FEATURE_DIRECT_LINK) && \
+	defined(FEATURE_MGMT_RX_OVER_SRNG)
+		.max_rings = 5,
+#elif (defined(IPA_OFFLOAD) && defined(FEATURE_DIRECT_LINK)) || \
+	(defined(FEATURE_DIRECT_LINK) && defined(FEATURE_MGMT_RX_OVER_SRNG)) || \
+	(defined(IPA_OFFLOAD) && defined(FEATURE_MGMT_RX_OVER_SRNG))
 		.max_rings = 4,
-#elif defined(IPA_OFFLOAD) || defined(FEATURE_DIRECT_LINK)
+#elif defined(IPA_OFFLOAD) || defined(FEATURE_DIRECT_LINK) || \
+	defined(FEATURE_MGMT_RX_OVER_SRNG)
 		.max_rings = 3,
 #else
 		.max_rings = 2,
@@ -3226,6 +3233,7 @@ struct hal_hw_srng_config hw_srng_table_peach[] = {
 #endif
 	{ /* SW2RXDMA_NEW */ 0},
 	{ /* SW2RXDMA_LINK_RELEASE */ 0},
+	{ /* TQM2SW_RELEASE */ 0},
 };
 
 /**

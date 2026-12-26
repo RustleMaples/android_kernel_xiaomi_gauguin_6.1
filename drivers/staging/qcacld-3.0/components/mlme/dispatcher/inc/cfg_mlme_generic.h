@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -240,7 +240,8 @@ enum wlan_epcs_frame {
  * options using bitmap based on following ENUM (Name of ENUM to be added)
  * @Min: 0x0
  * @Max: 0xFFFFFFFF
- * @Default: 0x20008 - To allow MLO WPA2-PMF cap APs and WPA3-SAE w/o H2E cap
+ * @Default: 0x3000f - To allow APs of MLO/non-MLO WPA2 PMF/non-PMF cap,
+ * MLO/non-MLO WPA3-SAE w/o H2E cap
  *
  * This INI is used to control the driver candidate selection and EHT
  * connection choice based on OEM configuration. The bitmap follows the
@@ -250,7 +251,7 @@ enum wlan_epcs_frame {
 		"oem_eht_mlo_crypto_bitmap", \
 		0x0, \
 		0xFFFFFFFF, \
-		0x20008, \
+		0x3000f, \
 		CFG_VALUE_OR_DEFAULT, \
 		"OEM control to allow/disallow crypto to EHT configuration")
 
@@ -1290,8 +1291,29 @@ enum wlan_epcs_frame {
 					"T2LM negotiation supported value")
 
 #define CFG_T2LM_NEGOTIATION_SUPPORTED CFG(CFG_T2LM_NEGOTIATION_SUPPORT)
+
+/*
+ * link_recfg_support - Enable Link Reconfig support
+ * @Min: 0
+ * @Max: 1
+ * @Default: 0
+ *
+ * This cfg is used to enable Link Reconfiguration support
+ *
+ *
+ * Supported Feature: STA
+ *
+ */
+#define CFG_LINK_RECFG_SUPPORT CFG_INI_BOOL( \
+		"link_recfg_support", \
+		0, \
+		"Enable/Disable Link Reconfiguration support")
+
+#define CFG_LINK_RECFG_SUPPORTED CFG(CFG_LINK_RECFG_SUPPORT)
+
 #else
 #define CFG_T2LM_NEGOTIATION_SUPPORTED
+#define CFG_LINK_RECFG_SUPPORTED
 #endif
 
 /*
@@ -1300,7 +1322,7 @@ enum wlan_epcs_frame {
  * enable_reduce_pwr_scan - Enable/Disable reduced power scan mode
  * @Min: 0 Disable
  * @Max: 1 Enable
- * @Default: 0
+ * @Default: 1
  *
  * Related: None
  *
@@ -1311,6 +1333,98 @@ enum wlan_epcs_frame {
 	"enable_reduce_pwr_scan", \
 	1, \
 	"Reduce power scan mode")
+
+/*
+ * <ini>
+ * gEdcaTxopLimit - EDCA TXOP limit in milliseconds
+ * @Min: 0
+ * @Max: 16
+ * @Default: 0
+ *
+ * This ini is used to set the TXOP limit in firmware. The value is
+ * specified in milliseconds. This will be set to zero if feature is disabled.
+ *
+ * Related: None
+ *
+ * Supported Feature: General
+ *
+ * Usage: External
+ *
+ * </ini>
+ */
+#define CFG_EDCA_TXOP_LIMIT \
+CFG_INI_UINT("gEdcaTxopLimit", 0, 16, 0, \
+	     CFG_VALUE_OR_DEFAULT, "TXOP limit in milliseconds")
+
+/*
+ * <ini>
+ * sap_perf_tuning_enable - Send SAP performance tuning params to
+ * firmware on vdev up.
+ * @Min: false
+ * @Max: true
+ * @Default: false
+
+ * This ini is used to monitor SAP performance tuning feature.
+ * 0 - Disable SAP tuning performance feature.
+ * 1 - Enable SAP tuning performance feature.
+ *
+ * When Vdev is up, this ini will be sent to firmware based on service
+ * capability. This ini is used to check for whether SAP tuning
+ * feature is enabled or not.
+ *
+ * Supported Feature: SAP
+ *
+ * Usage: External
+ *
+ * </ini>
+ */
+#define CFG_SAP_PERF_TUNING_ENABLE \
+CFG_INI_BOOL("sap_perf_tuning_enable", false, \
+	     "Send SAP noise monitoring parameters on vdev up")
+
+/*
+ * <ini>
+ * sap_perf_data_threshold - data_threshold in Kbps corresponds to the total
+ * TX/RX bytes.
+ * Options.
+ * @Min: 0
+ * @Max: 102400
+ * @Default: 1024
+ *
+ * This ini is used to set the total data_threshold in Kbps corresponds to
+ * the total TX/RX bytes.
+ *
+ * Supported Feature: SAP
+ *
+ * Usage: External
+ *
+ * </ini>
+ */
+
+#define CFG_SAP_PERF_DATA_THRESHOLD \
+CFG_INI_UINT("sap_perf_data_threshold", 0, 102400, 1024, \
+	     CFG_VALUE_OR_DEFAULT, "Set TX/RX bytes threshold value")
+/*
+ * <ini>
+ * sap_traffic_monitoring_time_s - Duration of traffic monitoring in unit of
+ * seconds.
+ * Options.
+ * @Min: 0
+ * @Max: 100
+ * @Default: 1
+ *
+ * This ini is used to set the duration of traffic monitoring in unit of sec.
+ *
+ * Supported Feature: SAP
+ *
+ * Usage: External
+ *
+ * </ini>
+ */
+
+#define CFG_SAP_TRAFFIC_MONITORING_TIME_S \
+CFG_INI_UINT("sap_traffic_monitoring_time_s", 0, 100, 1, \
+	     CFG_VALUE_OR_DEFAULT, "Set duration for traffic monitoring")
 
 #define CFG_GENERIC_ALL \
 	CFG(CFG_ENABLE_DEBUG_PACKET_LOG) \
@@ -1356,6 +1470,11 @@ enum wlan_epcs_frame {
 	CFG_SAP_EMLSR_MODE_ENABLED \
 	CFG_SR_ENABLE_MODES_ALL \
 	CFG_T2LM_NEGOTIATION_SUPPORTED \
+	CFG_LINK_RECFG_SUPPORTED \
 	CFG_RELAXED_LPI_CONN_POLICY \
-	CFG(CFG_REDUCE_PWR_SCAN_MODE)
+	CFG(CFG_REDUCE_PWR_SCAN_MODE) \
+	CFG(CFG_EDCA_TXOP_LIMIT) \
+	CFG(CFG_SAP_PERF_TUNING_ENABLE) \
+	CFG(CFG_SAP_PERF_DATA_THRESHOLD) \
+	CFG(CFG_SAP_TRAFFIC_MONITORING_TIME_S)
 #endif /* __CFG_MLME_GENERIC_H */

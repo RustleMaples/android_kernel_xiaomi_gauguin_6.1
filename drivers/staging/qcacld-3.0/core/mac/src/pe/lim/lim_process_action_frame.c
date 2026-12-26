@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -62,6 +62,7 @@
 #include "wlan_ll_sap_api.h"
 #include "wlan_dcs_api.h"
 #include "wlan_tdls_api.h"
+#include "wlan_mlo_link_recfg.h"
 #include "wlan_nan_api_i.h"
 
 #define SA_QUERY_REQ_MIN_LEN \
@@ -300,6 +301,7 @@ static void __lim_process_operating_mode_action_frame(struct mac_context *mac_ct
 	tpDphHashNode sta_ptr;
 	uint16_t aid;
 	enum phy_ch_width ch_bw = 0;
+	enum phy_ch_width omn_ch_width = CH_WIDTH_INVALID;
 
 	mac_hdr = WMA_GET_RX_MAC_HEADER(rx_pkt_info);
 	body_ptr = WMA_GET_RX_MPDU_DATA(rx_pkt_info);
@@ -342,11 +344,20 @@ static void __lim_process_operating_mode_action_frame(struct mac_context *mac_ct
 	lim_update_nss(mac_ctx, sta_ptr,
 		       operating_mode_frm->OperatingMode.rxNSS, session);
 
-	if (lim_update_channel_width(mac_ctx, sta_ptr, session,
-				   operating_mode_frm->OperatingMode.chanWidth,
-				   &ch_bw))
-		wlan_son_deliver_opmode(session->vdev,
-					ch_bw,
+
+	omn_ch_width = operating_mode_frm->OperatingMode.chanWidth;
+	/*
+	 * STA doesn't support 80 + 80 operation.
+	 * In lim_set_session_channel_params() the session->ch_width
+	 * is restrictd to 80 MHz if AP advertises 80 + 80.
+	 * Add similar logic here.
+	 */
+	if (omn_ch_width == CH_WIDTH_80P80MHZ)
+		omn_ch_width = CH_WIDTH_80MHZ;
+
+	if (lim_update_channel_width(mac_ctx, sta_ptr, session, omn_ch_width,
+				     &ch_bw))
+		wlan_son_deliver_opmode(session->vdev, ch_bw,
 					sta_ptr->vhtSupportedRxNss,
 					mac_hdr->sa);
 
@@ -1539,15 +1550,19 @@ static void __lim_process_sa_query_request_action_frame(struct mac_context *mac,
 				 frame_len - SA_QUERY_IE_OFFSET)) {
 		/*
 		 * In case of channel switch, last ocv frequency will be
-		 * different from current frquency.
+		 * different from current frequency.
 		 * If there is channel switch and OCI is invalid in sa_query,
 		 * deauth STA on new channel.
+		 * Reset post csa sa query flag in case that post csa sa query
+		 * timer handler is handling station deauth.
 		 */
 		if (sta_ds && sta_ds->ocv_enabled &&
-		    sta_ds->last_ocv_done_freq != pe_session->curr_op_freq)
+		    sta_ds->last_ocv_done_freq != pe_session->curr_op_freq) {
+			sta_ds->post_csa_sa_query = 0;
 			lim_send_deauth_mgmt_frame(mac, REASON_OCI_MISMATCH,
 						   mac_header->sa, pe_session,
 						   false);
+		}
 		return;
 	}
 
@@ -1555,8 +1570,10 @@ static void __lim_process_sa_query_request_action_frame(struct mac_context *mac,
 	 * Update the last ocv done freq when OCI is valid.
 	 * To support above algo, if it is moved to the current freq.
 	 */
-	if (sta_ds && sta_ds->ocv_enabled)
+	if (sta_ds && sta_ds->ocv_enabled) {
+		sta_ds->post_csa_sa_query = 0;
 		sta_ds->last_ocv_done_freq = pe_session->curr_op_freq;
+	}
 
 	/* Send 11w SA query response action frame */
 	if (lim_send_sa_query_response_frame(mac,
@@ -1700,8 +1717,8 @@ lim_drop_unprotected_action_frame(struct mac_context *mac, struct pe_session *pe
 		rmfConnection = true;
 
 	if (rmfConnection && (pHdr->fc.wep == 0)) {
-		pe_err("Dropping unprotected Action category: %d frame since RMF is enabled",
-			category);
+		pe_err_rl("vdev %d: Dropping unprotected Action category: %d frame since RMF is enabled",
+			  pe_session->vdev_id, category);
 		return true;
 	}
 
@@ -1735,7 +1752,7 @@ static void lim_process_addba_req(struct mac_context *mac_ctx, uint8_t *rx_pkt_i
 	struct wlan_mlme_qos *qos_aggr;
 
 	if (mlo_is_any_link_disconnecting(session->vdev)) {
-		pe_err("Ignore ADDBA, vdev:%d is in not in conncted state",
+		pe_err("Ignore ADDBA, vdev:%d is in not in connected state",
 		       wlan_vdev_get_id(session->vdev));
 		return;
 	}
@@ -2519,8 +2536,13 @@ void lim_process_action_frame(struct mac_context *mac_ctx,
 					WLAN_EPCS_EV_ACTION_FRAME_RX_TEARDOWN,
 					(void *)body_ptr, frame_len);
 			break;
+		case EHT_LINK_RECONFIG_RESPONSE:
+			mlo_link_recfg_rx_rsp(session->vdev,
+					      WLAN_LINK_RECFG_SM_EV_RX_RSP,
+					      rx_pkt_info);
+			break;
 		default:
-			pe_err("Unhandled T2LM/EPCS action frame");
+			pe_err("Unhandled T2LM/EPCS/Link recfg rsp action frame");
 			break;
 		}
 		break;

@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2011-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -31,6 +31,7 @@
 #include "cdp_txrx_handle.h"
 #include "cdp_txrx_cmn_struct.h"
 #include "wlan_objmgr_global_obj.h"
+#include "wlan_ipa_logging.h"
 
 #ifdef WLAN_SUPPORT_DPDK
 #include <cfgmgr_api_if.h>
@@ -52,6 +53,18 @@ extern bool is_dp_verbose_debug_enabled;
 #define dp_info(params...) \
 	__QDF_TRACE_FL(QDF_TRACE_LEVEL_INFO_HIGH, QDF_MODULE_ID_DP, ## params)
 #define dp_debug(params...) QDF_TRACE_DEBUG(QDF_MODULE_ID_DP, params)
+/* logs for IPA logging Infra */
+#define dp_ipa_log(params...) WLAN_IPA_LOGGING(params)
+#define dp_ipa_log_rl(params...) WLAN_IPA_LOGGING_RL(params)
+/* To collect common log in both wlan and IPA logging infra */
+#define dp_ipa_debug(params...) \
+	do { dp_info(params); dp_ipa_log(params); } while (0)
+#define dp_ipa_info_rl(params...) \
+	do { dp_info_rl(params); dp_ipa_log_rl(params); } while (0)
+#define dp_ipa_err(params...) \
+	do { dp_err(params); dp_ipa_log(params); } while (0)
+#define dp_ipa_err_rl(params...) \
+	do { dp_err_rl(params); dp_ipa_log_rl(params); } while (0)
 
 #ifdef DP_PRINT_NO_CONSOLE
 #define dp_err_log(params...) \
@@ -407,7 +420,25 @@ cdp_vdev_detach(ol_txrx_soc_handle soc, uint8_t vdev_id,
 						       callback, cb_context);
 }
 
-#if defined(WLAN_FEATURE_11BE_MLO) && defined(WLAN_MLO_MULTI_CHIP)
+#if defined(WLAN_FEATURE_11BE_MLO)
+static inline void
+cdp_ppeds_cfg_astidx_cache_mapping(struct cdp_soc_t *soc, uint8_t vdev_id)
+{
+	if (!soc || !soc->ops) {
+		dp_cdp_debug("Invalid Instance:");
+		QDF_BUG(0);
+		return;
+	}
+
+	if (!soc->ops->cmn_drv_ops ||
+	    !soc->ops->cmn_drv_ops->txrx_ppeds_cfg_astidx_cache_mapping)
+		return;
+
+	soc->ops->cmn_drv_ops->txrx_ppeds_cfg_astidx_cache_mapping(soc,
+								   vdev_id);
+}
+
+#if defined(WLAN_MLO_MULTI_CHIP)
 static inline void
 cdp_vdev_recovery_flush_peers(ol_txrx_soc_handle soc,
 			      uint8_t vdev_id,
@@ -427,6 +458,7 @@ cdp_vdev_recovery_flush_peers(ol_txrx_soc_handle soc,
 							      vdev_id,
 							      mlo_peers_only);
 }
+#endif
 #endif
 
 static inline int
@@ -979,7 +1011,6 @@ cdp_set_monitor_mode(ol_txrx_soc_handle soc, uint8_t vdev_id,
 {
 	if (!soc || !soc->ops) {
 		dp_cdp_debug("Invalid Instance:");
-		QDF_BUG(0);
 		return 0;
 	}
 
@@ -1381,7 +1412,6 @@ cdp_get_mon_vdev_from_pdev(ol_txrx_soc_handle soc, uint8_t pdev_id)
 {
 	if (!soc || !soc->ops) {
 		dp_cdp_debug("Invalid Instance:");
-		QDF_BUG(0);
 		return -EINVAL;
 	}
 
@@ -3216,7 +3246,6 @@ cdp_enable_mon_reap_timer(ol_txrx_soc_handle soc,
 	if (!soc || !soc->ops) {
 		QDF_TRACE(QDF_MODULE_ID_DP, QDF_TRACE_LEVEL_FATAL,
 			  "%s invalid instance", __func__);
-		QDF_BUG(0);
 		return false;
 	}
 

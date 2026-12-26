@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2013-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -475,21 +475,6 @@ static inline void wlan_ipa_update_tx_stats(struct wlan_ipa_priv *ipa_ctx,
 {
 }
 #endif /* FEATURE_METERING */
-
-#ifdef IPA_OPT_WIFI_DP
-/*
- * wlan_ipa_add_rem_flt_cb_event() - Set event to get notified when cce
- * super rule filter is added/removed
- * @ipa_ctx: IPA context
- *
- * Return: None
- */
-void wlan_ipa_add_rem_flt_cb_event(struct wlan_ipa_priv *ipa_ctx);
-#else
-static inline void wlan_ipa_add_rem_flt_cb_event(struct wlan_ipa_priv *ipa_ctx)
-{
-}
-#endif /* IPA_OPT_WIFI_DP */
 
 /*
  * wlan_ipa_uc_stat() - Print IPA uC stats
@@ -971,13 +956,23 @@ int wlan_ipa_wdi_opt_dpath_flt_rem_cb(
 void wlan_ipa_wdi_opt_dpath_notify_flt_add_rem_cb(int result0, int result1);
 
 /**
- * wlan_ipa_wdi_opt_dpath_flt_rsrv_rel_cb() - cb to release cce super rules
+ * wlan_ipa_wdi_opt_dpath_flt_rsrv_rel_cb() -  release cce super rules
  * @ipa_ctx: IPA context
  *
  * Return: 0 on success, negative on failure
  *
  */
 int wlan_ipa_wdi_opt_dpath_flt_rsrv_rel_cb(void *ipa_ctx);
+
+/**
+ * wlan_ipa_wdi_opt_dpath_flt_rsrv_rel_cb_wrapper() - cb to release cce
+ * super rules
+ * @ipa_ctx: IPA context
+ *
+ * Return: 0 on success, negative on failure
+ *
+ */
+int wlan_ipa_wdi_opt_dpath_flt_rsrv_rel_cb_wrapper(void *ipa_ctx);
 
 /**
  * wlan_ipa_wdi_opt_dpath_notify_flt_rlsd() - notify filter release
@@ -1126,6 +1121,22 @@ QDF_STATUS wlan_ipa_get_alt_pipe(struct wlan_ipa_priv *ipa_ctx,
 	return QDF_STATUS_E_INVAL;
 }
 #endif /* IPA_WDI3_TX_TWO_PIPES */
+
+#ifdef WLAN_FEATURE_MULTI_LINK_SAP
+/**
+ * wlan_ipa_reg_is_mlo_vdev_cb() - Register callback to get if vdev is mlo vdev
+ * @ipa_ctx: IPA context
+ * @cb: pointer to callback function
+ *
+ * Return: None
+ */
+static inline void
+wlan_ipa_reg_is_mlo_vdev_cb(struct wlan_ipa_priv *ipa_ctx,
+			    wlan_ipa_is_mlo_vdev cb)
+{
+	ipa_ctx->is_mlo_vdev = cb;
+}
+#endif /* WLAN_FEATURE_MULTI_LINK_SAP */
 
 #endif /* IPA_OFFLOAD */
 #endif /* _WLAN_IPA_CORE_H_ */

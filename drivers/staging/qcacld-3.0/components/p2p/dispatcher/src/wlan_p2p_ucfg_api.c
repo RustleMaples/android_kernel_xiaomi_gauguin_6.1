@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2017-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2022-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -437,7 +437,7 @@ QDF_STATUS ucfg_p2p_mgmt_tx_cancel(struct wlan_objmgr_psoc *soc,
 	}
 	/* Filter gets cleaned up as part of P2P-GO off */
 	if (opmode == QDF_P2P_DEVICE_MODE &&
-	    ucfg_p2p_is_sta_vdev_usage_allowed_for_p2p_dev(soc) &&
+	    wlan_p2p_is_sta_vdev_usage_allowed_for_p2p_dev(soc) &&
 	    !policy_mgr_mode_specific_get_channel(soc, PM_P2P_GO_MODE))
 		p2p_del_random_mac(soc, wlan_vdev_get_id(vdev), cookie);
 
@@ -755,7 +755,7 @@ ucfg_is_p2p_device_dynamic_set_mac_addr_supported(struct wlan_objmgr_psoc *psoc)
 }
 #endif
 
-#ifdef FEATURE_WLAN_SUPPORT_USD
+#if defined(FEATURE_WLAN_SUPPORT_USD) || defined(FEATURE_WLAN_SUPPORT_P2P_R2)
 QDF_STATUS ucfg_p2p_send_usd_params(struct wlan_objmgr_psoc *psoc,
 				    struct p2p_usd_attr_params *param)
 {
@@ -766,12 +766,26 @@ bool ucfg_p2p_is_fw_support_usd(struct wlan_objmgr_psoc *psoc)
 {
 	return p2p_is_fw_support_usd(psoc);
 }
-#endif /* FEATURE_WLAN_SUPPORT_USD */
+#endif /* FEATURE_WLAN_SUPPORT_USD  || FEATURE_WLAN_SUPPORT_P2P_R2 */
 
+#ifdef FEATURE_WLAN_SUPPORT_P2P_R2
 bool ucfg_p2p_is_vdev_wfd_r2_mode(struct wlan_objmgr_vdev *vdev)
 {
 	return p2p_is_vdev_wfd_r2_mode(vdev);
 }
+
+bool ucfg_p2p_is_fw_support_wfd_r2(struct wlan_objmgr_psoc *psoc)
+{
+	return p2p_is_fw_support_wfd_r2(psoc);
+}
+#endif /* FEATURE_WLAN_SUPPORT_P2P_R2 */
+
+#ifdef FEATURE_WLAN_SUPPORT_PCC
+bool ucfg_p2p_is_fw_support_pcc(struct wlan_objmgr_psoc *psoc)
+{
+	return p2p_is_fw_support_pcc(psoc);
+}
+#endif /* FEATURE_WLAN_SUPPORT_PCC */
 
 bool ucfg_p2p_fw_support_ap_assist_dfs_group(struct wlan_objmgr_psoc *psoc)
 {
@@ -831,7 +845,7 @@ void ucfg_p2p_set_sta_vdev_for_p2p_dev_operations(
 bool
 ucfg_p2p_is_sta_vdev_usage_allowed_for_p2p_dev(struct wlan_objmgr_psoc *psoc)
 {
-	return p2p_is_sta_vdev_usage_allowed_for_p2p_dev(psoc);
+	return wlan_p2p_is_sta_vdev_usage_allowed_for_p2p_dev(psoc);
 }
 
 void ucfg_p2p_psoc_priv_set_sta_vdev_id(struct wlan_objmgr_psoc *psoc,
@@ -845,14 +859,14 @@ uint8_t ucfg_p2p_psoc_priv_get_sta_vdev_id(struct wlan_objmgr_psoc *psoc)
 	return p2p_psoc_priv_get_sta_vdev_id(psoc);
 }
 
-QDF_STATUS
-ucfg_p2p_force_restrict_dfs_go_csa(struct wlan_objmgr_vdev *vdev, bool val)
-{
-	return p2p_force_restrict_dfs_go_csa(vdev, val);
-}
-
 bool ucfg_p2p_is_p2p_go_noa_in_progress(struct wlan_objmgr_pdev *pdev,
 					uint8_t vdev_id)
 {
 	return p2p_is_p2p_go_noa_in_progress(pdev, vdev_id);
+}
+
+QDF_STATUS
+ucfg_p2p_force_restrict_dfs_go_csa(struct wlan_objmgr_vdev *vdev, bool val)
+{
+	return p2p_force_restrict_dfs_go_csa(vdev, val);
 }

@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -139,6 +139,9 @@ dp_rx_mon_populate_cfr_ppdu_info(struct dp_pdev *pdev,
 	}
 
 	qdf_assert_always(num_users <= CDP_MU_MAX_USERS);
+	if (num_users == 0)
+		return;
+
 	dp_rx_mon_handle_cfr_mu_info(pdev, ppdu_info, cdp_rx_ppdu);
 	rx_user_status = &ppdu_info->rx_user_status[num_users - 1];
 	sw_peer_id = rx_user_status->sw_peer_id;
@@ -1979,6 +1982,8 @@ dp_rx_mon_send_mpdu(struct dp_pdev *pdev, struct dp_mon_mac *mon_mac,
 	uint8_t vdev_id;
 	struct dp_vdev *vdev = NULL;
 	struct dp_soc *soc = pdev->soc;
+	struct cdp_mon_lpc_coc_stats *lpc_coc_stats =
+				&mon_mac->lpc_coc_stats;
 
 	if (qdf_unlikely(!soc))
 		goto fail_free;
@@ -2012,6 +2017,9 @@ dp_rx_mon_send_mpdu(struct dp_pdev *pdev, struct dp_mon_mac *mon_mac,
 		dp_rx_mon_disable_pf(mpdu_buf);
 		mon_vdev->osif_rx_mon(vdev->osif_vdev,
 				      mpdu_buf, NULL);
+		lpc_coc_stats->rx_delivered++;
+	} else {
+		goto fail_free;
 	}
 
 	dp_vdev_unref_delete(soc, vdev, DP_MOD_ID_MISC);
@@ -2022,6 +2030,7 @@ fail_free:
 		dp_vdev_unref_delete(soc, vdev, DP_MOD_ID_MISC);
 
 	qdf_nbuf_free(mpdu_buf);
+	lpc_coc_stats->rx_dropped++;
 }
 
 int dp_rx_handle_local_pkt_capture(struct dp_pdev *pdev,
@@ -2031,13 +2040,16 @@ int dp_rx_handle_local_pkt_capture(struct dp_pdev *pdev,
 {
 	struct dp_mon_pdev *mon_pdev = pdev->monitor_pdev;
 	struct dp_mon_mac *mon_mac = dp_get_mon_mac(pdev, mac_id);
+	struct cdp_mon_lpc_coc_stats *lpc_coc_stats = NULL;
 	qdf_nbuf_t buf, last;
 	uint16_t size;
 
+	lpc_coc_stats = &mon_mac->lpc_coc_stats;
 	qdf_spin_lock_bh(&mon_mac->lpc_lock);
 	switch (tlv_status) {
 	case HAL_TLV_STATUS_MPDU_START:
 	{
+		lpc_coc_stats->rx_mpdu_start++;
 		/* Only Add MPDU to queue if multiple MPDUs present in PPDU */
 		if (qdf_unlikely(mon_mac->first_mpdu)) {
 			mon_mac->first_mpdu = false;
@@ -2055,6 +2067,7 @@ int dp_rx_handle_local_pkt_capture(struct dp_pdev *pdev,
 
 	case HAL_TLV_STATUS_HEADER:
 	{
+		lpc_coc_stats->rx_header++;
 		buf = qdf_nbuf_clone(nbuf);
 		if (qdf_unlikely(!buf))
 			break;
@@ -2292,17 +2305,14 @@ QDF_STATUS dp_rx_mon_deliver(struct dp_soc *soc, uint32_t mac_id,
 	qdf_nbuf_t mon_skb, skb_next;
 	qdf_nbuf_t mon_mpdu = NULL;
 	struct dp_mon_vdev *mon_vdev;
-	struct dp_mon_pdev *mon_pdev;
 	struct dp_mon_mac *mon_mac;
 
 	if (!pdev)
 		goto mon_deliver_fail;
 
 	mon_mac = dp_get_mon_mac(pdev, mac_id);
-	mon_pdev = pdev->monitor_pdev;
 
-	if (!mon_mac && !mon_mac->mvdev && !mon_pdev->mcopy_mode &&
-	    !mon_pdev->rx_pktlog_cbf &&
+	if (!mon_mac || !mon_mac->mvdev ||
 	    mon_mac->mon_chan_num == INVALID_MON_CHAN_NUM)
 		goto mon_deliver_fail;
 
@@ -2318,13 +2328,6 @@ QDF_STATUS dp_rx_mon_deliver(struct dp_soc *soc, uint32_t mac_id,
 	}
 
 	dp_rx_mon_process_dest_pktlog(soc, mac_id, mon_mpdu);
-
-	/* monitor vap cannot be present when mcopy is enabled
-	 * hence same skb can be consumed
-	 */
-	if (mon_pdev->mcopy_mode)
-		return dp_send_mgmt_packet_to_stack(soc, mon_mpdu,
-						    pdev, mon_mac);
 
 	if (mon_mac->mvdev &&
 	    mon_mac->mvdev->osif_vdev &&

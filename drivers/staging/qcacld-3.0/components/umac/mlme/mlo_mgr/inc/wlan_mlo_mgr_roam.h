@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Permission to use, copy, modify, and/or distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -415,6 +415,17 @@ bool
 mlo_check_if_all_vdev_up(struct wlan_objmgr_vdev *vdev);
 
 /**
+ * mlo_check_if_all_peer_authenticated - Check if all peer are authenticated
+ * @vdev: vdev pointer
+ *
+ * This api will check if all the requested peers are authenticated in the MLD.
+ *
+ * Return: bool, true: all link vdevs of mld in authenticated state
+ */
+bool
+mlo_check_if_all_peer_authenticated(struct wlan_objmgr_vdev *vdev);
+
+/**
  * mlo_roam_set_link_id - set link id post roaming
  *
  * @vdev: vdev pointer
@@ -466,6 +477,17 @@ mlo_add_all_link_probe_rsp_to_scan_db(struct wlan_objmgr_psoc *psoc,
  */
 bool
 mlo_is_enable_roaming_on_connected_sta_allowed(struct wlan_objmgr_vdev *vdev);
+
+/**
+ * mlo_mgr_get_link_info_by_self_addr() - get link info by self addr
+ * @vdev: vdev object
+ * @self_addr: self link addr
+ *
+ * Return: mlo link info
+ */
+struct mlo_link_info *
+mlo_mgr_get_link_info_by_self_addr(struct wlan_objmgr_vdev *vdev,
+				   struct qdf_mac_addr *self_addr);
 
 /**
  * mlo_check_is_given_vdevs_on_same_mld() - check if the 2 given vdev's are on
@@ -603,6 +625,12 @@ mlo_check_if_all_vdev_up(struct wlan_objmgr_vdev *vdev)
 	return false;
 }
 
+static inline bool
+mlo_check_if_all_peer_authenticated(struct wlan_objmgr_vdev *vdev)
+{
+	return true;
+}
+
 static inline void
 mlo_roam_set_link_id(struct wlan_objmgr_vdev *vdev,
 		     struct roam_offload_synch_ind *sync_ind)
@@ -676,6 +704,13 @@ static inline bool
 mlo_is_enable_roaming_on_connected_sta_allowed(struct wlan_objmgr_vdev *vdev)
 {
 	return true;
+}
+
+static inline struct mlo_link_info *
+mlo_mgr_get_link_info_by_self_addr(struct wlan_objmgr_vdev *vdev,
+				   struct qdf_mac_addr *self_addr)
+{
+	return NULL;
 }
 
 static inline bool

@@ -61,7 +61,6 @@
 #include <spatial_reuse_api.h>
 #include <wlan_mlo_mgr_cmn.h>
 #include "wlan_mlme_public_struct.h"
-#include "wlan_mlme_api.h"
 #include <wlan_mlo_mgr_link_switch.h>
 #include "wlan_policy_mgr_i.h"
 
@@ -189,7 +188,7 @@ lim_get_he_rate_info_flag(tpDphHashNode sta_ds)
 static enum tx_rate_info
 lim_get_eht_rate_info_flag(tpDphHashNode sta_ds)
 {
-	if (sta_ds->eht_config.support_320mhz_6ghz)
+	if (sta_ds->ch_width == CH_WIDTH_320MHZ)
 		return  TX_RATE_EHT320;
 	else if (sta_ds->ch_width == CH_WIDTH_160MHZ)
 		return  TX_RATE_EHT160;
@@ -1812,7 +1811,6 @@ static bool lim_is_csa_channel_allowed(struct mac_context *mac_ctx,
 	enum channel_state chan_state = CHANNEL_STATE_ENABLE;
 	enum reg_6g_ap_type power_type;
 	QDF_STATUS status = QDF_STATUS_SUCCESS;
-	int8_t rf_mode_force_pwr_type;
 	uint32_t passthru_vdev_id, passthru_freq = 0;
 
 	if (!session_entry->vdev ||
@@ -1832,22 +1830,13 @@ static bool lim_is_csa_channel_allowed(struct mac_context *mac_ctx,
 	}
 
 	if (WLAN_REG_IS_6GHZ_CHAN_FREQ(csa_freq)) {
-		status = wlan_mlme_get_rf_mode_force_pwr_type(
-						mac_ctx->psoc,
-						&rf_mode_force_pwr_type);
-		if (QDF_IS_STATUS_ERROR(status)) {
-			pe_err("Get rf test mode force power type failed");
+		status = wlan_reg_get_best_6g_power_type(
+					mac_ctx->psoc, mac_ctx->pdev,
+					&power_type,
+					session_entry->best_6g_power_type,
+					csa_freq);
+		if (QDF_IS_STATUS_ERROR(status))
 			chan_state = CHANNEL_STATE_INVALID;
-		} else {
-			status = wlan_reg_get_best_6g_power_type(
-						mac_ctx->psoc, mac_ctx->pdev,
-						&power_type,
-						session_entry->best_6g_power_type,
-						csa_freq,
-						rf_mode_force_pwr_type);
-			if (QDF_IS_STATUS_ERROR(status))
-				chan_state = CHANNEL_STATE_INVALID;
-		}
 	} else {
 		chan_state = wlan_reg_get_bonded_channel_state_for_pwrmode(
 							mac_ctx->pdev,
@@ -2060,6 +2049,7 @@ static bool lim_sta_follow_csa(struct pe_session *session_entry,
 
 	if (session_entry->curr_op_freq == csa_params->csa_chan_freq &&
 	    session_entry->ch_width == ch_params.ch_width &&
+	    session_entry->ch_center_freq_seg1 == ch_params.center_freq_seg1 &&
 	    lim_is_puncture_same(lim_ch_switch, session_entry)) {
 		mlme_priv = wlan_vdev_mlme_get_ext_hdl(session_entry->vdev);
 		if (!mlme_priv) {
@@ -2135,7 +2125,12 @@ static void lim_csa_update_channel_width_for_dot11mode(
 	enum phy_ch_width max_ch_width;
 
 	max_ch_width = lim_get_max_channel_width_from_dot11mode(
-						session_entry->dot11mode);
+			session_entry->dot11mode);
+
+	if (wlan_reg_is_24ghz_ch_freq(csa_params->csa_chan_freq))
+		max_ch_width = qdf_min(max_ch_width, CH_WIDTH_40MHZ);
+	else if (wlan_reg_is_5ghz_ch_freq(csa_params->csa_chan_freq))
+		max_ch_width = qdf_min(max_ch_width, CH_WIDTH_160MHZ);
 
 	/* If AP wants to set in 80 + 80 BW, do not change to 160 MHz */
 	if (csa_params->new_ch_width == CH_WIDTH_80P80MHZ &&
@@ -2205,7 +2200,8 @@ void lim_handle_sta_csa_param(struct mac_context *mac_ctx,
 
 	lim_ch_switch = &session_entry->gLimChannelSwitch;
 
-	lim_csa_update_channel_width_for_dot11mode(session_entry, csa_params);
+	lim_csa_update_channel_width_for_dot11mode(session_entry,
+						   csa_params);
 	ch_params.ch_width = csa_params->new_ch_width;
 
 	if (IS_DOT11_MODE_EHT(session_entry->dot11mode))
@@ -2217,13 +2213,15 @@ void lim_handle_sta_csa_param(struct mac_context *mac_ctx,
 					     csa_params->csa_chan_freq,
 					     0, &ch_params,
 					     REG_CURRENT_PWR_MODE);
+	if (csa_params->new_ch_width > ch_params.ch_width) {
+		pe_debug("CSA BW downgrade: requested %d -> regulatory max %d",
+			 csa_params->new_ch_width, ch_params.ch_width);
+		csa_params->new_ch_width = ch_params.ch_width;
+	}
+
 	lim_set_chan_sw_puncture(lim_ch_switch, &ch_params);
 
-	if (!lim_sta_follow_csa(session_entry, csa_params,
-				lim_ch_switch, ch_params))
-		goto send_event;
-	else
-		qdf_mem_zero(&ch_params, sizeof(struct ch_params));
+	qdf_mem_zero(&ch_params, sizeof(struct ch_params));
 
 	if (!lim_is_csa_channel_allowed(mac_ctx, session_entry,
 					session_entry->curr_op_freq,
@@ -2499,13 +2497,11 @@ void lim_handle_sta_csa_param(struct mac_context *mac_ctx,
 	if (wlan_vdev_mlme_is_mlo_vdev(session_entry->vdev)) {
 		link_id = wlan_vdev_get_link_id(session_entry->vdev);
 		update_csa_link_info(session_entry->vdev, link_id, csa_params);
-	} else {
-		mlme_priv = wlan_vdev_mlme_get_ext_hdl(session_entry->vdev);
-		if (!mlme_priv)
-			goto send_event;
-		mlme_priv->connect_info.assoc_chan_info.assoc_ch_width =
-						csa_params->new_ch_width;
 	}
+
+	mlme_priv = wlan_vdev_mlme_get_ext_hdl(session_entry->vdev);
+	if (!mlme_priv)
+		goto send_event;
 
 	if (WLAN_REG_IS_24GHZ_CH_FREQ(csa_params->csa_chan_freq) &&
 	    session_entry->dot11mode == MLME_DOT11_MODE_11A)
@@ -2523,7 +2519,7 @@ void lim_handle_sta_csa_param(struct mac_context *mac_ctx,
 						   RSO_CHANNEL_SWITCH);
 
 	if (mlo_is_any_link_disconnecting(session_entry->vdev)) {
-		pe_info_rl("Ignore CSA, vdev is in not in conncted state");
+		pe_info_rl("Ignore CSA, vdev is in not in connected state");
 		goto send_event;
 	}
 
@@ -2948,8 +2944,9 @@ lim_process_beacon_tx_success_ind(struct mac_context *mac_ctx, uint16_t msgType,
 				  void *event)
 {
 	struct pe_session *session;
-	struct wlan_objmgr_vdev *vdev;
 	bool csa_tx_offload, is_sap_go_moved_before_sta = false;
+	struct sap_ch_switch_info *ch_switch_info;
+
 	tpSirFirstBeaconTxCompleteInd bcn_ind =
 		(tSirFirstBeaconTxCompleteInd *) event;
 
@@ -2959,15 +2956,10 @@ lim_process_beacon_tx_success_ind(struct mac_context *mac_ctx, uint16_t msgType,
 		return;
 	}
 
-	vdev = wlan_objmgr_get_vdev_by_id_from_psoc(mac_ctx->psoc,
-						    session->vdev_id,
-						    WLAN_LEGACY_MAC_ID);
-	if (vdev) {
-		is_sap_go_moved_before_sta =
-			wlan_vdev_mlme_is_sap_go_move_before_sta(vdev);
-		wlan_vdev_mlme_set_sap_go_move_before_sta(vdev, false);
-		wlan_objmgr_vdev_release_ref(vdev, WLAN_LEGACY_MAC_ID);
-	}
+	is_sap_go_moved_before_sta =
+		wlan_vdev_mlme_is_sap_go_move_before_sta(session->vdev);
+	wlan_vdev_mlme_set_sap_go_move_before_sta(session->vdev, false);
+
 	pe_debug("Vdev %d role: %d swIe: %d opIe: %d switch cnt:%d Is SAP / GO Moved before STA: %d",
 		 session->vdev_id, GET_LIM_SYSTEM_ROLE(session),
 		 session->dfsIncludeChanSwIe,
@@ -2975,13 +2967,20 @@ lim_process_beacon_tx_success_ind(struct mac_context *mac_ctx, uint16_t msgType,
 		 session->gLimChannelSwitch.switchCount,
 		 is_sap_go_moved_before_sta);
 
-	if (!LIM_IS_AP_ROLE(session))
+	if (!LIM_IS_AP_ROLE(session)) {
 		return;
+	}
 	csa_tx_offload = wlan_psoc_nif_fw_ext_cap_get(mac_ctx->psoc,
 						WLAN_SOC_CEXT_CSA_TX_OFFLOAD);
+	ch_switch_info = wlan_get_sap_ch_sw_info(session->vdev);
+	if (!ch_switch_info) {
+		pe_err("Invalid channel info");
+		return;
+	}
+
 	if ((session->dfsIncludeChanSwIe && !csa_tx_offload &&
 	     ((session->gLimChannelSwitch.switchCount ==
-	       mac_ctx->sap.SapDfsInfo.sap_ch_switch_beacon_cnt) ||
+	       ch_switch_info->sap_ch_switch_beacon_cnt) ||
 	      (session->gLimChannelSwitch.switchCount == 1) ||
 	      is_sap_go_moved_before_sta)) ||
 	     session->bw_update_include_ch_sw_ie)

@@ -37,9 +37,7 @@
 #include <qdf_mem.h>
 #include <wlan_utility.h>
 #include "cfg_ucfg_api.h"
-#ifdef WLAN_POLICY_MGR_ENABLE
 #include <wlan_policy_mgr_api.h>
-#endif
 #include <wlan_reg_services_api.h>
 #ifdef FEATURE_WLAN_DIAG_SUPPORT
 #include "host_diag_core_event.h"
@@ -51,6 +49,7 @@
 #include "wlan_p2p_ucfg_api.h"
 #endif
 #include "wlan_pmo_ucfg_api.h"
+#include <wlan_cm_api.h>
 
 #define INVALID_LINK_ID 255
 
@@ -286,45 +285,6 @@ static void wlan_cfg80211_pno_callback(struct wlan_objmgr_vdev *vdev,
 	wlan_cfg80211_sched_scan_results(pdev_ospriv->wiphy, 0);
 }
 
-#ifdef WLAN_POLICY_MGR_ENABLE
-static bool wlan_cfg80211_is_ap_go_present(struct wlan_objmgr_psoc *psoc)
-{
-	return policy_mgr_get_beaconing_mode_count(psoc, NULL);
-}
-
-static QDF_STATUS wlan_cfg80211_is_chan_ok_for_dnbs(
-			struct wlan_objmgr_psoc *psoc,
-			u16 chan_freq, bool *ok)
-{
-	QDF_STATUS status = policy_mgr_is_chan_ok_for_dnbs(
-				psoc, chan_freq, ok);
-
-	if (QDF_IS_STATUS_ERROR(status)) {
-		osif_err("DNBS check failed");
-		return status;
-	}
-
-	return QDF_STATUS_SUCCESS;
-}
-#else
-static bool wlan_cfg80211_is_ap_go_present(struct wlan_objmgr_psoc *psoc)
-{
-	return false;
-}
-
-static QDF_STATUS wlan_cfg80211_is_chan_ok_for_dnbs(
-			struct wlan_objmgr_psoc *psoc,
-			u16 chan_freq,
-			bool *ok)
-{
-	if (!ok)
-		return QDF_STATUS_E_INVAL;
-
-	*ok = true;
-	return QDF_STATUS_SUCCESS;
-}
-#endif
-
 #if defined(CFG80211_SCAN_RANDOM_MAC_ADDR) || \
 	(LINUX_VERSION_CODE >= KERNEL_VERSION(4, 4, 0))
 /**
@@ -481,7 +441,10 @@ int wlan_cfg80211_sched_scan_start(struct wlan_objmgr_vdev *vdev,
 		uint32_t buff_len;
 		char *chl;
 		int len = 0;
-		bool ap_or_go_present = wlan_cfg80211_is_ap_go_present(psoc);
+		bool ap_or_go_present;
+
+		ap_or_go_present =
+			policy_mgr_get_beaconing_mode_count(psoc, NULL);
 
 		buff_len = (request->n_channels * 5) + 1;
 		chl = qdf_mem_malloc(buff_len);
@@ -504,9 +467,8 @@ int wlan_cfg80211_sched_scan_start(struct wlan_objmgr_vdev *vdev,
 				bool ok;
 
 				status =
-				wlan_cfg80211_is_chan_ok_for_dnbs(psoc,
-								  chan_freq,
-								  &ok);
+				policy_mgr_is_chan_ok_for_dnbs(psoc, chan_freq,
+							       &ok);
 				if (QDF_IS_STATUS_ERROR(status)) {
 					osif_err("DNBS check failed");
 					qdf_mem_free(chl);
@@ -629,8 +591,8 @@ int wlan_cfg80211_sched_scan_start(struct wlan_objmgr_vdev *vdev,
 	if (ucfg_ie_allowlist_enabled(psoc, vdev))
 		ucfg_copy_ie_allowlist_attrs(psoc, &req->ie_allowlist);
 
-	osif_debug("Network count %d n_ssids %d fast_scan_period: %d msec slow_scan_period: %d msec, fast_scan_max_cycles: %d, relative_rssi %d band_pref %d, rssi_pref %d",
-		   req->networks_cnt, request->n_ssids, req->fast_scan_period,
+	osif_debug("vdev %d Network count %d n_ssids %d fast_scan_period: %d msec slow_scan_period: %d msec, fast_scan_max_cycles: %d, relative_rssi %d band_pref %d, rssi_pref %d",
+		   req->vdev_id, req->networks_cnt, request->n_ssids, req->fast_scan_period,
 		   req->slow_scan_period, req->fast_scan_max_cycles,
 		   req->relative_rssi, req->band_rssi_pref.band,
 		   req->band_rssi_pref.rssi);
@@ -659,6 +621,7 @@ int wlan_cfg80211_sched_scan_stop(struct wlan_objmgr_vdev *vdev)
 {
 	QDF_STATUS status;
 
+	osif_debug("vdev %d", wlan_vdev_get_id(vdev));
 	status = ucfg_scan_pno_stop(vdev);
 	if (QDF_IS_STATUS_ERROR(status))
 		osif_debug("Failed to disable PNO");
@@ -751,7 +714,7 @@ wlan_schedule_scan_start_request(struct wlan_objmgr_pdev *pdev,
 
 	qdf_mutex_release(&osif_scan->scan_req_q_lock);
 	if (QDF_IS_STATUS_ERROR(status)) {
-		osif_rl_debug("Failed to enqueue Scan Req as max scan %d already queued",
+		osif_debug_rl("Failed to enqueue Scan Req as max scan %d already queued",
 			      qdf_list_size(&osif_scan->scan_req_q));
 		qdf_mem_free(scan_req);
 	}
@@ -1248,6 +1211,15 @@ static void wlan_cfg80211_scan_done_callback(
 		       util_scan_get_ev_type_name(event->type), event->type,
 		       util_scan_get_ev_reason_name(event->reason),
 		       event->reason, unique_bss_count);
+
+	/*
+	 * Update assoc_state for all connected STA links (MLO and non-MLO)
+	 * to prevent scan entries from aging out after CSA events. Only
+	 * needed when scan found at least one BSS entry.
+	 */
+	if (unique_bss_count)
+		wlan_cm_update_all_sta_links_assoc_state(pdev);
+
 allow_suspend:
 	qdf_mutex_acquire(&osif_priv->osif_scan->scan_req_q_lock);
 	if (qdf_list_empty(&osif_priv->osif_scan->scan_req_q)) {
@@ -1533,20 +1505,6 @@ static inline void wlan_cfg80211_update_scan_policy_type_flags(
 }
 #endif
 
-#ifdef WLAN_POLICY_MGR_ENABLE
-static bool
-wlan_cfg80211_allow_simultaneous_scan(struct wlan_objmgr_psoc *psoc)
-{
-	return policy_mgr_is_scan_simultaneous_capable(psoc);
-}
-#else
-static bool
-wlan_cfg80211_allow_simultaneous_scan(struct wlan_objmgr_psoc *psoc)
-{
-	return true;
-}
-#endif
-
 #ifdef FEATURE_WLAN_ZERO_POWER_SCAN
 #define CLEAR_CACHED_SCAN_REPORT(report) \
 	while ((report)) { \
@@ -1608,6 +1566,8 @@ wlan_scan_cached_scan_report_ev_handler(struct wlan_objmgr_pdev *pdev,
 
 	if (qdf_atomic_read(&osif_scan->cache_scan_report_req_cnt)) {
 		cached_scan_report->ts = qdf_get_monotonic_boottime();
+		osif_debug("Scan cached report ts: %llu",
+			   cached_scan_report->ts);
 		osif_scan->cache_scan_report = cached_scan_report;
 
 		qdf_event_set_all(&osif_scan->cache_scan_report_event);
@@ -1698,6 +1658,8 @@ fill_bss_info:
 	if (!attr)
 		goto free_skb;
 
+	osif_debug("Scan cached report ts: %llu current ts: %llu",
+		   scan_report->ts, curent_ts);
 	time_delta = curent_ts - scan_report->ts;
 	for (i = 0; i < scan_report->num_bss; i++) {
 		bss_attr = nla_nest_start(skb, i);
@@ -1942,7 +1904,7 @@ bool wlan_is_scan_allowed(struct wlan_objmgr_vdev *vdev)
 	 * scan.
 	 */
 	qdf_mutex_acquire(&osif_priv->osif_scan->scan_req_q_lock);
-	if (!wlan_cfg80211_allow_simultaneous_scan(psoc) &&
+	if (!policy_mgr_is_scan_simultaneous_capable(psoc) &&
 	    !qdf_list_empty(&osif_priv->osif_scan->scan_req_q) &&
 	    opmode != QDF_SAP_MODE) {
 		qdf_mutex_release(&osif_priv->osif_scan->scan_req_q_lock);
@@ -2078,7 +2040,8 @@ int wlan_cfg80211_scan(struct wlan_objmgr_vdev *vdev,
 		}
 	}
 	if (request->ssids ||
-	   (opmode == QDF_P2P_GO_MODE) || (opmode == QDF_P2P_DEVICE_MODE))
+	   (opmode == QDF_P2P_GO_MODE) || (opmode == QDF_P2P_DEVICE_MODE) ||
+	   req->scan_req.scan_policy_low_span)
 		req->scan_req.scan_f_passive = false;
 
 	if (params->half_rate)
@@ -2148,14 +2111,16 @@ int wlan_cfg80211_scan(struct wlan_objmgr_vdev *vdev,
 							  NULL);
 
 	if (request->n_channels) {
-#ifdef WLAN_POLICY_MGR_ENABLE
-		bool ap_or_go_present = wlan_cfg80211_is_ap_go_present(psoc);
-#endif
+		bool ap_or_go_present;
+
+		ap_or_go_present =
+			policy_mgr_get_beaconing_mode_count(psoc, NULL);
+
 		for (i = 0; i < request->n_channels; i++) {
 			c_freq = request->channels[i]->center_freq;
 			if (wlan_reg_is_dsrc_freq(c_freq))
 				continue;
-#ifdef WLAN_POLICY_MGR_ENABLE
+
 			if (ap_or_go_present || is_passthru_present) {
 				bool ok;
 
@@ -2170,7 +2135,6 @@ int wlan_cfg80211_scan(struct wlan_objmgr_vdev *vdev,
 				if (!ok)
 					continue;
 			}
-#endif
 
 			if ((req->scan_req.scan_f_2ghz &&
 			     WLAN_REG_IS_24GHZ_CH_FREQ(c_freq)) ||

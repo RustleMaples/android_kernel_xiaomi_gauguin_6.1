@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2024 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -324,11 +324,21 @@ typedef enum {
 #define WIFI_FEATURE_SET_TX_POWER_LIMIT 0x4000000
 /* Support changing MAC address without iface reset(down and up) */
 #define WIFI_FEATURE_DYNAMIC_SET_MAC    0x10000000
+/* Support P2P MAC randomization */
+#define WIFI_FEATURE_P2P_RAND_MAC	0x80000000
 #define WIFI_FEATURE_SET_LATENCY_MODE   0x40000000 /* Set latency mode */
 /* Support for configuring roaming mode */
 #define WIFI_FEATURE_ROAMING_MODE_CONTROL 0x800000000
 
+/* Support for configuring VOIP */
+#define WIFI_FEATURE_SET_VOIP_MODE	 0x1000000000
+
 #define WIFI_FEATURE_CACHED_SCAN_RESULTS 0x2000000000
+/* Support MLO SoftAp */
+#define WIFI_FEATURE_MLO_SAP            0x4000000000
+
+/* Dual SL SAP supported */
+#define WIFI_FEATURE_MULTIPLE_MLD_ON_SAP 0x8000000000
 
 #define WIFI_FEATURE_MAX_BIT_POS 64
 
@@ -619,7 +629,7 @@ void wlan_hdd_rso_cmd_status_cb(hdd_handle_t hdd_handle,
 /**
  * wlan_hdd_cfg80211_acs_ch_select_evt: Callback function for ACS evt
  * @link_info: Link info pointer in HDD adapter
- * @store_acs_freq: Store current ACS frequecy flag
+ * @store_acs_freq: Store current ACS frequency flag
  *
  * This is a callback function on ACS procedure is completed.
  * This function send the ACS selected channel information to hostapd
@@ -628,28 +638,6 @@ void wlan_hdd_rso_cmd_status_cb(hdd_handle_t hdd_handle,
  */
 void wlan_hdd_cfg80211_acs_ch_select_evt(struct wlan_hdd_link_info *link_info,
 					 bool store_acs_freq);
-
-#ifdef WLAN_CFR_ENABLE
-/*
- * hdd_cfr_data_send_nl_event() - send cfr data through nl event
- * @vdev_id: vdev id
- * @pid: process pid to which send data event unicast way
- * @data: pointer to the cfr data
- * @data_len: length of data
- *
- * Return: void
- */
-void hdd_cfr_data_send_nl_event(uint8_t vdev_id, uint32_t pid,
-				const void *data, uint32_t data_len);
-
-#define FEATURE_CFR_DATA_VENDOR_EVENTS                                  \
-[QCA_NL80211_VENDOR_SUBCMD_PEER_CFR_CAPTURE_CFG_INDEX] = {              \
-        .vendor_id = QCA_NL80211_VENDOR_ID,                             \
-        .subcmd = QCA_NL80211_VENDOR_SUBCMD_PEER_CFR_CAPTURE_CFG,       \
-},
-#else
-#define FEATURE_CFR_DATA_VENDOR_EVENTS
-#endif
 
 #ifdef WLAN_FEATURE_ROAM_OFFLOAD
 /**
@@ -681,7 +669,7 @@ void hdd_send_roam_scan_ch_list_event(struct hdd_context *hdd_ctx,
  */
 int wlan_hdd_cfg80211_update_apies(struct wlan_hdd_link_info *link_info);
 
-int wlan_hdd_sap_cfg_dfs_override(struct hdd_adapter *adapter);
+int wlan_hdd_sap_cfg_dfs_override(struct wlan_hdd_link_info *link_info);
 
 int wlan_hdd_enable_dfs_chan_scan(struct hdd_context *hdd_ctx,
 				  bool enable_dfs_channels);
@@ -935,12 +923,14 @@ QDF_STATUS wlan_hdd_set_wlm_latency_level(struct hdd_adapter *adapter,
  * @adapter: pointer to network adapter
  * @port_id: port id for which host receives set latency level vendor command
  * @client_id: client id for a given port id
+ * @latency_level: latency level requested by user space
  *
  * Return: QDF_STATUS
  */
 QDF_STATUS wlan_hdd_get_set_client_info_id(struct hdd_adapter *adapter,
 					   uint32_t port_id,
-					   uint32_t *client_id);
+					   uint32_t *client_id,
+					   uint16_t latency_level);
 
 /**
  * wlan_hdd_get_client_id_bitmap() - to calculate client id bitmap
@@ -987,7 +977,8 @@ static inline uint8_t wlan_hdd_get_client_id_bitmap(struct hdd_adapter *adapter)
 static inline
 QDF_STATUS wlan_hdd_get_set_client_info_id(struct hdd_adapter *adapter,
 					   uint32_t port_id,
-					   uint32_t *client_id)
+					   uint32_t *client_id,
+					   uint16_t latency_level)
 {
 	return QDF_STATUS_E_FAILURE;
 }
@@ -1274,6 +1265,28 @@ int hdd_vdev_send_sta_keep_alive_interval(struct wlan_hdd_link_info *link_info,
  */
 void wlan_hdd_save_sta_keep_alive_interval(struct hdd_adapter *adapter,
 					   uint16_t sta_alive_interval);
+
+/**
+ * wlan_hdd_get_standby_link_chan_info() - get channel info of standby link in
+ * mlo link connection and copied in chan_info structure
+ * @adapter: HDD adapter pointer
+ * @link_id: Link id of standby link
+ * @chan_info: channel info from wlan channel structure
+ */
+
+#ifdef WLAN_FEATURE_11BE_MLO_ADV_FEATURE
+int
+wlan_hdd_get_standby_link_chan_info(struct hdd_adapter *adapter, int link_id,
+				    struct wlan_channel *chan_info);
+#else
+static inline int
+wlan_hdd_get_standby_link_chan_info(struct hdd_adapter *adapter, int link_id,
+				    struct wlan_channel *chan_info)
+{
+	return -EINVAL;
+}
+#endif
+
 /**
  * hdd_convert_phy_bw_to_nl_bw - Convert phy bandwidth to nl bandwidth
  * @bw: phy bandwidth
@@ -1283,4 +1296,43 @@ void wlan_hdd_save_sta_keep_alive_interval(struct hdd_adapter *adapter,
 enum nl80211_chan_width
 hdd_convert_phy_bw_to_nl_bw(enum phy_ch_width bw);
 
+#ifdef WLAN_FEATURE_ACTION_OUI
+/**
+ * wlan_hdd_cfg80211_set_action_oui() - set action OUI
+ * @wiphy: wiphy pointer
+ * @wdev: pointer to struct wireless_dev
+ * @data: pointer to incoming NL vendor data
+ * @data_len: length of @data
+ *
+ * Return: 0 on success; error number otherwise.
+ */
+int wlan_hdd_cfg80211_set_action_oui(struct wiphy *wiphy,
+				     struct wireless_dev *wdev,
+				     const void *data,
+				     int data_len);
+#else
+static inline
+int wlan_hdd_cfg80211_set_action_oui(struct wiphy *wiphy,
+				     struct wireless_dev *wdev,
+				     const void *data,
+				     int data_len)
+{
+	return -EOPNOTSUPP;
+}
+#endif
+
+#ifdef WLAN_FEATURE_MLO_SAP_LINK_REMOVAL
+/** wlan_hdd_link_removal_is_in_progress() - check link is removing or not
+ * @adapter: adapter pointer
+ *
+ * Return: true if link removal in progress, otherwise false
+ */
+bool wlan_hdd_link_removal_is_in_progress(struct hdd_adapter *adapter);
+#else
+static inline
+bool wlan_hdd_link_removal_is_in_progress(struct hdd_adapter *adapter)
+{
+	return false;
+}
+#endif
 #endif

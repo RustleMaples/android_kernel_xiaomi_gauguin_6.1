@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2012-2021 The Linux Foundation. All rights reserved.
- * Copyright (c) 2021-2025 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Permission to use, copy, modify, and/or distribute this software for
  * any purpose with or without fee is hereby granted, provided that the
@@ -542,6 +542,15 @@ QDF_STATUS sme_roam_ndi_stop(mac_handle_t mac_handle, uint8_t vdev_id);
 
 void sme_dhcp_done_ind(mac_handle_t mac_handle, uint8_t session_id);
 
+/**
+ * sme_get_dhcp_status() - API to check if dhcp is in progress
+ * @mac_handle: Opaque handle to the global MAC context
+ * @session_id: session id
+ *
+ * Return: True if dhcp in progress, else False
+ */
+bool sme_get_dhcp_status(mac_handle_t mac_handle, uint8_t session_id);
+
 /*
  * sme_roam_stop_bss() - To stop BSS for Soft AP. This is an asynchronous API.
  * @mac_handle - Global structure
@@ -795,16 +804,20 @@ QDF_STATUS sme_disable_active_apf_mode_ind(mac_handle_t mac_handle,
 					   uint8_t device_mode,
 					   uint8_t *macAddr, uint8_t sessionId);
 #else
+static inline
 QDF_STATUS sme_enable_active_apf_mode_ind(mac_handle_t mac_handle,
 					  uint8_t device_mode,
 					  uint8_t *macAddr, uint8_t sessionId)
 {
+	return QDF_STATUS_E_NOSUPPORT;
 }
 
+static inline
 QDF_STATUS sme_disable_active_apf_mode_ind(mac_handle_t mac_handle,
 					   uint8_t device_mode,
 					   uint8_t *macAddr, uint8_t sessionId)
 {
+	return QDF_STATUS_E_NOSUPPORT;
 }
 #endif
 
@@ -1052,6 +1065,15 @@ QDF_STATUS sme_hide_ssid(mac_handle_t mac_handle, uint8_t sessionId,
  */
 void sme_set_listen_interval(mac_handle_t mac_handle, uint8_t vdev_id);
 
+/**
+ * sme_set_eht_data_extra_ltf_tx() - Set the Extra EHT LTF param
+ * @vdev_id: vdev identifier
+ * @val: Extra EHT LTF value
+ *
+ * Return: None
+ */
+void sme_set_eht_data_extra_ltf_tx(mac_handle_t mac_handle, uint8_t vdev_id,
+				   uint8_t val);
 /**
  * sme_update_roam_scan_n_probes() - Update no.of roam scan probes
  * @mac_handle: The handle returned by mac_open
@@ -1317,6 +1339,18 @@ int sme_update_ht_config(mac_handle_t mac_handle, uint8_t sessionId,
 			 int value);
 int16_t sme_get_ht_config(mac_handle_t mac_handle, uint8_t session_id,
 			  uint16_t ht_capab);
+
+/**
+ * sme_update_vht_rx_stbc_cap() - Sets the VHT Rx STBC capability
+ * @mac_handle: Opaque handle to the global MAC context
+ * @session_id: SME session id
+ * @value: set value
+ *
+ * Return: 0 on success else err code
+ */
+int sme_update_vht_rx_stbc_cap(mac_handle_t mac_handle, uint8_t session_id,
+			       int value);
+
 #ifdef QCA_HT_2040_COEX
 QDF_STATUS sme_notify_ht2040_mode(mac_handle_t mac_handle,
 				  struct qdf_mac_addr macAddrSTA,
@@ -1397,7 +1431,9 @@ QDF_STATUS sme_roam_csa_ie_request(mac_handle_t mac_handle,
 				   struct qdf_mac_addr bssid,
 				   uint32_t target_chan_freq, uint8_t csaIeReqd,
 				   struct ch_params *ch_params,
-				   uint32_t new_cac_ms);
+				   uint32_t new_cac_ms,
+				   uint8_t beacon_cnt,
+				   uint8_t mode);
 
 /**
  * sme_set_addba_accept() - Allow/Reject the ADDBA req session
@@ -2051,7 +2087,8 @@ QDF_STATUS sme_set_tsfcb(mac_handle_t mac_handle,
 
 QDF_STATUS sme_reset_tsfcb(mac_handle_t mac_handle);
 
-#if defined(WLAN_FEATURE_TSF) && !defined(WLAN_FEATURE_TSF_PLUS_NOIRQ)
+#if defined(WLAN_FEATURE_TSF_PLUS_EXT_GPIO_IRQ) || \
+	defined(WLAN_FEATURE_TSF_PLUS_EXT_GPIO_SYNC)
 QDF_STATUS sme_set_tsf_gpio(mac_handle_t mac_handle, uint32_t pinvalue);
 #endif
 
@@ -3545,12 +3582,13 @@ int sme_update_he_tx_stbc_cap(mac_handle_t mac_handle, uint8_t session_id,
  * sme_update_he_rx_stbc_cap() - Sets the HE Rx STBC capability
  * @mac_handle: Opaque handle to the global MAC context
  * @session_id: SME session id
- * @value: set value
+ * @lt_80mhz_value: set value for rx_stbc_lt_80mhz
+ * @gt_80mhz_value: set value for rx_stbc_gt_80mhz
  *
  * Return: 0 on success else err code
  */
 int sme_update_he_rx_stbc_cap(mac_handle_t mac_handle, uint8_t session_id,
-			      int value);
+			      int lt_80mhz_value, int gt_80mhz_value);
 
 /**
  * sme_update_he_frag_supp() - sets the HE fragmentation support
@@ -3692,7 +3730,8 @@ static inline int sme_update_he_tx_stbc_cap(mac_handle_t mac_handle,
 
 static inline int sme_update_he_rx_stbc_cap(mac_handle_t mac_handle,
 					    uint8_t session_id,
-					    int value)
+					    int lt_80mhz_value,
+					    int gt_80mhz_value)
 {
 	return 0;
 }
@@ -3906,20 +3945,26 @@ void sme_set_nss_capability(mac_handle_t mac_handle, uint8_t vdev_id,
 			    uint8_t nss, enum QDF_OPMODE op_mode);
 
 /**
- * enum sme_eht_tx_bfee_cap_type - EHT TX Beamformee capability type
+ * enum sme_eht_cap_type - EHT capability type
  * @EHT_TX_BFEE_ENABLE: TX beamformee enable
  * @EHT_TX_BFEE_SS_80MHZ: TX beamformee for 80 MHz
  * @EHT_TX_BFEE_SS_160MHZ: TX beamformee for 160 MHz
  * @EHT_TX_BFEE_SS_320MHZ: TX beamformee for 320 MHz
  * @EHT_TX_BFEE_SOUNDING_FEEDBACK_RATELIMIT: TX beamformee sounding feedback
  * ratelimit
+ * @EHT_TX_TRIG_SU_BFORMING_FEEDBACK: Triggered SU Beamforming Feedback
+ * @EHT_RX_EXTRA_ETH_LTF： RX support for extra EHT-LTFs
+ * @EHT_RTWT_SUPPORT: RTWT feature support
  */
-enum sme_eht_tx_bfee_cap_type {
+enum sme_eht_cap_type {
 	EHT_TX_BFEE_ENABLE = 1,
 	EHT_TX_BFEE_SS_80MHZ = 2,
 	EHT_TX_BFEE_SS_160MHZ = 3,
 	EHT_TX_BFEE_SS_320MHZ = 4,
 	EHT_TX_BFEE_SOUNDING_FEEDBACK_RATELIMIT = 5,
+	EHT_TX_TRIG_SU_BFORMING_FEEDBACK = 6,
+	EHT_RX_EXTRA_ETH_LTF = 7,
+	EHT_RTWT_SUPPORT = 8,
 };
 
 #ifdef WLAN_FEATURE_11BE
@@ -3983,12 +4028,14 @@ void sme_set_mlo_assoc_link_band(mac_handle_t mac_handle, uint8_t vdev_id,
  * @num_links: number of links to be forced active
  * @active_link_addr: link mac address of (up to WLAN_MAX_ML_BSS_LINKS) links to
  * be forced active
+ * @force_reason: reason to force the link(s)
  *
  * Return: void
  */
 void sme_activate_mlo_links(mac_handle_t mac_handle, uint8_t session_id,
 			    uint8_t num_links,
-			    struct qdf_mac_addr *active_link_addr);
+			    struct qdf_mac_addr *active_link_addr,
+			    enum mlo_link_force_reason force_reason);
 
 /**
  * sme_update_eht_caps() - Update the session EHT caps
@@ -4001,7 +4048,7 @@ void sme_activate_mlo_links(mac_handle_t mac_handle, uint8_t session_id,
  * Return: 0 on success otherwise error code
  */
 int sme_update_eht_caps(mac_handle_t mac_handle, uint8_t session_id,
-			uint8_t cfg_val, enum sme_eht_tx_bfee_cap_type cap_type,
+			uint8_t cfg_val, enum sme_eht_cap_type cap_type,
 			enum QDF_OPMODE op_mode);
 /**
  * sme_send_vdev_pause_for_bcn_period() - Send vdev pause indication to FW
@@ -4014,6 +4061,19 @@ int sme_update_eht_caps(mac_handle_t mac_handle, uint8_t session_id,
 int sme_send_vdev_pause_for_bcn_period(mac_handle_t mac_handle,
 				       uint8_t session_id,
 				       uint8_t cfg_val);
+
+/**
+ * sme_send_ext_mld_cap_wfatest_cmd() - Send Extended MLD capability support
+ * config to FW via wfa test command
+ *
+ * @mac_handle: Opaque handle to the global MAC context
+ * @vdev_id: vdev id
+ * @value: Extended MLD capability support
+ *
+ * Return: None
+ */
+void sme_send_ext_mld_cap_wfatest_cmd(mac_handle_t mac_handle, uint8_t vdev_id,
+				      uint8_t value);
 
 #else
 static inline void sme_set_eht_testbed_def(mac_handle_t mac_handle,
@@ -4046,7 +4106,7 @@ void sme_set_mlo_max_simultaneous_links(mac_handle_t mac_handle,
 
 static inline
 int sme_update_eht_caps(mac_handle_t mac_handle, uint8_t session_id,
-			uint8_t cfg_val, enum sme_eht_tx_bfee_cap_type cap_type,
+			uint8_t cfg_val, enum sme_eht_cap_type cap_type,
 			enum QDF_OPMODE op_mode)
 {
 	return 0;
@@ -4063,9 +4123,15 @@ int sme_send_vdev_pause_for_bcn_period(mac_handle_t mac_handle,
 static inline
 void sme_activate_mlo_links(mac_handle_t mac_handle, uint8_t session_id,
 			    uint8_t num_links,
-			    struct qdf_mac_addr *active_link_addr)
+			    struct qdf_mac_addr *active_link_addr,
+			    enum mlo_link_force_reason force_reason)
 {
 }
+
+static inline
+void sme_send_ext_mld_cap_wfatest_cmd(mac_handle_t mac_handle, uint8_t vdev_id,
+				      uint8_t value)
+{}
 #endif
 
 /**
@@ -4952,6 +5018,28 @@ QDF_STATUS sme_start_bss(mac_handle_t mac_handle, uint8_t vdev_id,
 			 struct start_bss_config *bss_config);
 
 /**
+ * sme_set_p2p_go_bcn_int() - Sets the P2P GO beacon interval
+ * @mac_handle: mac handle
+ * @vdev_id: vdev id
+ * @bcn_int: beacon interval value
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS sme_set_p2p_go_bcn_int(mac_handle_t mac_handle, uint8_t vdev_id,
+				  uint16_t bcn_int);
+
+/**
+ * sme_set_btm_req_reject() - Sets BTM request reject config to firmware
+ * @mac_handle: mac handle
+ * @vdev_id: vdev id
+ * @btm_reject: BTM request reject value
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS sme_set_btm_req_reject(mac_handle_t mac_handle, uint8_t vdev_id,
+				  uint8_t btm_reject);
+
+/**
  * sme_sap_ser_callback() - callback from serialization module
  * @cmd: serialization command
  * @reason: reason why serialization module has given this callback
@@ -5022,6 +5110,178 @@ void sme_register_set_disconnect_cb(mac_handle_t mac_handle,
  * Return: None
  */
 void sme_deregister_disconnect_cb(mac_handle_t mac_handle);
+
+#if defined(WLAN_FEATURE_11BE_MLO)
+/**
+ * sme_pmkid_get_mld_addr - Get mld address from preauth list
+ * @mac_handle: pointer to mac handle
+ * @peer_addr : input peer link address
+ * @mld_addr: output mld address
+ *
+ *
+ * Return: None
+ */
+void sme_pmkid_get_mld_addr(mac_handle_t mac_handle,
+			    uint8_t *peer_addr,
+			    uint8_t *mld_addr);
+#else
+static inline
+void sme_pmkid_get_mld_addr(mac_handle_t mac_handle,
+			    uint8_t *peer_addr,
+			    uint8_t *mld_addr)
+{
+}
+#endif
+
+/**
+ * sme_update_2g_band_weight_value()-Send 2.4 GHz band weight value to SME
+ * @mac_handle: Opaque handle to the MAC context
+ * @vdev_id: vdev id
+ * @band_2g_weightage: 2.4 GHz band weightage in percentage
+ *
+ * Updated 2.4 GHz band weightage in roam info and a roam_offload_scan request.
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS sme_update_2g_band_weight_value(mac_handle_t mac_handle,
+					   uint8_t vdev_id,
+					   uint32_t band_2g_weightage);
+/**
+ * sme_update_5g_band_weight_value()-Send 5 GHz band weight value to SME
+ * @mac_handle: Opaque handle to the MAC context
+ * @vdev_id: vdev id
+ * @band_5g_weightage: 5 GHz band weightage in percentage
+ *
+ * Updated 5 GHz band weightage in roam info and a roam_offload_scan request.
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS sme_update_5g_band_weight_value(mac_handle_t mac_handle,
+					   uint8_t vdev_id,
+					   uint32_t band_5g_weightage);
+
+/**
+ * sme_update_6g_band_weight_value()-Send 6 GHz band weight value to SME
+ * @mac_handle: Opaque handle to the MAC context
+ * @vdev_id: vdev id
+ * @band_6g_weightage: 6 GHz band weightage in percentage
+ *
+ * Updated 6 GHz band weightage in roam info and a roam_offload_scan request.
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS sme_update_6g_band_weight_value(mac_handle_t mac_handle,
+					   uint8_t vdev_id,
+					   uint32_t band_6g_weightage);
+
+/**
+ * sme_set_roam_periodic_scan_interval_value()- Send roam periodic scan interval
+ * to SME
+ * @mac_handle: Opaque handle to the MAC context
+ * @vdev_id: vdev id
+ * @roam_periodic_scan_interval
+ *
+ * Updated roam periodic scan interval in roam info and a roam_offload_scan
+ * request
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS
+sme_set_roam_periodic_scan_interval_value(mac_handle_t mac_handle,
+					  uint8_t vdev_id,
+					  uint32_t roam_periodic_scan_interval);
+
+/**
+ * sme_get_roam_periodic_scan_interval() - Get roam periodic scan interval
+ * @mac_handle: Opaque handle to the MAC context
+ * @vdev_id: vdev id
+ * @roam_periodic_scan_interval: Pointer of a buffer to fill the
+ * roam_periodic_scan_interval
+ *
+ * Get the roam_periodic_scan_interval and fill in the given
+ * buffer roam_periodic_scan_interval.
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS
+sme_get_roam_periodic_scan_interval(mac_handle_t mac_handle,
+				    uint8_t vdev_id,
+				    uint32_t *roam_periodic_scan_interval);
+
+/**
+ * sme_set_roam_score_delta_value() - Send roam score delta value to SME
+ * @mac_handle: Opaque handle to the MAC context
+ * @vdev_id: vdev id
+ * @roam_score_delta: Roam score delta value in percentage
+ *
+ * Updated Roam score delta in roam info and a roam_offload_scan request.
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS sme_set_roam_score_delta_value(mac_handle_t mac_handle,
+					  uint8_t vdev_id,
+					  uint32_t roam_score_delta);
+
+/**
+ * sme_get_roam_score_delta_value() - Get roam score delta value
+ * @mac_handle: Opaque handle to the MAC context
+ * @vdev_id: vdev id
+ * @roam_score_delta: Pointer of a buffer to fill the roam score delta value
+ *
+ * Get the roam_score_delta and fill in the given
+ * buffer roam_score_delta.
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS sme_get_roam_score_delta_value(mac_handle_t mac_handle,
+					  uint8_t vdev_id,
+					  uint32_t *roam_score_delta);
+
+/**
+ * sme_set_roam_cfg_rt_params_enabled() -
+ * @mac_handle: Opaque handle to the MAC context
+ * @vdev_id: vdev id
+ * @roam_cfg_rt_params_enabled: bool value to set the status of
+ * roam_cfg_rt_params_enabled flag in vdev rso config.
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS sme_set_roam_cfg_rt_params_enabled(mac_handle_t mac_handle,
+					      uint8_t vdev_id,
+					      bool roam_cfg_rt_params_enabled);
+
+/**
+ * sme_set_min_roam_score_delta_value() - Send min roam score delta value to SME
+ * @mac_handle: Opaque handle to the MAC context
+ * @vdev_id: vdev id
+ * @min_roam_score_delta: min roam score delta value in percentage
+ *
+ * Updated min roam score delta in roam info and a roam_offload_scan request.
+ *
+ * Return: QDF_STATUS
+ *
+ */
+QDF_STATUS sme_set_min_roam_score_delta_value(mac_handle_t mac_handle,
+					      uint8_t vdev_id,
+					      uint32_t min_roam_score_delta);
+
+/**
+ * sme_set_reconnect_disallow_period_value() - Send reconnect_disallow period
+ * value to SME.
+ * @mac_handle: Opaque handle to the MAC context
+ * @vdev_id: vdev id
+ * @reconnect_disallow_period: reconnect disallow period value
+ * in seconds.
+ *
+ * Updated reconnect disallow period in roam info and roam_offload_scan
+ * request.
+ *
+ * Return: QDF_STATUS
+ */
+QDF_STATUS
+sme_set_reconnect_disallow_period_value(mac_handle_t mac_handle,
+					uint8_t vdev_id,
+					uint32_t reconnect_disallow_period);
 
 #ifdef DRIVER_PASSTHRU_MODE
 /**

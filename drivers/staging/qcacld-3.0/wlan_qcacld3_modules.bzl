@@ -4,8 +4,15 @@ load("@rules_pkg//pkg:install.bzl", "pkg_install")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 
 _target_chipset_map = {
+    "seraph": [
+        "peach-v2",
+    ],
     "neo-la": [
-	"kiwi-v2",
+        "kiwi-v2",
+    ],
+    "sa510m": [
+        "qca6574",
+        "qca6490",
     ],
     "anorak": [
         "qca6490",
@@ -29,27 +36,77 @@ _target_chipset_map = {
         "wcn7750",
         "wcn7760",
     ],
-    "volcano": [
-        "qca6750",
-        "peach-v2",
-    ],
     "x1e80100": [
         "kiwi-v2",
     ],
+    "canoe": [
+        "peach-v2",
+        "kiwi-v2",
+        "wcn7750",
+        "wcn6450",
+        "adrastea",
+    ],
+    "alor-le": [
+        "wcn7750",
+    ],
+    "sdxkova": [
+        "kiwi-v2",
+    ],
+    "autoghgvm": [
+        "qcn7605",
+        "qca6390",
+        "qca6490",
+        "kiwi-v2",
+    ],
+    "autogvm": [
+        "qcn7605",
+        "qca6390",
+        "qca6490",
+        "qca6490_cnss2",
+        "kiwi-v2",
+    ],
+    "hamoa": [
+        "kiwi-v2",
+        "wcn7760",
+    ],
+    "chora": [
+        "wcn7750",
+        "wcn6450",
+    ],
+    "shikra":[
+            "wlan",
+            "wcn7760",
+    ],
+    "hamoa_la": [
+        "kiwi-v2",
+    ],
+    "glymur": [
+        "kiwi-v2",
+        "wcn7760",
+    ]
 }
 
 _chipset_hw_map = {
+    "wlan"   : "ADRASTEA",
     "kiwi-v2": "BERYLLIUM",
     "peach": "BERYLLIUM",
     "peach-v2": "BERYLLIUM",
     "qca6750": "MOSELLE",
     "wcn7750": "BERYLLIUM",
+    "qca6390": "LITHIUM",
     "qca6490": "LITHIUM",
+    "qca6490_cnss2": "LITHIUM",
+    "qcn7605": "HELIUMPLUS",
     "wcn6450": "RHINE",
+    "fig": "BORON",
     "wcn7760": "BERYLLIUM",
+    "qca6574": "ROME",
+    "adrastea" : "ADRASTEA",
 }
 
 _chipset_header_map = {
+    "wlan" : [
+    ],
     "peach-v2": [
         "api/hw/peach/v2",
         "cmn/hal/wifi3.0/peach",
@@ -57,6 +114,10 @@ _chipset_header_map = {
     "peach": [
         "api/hw/peach/v1",
         "cmn/hal/wifi3.0/peach",
+    ],
+    "fig": [
+	"api/hw/fig/v1",
+	"cmn/hal/wifi3.0/fig",
     ],
     "kiwi-v2": [
         "api/hw/kiwi/v2",
@@ -70,7 +131,15 @@ _chipset_header_map = {
         "api/hw/wcn7750/v1",
         "cmn/hal/wifi3.0/wcn7750",
     ],
+    "qca6390": [
+        "api/hw/qca6390/v1",
+        "cmn/hal/wifi3.0/qca6390",
+    ],
     "qca6490": [
+        "api/hw/qca6490/v1",
+        "cmn/hal/wifi3.0/qca6490",
+    ],
+    "qca6490_cnss2": [
         "api/hw/qca6490/v1",
         "cmn/hal/wifi3.0/qca6490",
     ],
@@ -78,13 +147,23 @@ _chipset_header_map = {
         "api/hw/wcn6450/v1",
         "cmn/hal/wifi3.0/wcn6450",
     ],
+    "qcn7605": [
+    ],
     "wcn7760": [
         "api/hw/qcc2072/v1",
         "cmn/hal/wifi3.0/qcc2072",
-    ]
+    ],
+    "qca6574": [
+    ],
+    "adrastea" : [
+    ],
 }
 
 _hw_header_map = {
+    "BORON": [
+	"cmn/hal/wifi3.0/be",
+	"cmn/hal/wifi3.0/bn",
+    ],
     "BERYLLIUM": [
         "cmn/hal/wifi3.0/be",
     ],
@@ -96,6 +175,12 @@ _hw_header_map = {
     ],
     "RHINE": [
         "cmn/hal/wifi3.0/rh",
+    ],
+    "HELIUMPLUS": [
+    ],
+    "ROME": [
+    ],
+    "ADRASTEA" : [
     ],
 }
 
@@ -112,6 +197,7 @@ _fixed_ipaths = [
     "cmn/dp/inc",
     "cmn/dp/wifi3.0",
     "cmn/dp/wifi3.0/be",
+    "cmn/dp/wifi3.0/bn",
     "cmn/dp/wifi3.0/monitor",
     "cmn/dp/wifi3.0/monitor/1.0",
     "cmn/dp/wifi3.0/monitor/2.0",
@@ -309,6 +395,7 @@ _fixed_ipaths = [
     "components/tdls/core/inc",
     "components/tdls/core/src",
     "components/umac",
+    "components/umac/mlme/connection_mgr/core/src",
     "components/umac/mlme/connection_mgr/dispatcher/inc",
     "components/umac/mlme/connection_mgr/utf/inc",
     "components/umac/mlme/mlo_mgr/inc",
@@ -321,6 +408,7 @@ _fixed_ipaths = [
     "components/wmi/inc",
     "components/wmi/src",
     "core/bmi/inc",
+    "core/bmi/src",
     "core/cds/inc",
     "core/cds/src",
     "core/dp/htt",
@@ -369,6 +457,7 @@ _fixed_ipaths = [
     "os_if/twt/inc",
     "os_if/telemetry/inc",
     "uapi/linux",
+    "cmn/hif/src/snoc",
 ]
 
 # paths where include files are private in src folders
@@ -378,17 +467,6 @@ _private_ipaths = [
 
 _fixed_srcs = [
     "cmn/cfg/src/cfg.c",
-    "cmn/dp/wifi3.0/dp_arch_ops.c",
-    "cmn/dp/wifi3.0/dp_htt.c",
-    "cmn/dp/wifi3.0/dp_main.c",
-    "cmn/dp/wifi3.0/dp_hist.c",
-    "cmn/dp/wifi3.0/dp_peer.c",
-    "cmn/dp/wifi3.0/dp_rx.c",
-    "cmn/dp/wifi3.0/dp_rx_defrag.c",
-    "cmn/dp/wifi3.0/dp_rx_desc.c",
-    "cmn/dp/wifi3.0/dp_stats.c",
-    "cmn/dp/wifi3.0/dp_tx.c",
-    "cmn/dp/wifi3.0/dp_tx_desc.c",
     "cmn/global_lmac_if/src/wlan_global_lmac_if.c",
     "cmn/hif/src/ath_procfs.c",
     "cmn/hif/src/ce/ce_diag.c",
@@ -445,7 +523,6 @@ _fixed_srcs = [
     "cmn/scheduler/src/scheduler_core.c",
     "cmn/target_if/core/src/target_if_main.c",
     "cmn/target_if/crypto/src/target_if_crypto.c",
-    "cmn/target_if/dp/src/target_if_dp.c",
     "cmn/target_if/init_deinit/src/init_cmd_api.c",
     "cmn/target_if/init_deinit/src/init_deinit_lmac.c",
     "cmn/target_if/init_deinit/src/init_event_handler.c",
@@ -569,7 +646,6 @@ _fixed_srcs = [
     "components/dsc/src/wlan_dsc_vdev.c",
     "components/mlme/core/src/wlan_mlme_main.c",
     "components/mlme/core/src/wlan_mlme_vdev_mgr_interface.c",
-    "components/mlme/core/src/wlan_mlme_twt_api.c",
     "components/mlme/dispatcher/src/wlan_mlme_api.c",
     "components/mlme/dispatcher/src/wlan_mlme_ucfg_api.c",
     "components/p2p/core/src/wlan_p2p_main.c",
@@ -717,15 +793,27 @@ _conditional_srcs = {
             "cmn/dp/wifi3.0/be/dp_be.c",
             "cmn/dp/wifi3.0/be/dp_be_rx.c",
             "cmn/dp/wifi3.0/be/dp_be_tx.c",
+            "cmn/dp/wifi3.0/dp_arch_ops.c",
+            "cmn/dp/wifi3.0/dp_hist.c",
+            "cmn/dp/wifi3.0/dp_htt.c",
+            "cmn/dp/wifi3.0/dp_main.c",
+            "cmn/dp/wifi3.0/dp_peer.c",
             "cmn/dp/wifi3.0/dp_reo.c",
             "cmn/dp/wifi3.0/dp_rings_main.c",
+            "cmn/dp/wifi3.0/dp_rx.c",
             "cmn/dp/wifi3.0/dp_rx_err.c",
+            "cmn/dp/wifi3.0/dp_rx_defrag.c",
+            "cmn/dp/wifi3.0/dp_rx_desc.c",
             "cmn/dp/wifi3.0/dp_rx_tid.c",
+            "cmn/dp/wifi3.0/dp_stats.c",
+            "cmn/dp/wifi3.0/dp_tx.c",
+            "cmn/dp/wifi3.0/dp_tx_desc.c",
             "cmn/hal/wifi3.0/be/hal_be_generic_api.c",
             "cmn/hal/wifi3.0/be/hal_be_reo.c",
             "cmn/hal/wifi3.0/hal_reo.c",
             "cmn/hal/wifi3.0/hal_srng.c",
             "cmn/hif/src/ce/ce_service_srng.c",
+            "cmn/target_if/dp/src/target_if_dp.c",
             "cmn/wlan_cfg/wlan_cfg.c",
             "components/dp/core/src/wlan_dp_prealloc.c",
         ],
@@ -761,6 +849,17 @@ _conditional_srcs = {
     "CONFIG_INCLUDE_HAL_PEACH": {
         True: [
             "cmn/hal/wifi3.0/peach/hal_peach.c",
+        ],
+    },
+    "CONFIG_INCLUDE_HAL_FIG": {
+        True: [
+            "cmn/hal/wifi3.0/fig/hal_fig.c",
+        ],
+    },
+    "CONFIG_QCA6390_HEADERS_DEF": {
+        True: [
+            "cmn/hal/wifi3.0/qca6390/hal_6390.c",
+            "cmn/hif/src/qca6390def.c",
         ],
     },
     "CONFIG_QCA6490_HEADERS_DEF": {
@@ -962,6 +1061,11 @@ _conditional_srcs = {
             "core/hdd/src/wlan_hdd_memdump.c",
         ],
     },
+    "CONFIG_FEATURE_MONITOR_LEGACY_MODE_SUPPORT": {
+        True: [
+            "core/dp/htt/htt_monitor_rx.c",
+        ],
+    },
     "CONFIG_FEATURE_MONITOR_MODE_SUPPORT": {
         True: [
             "core/hdd/src/wlan_hdd_rx_monitor.c",
@@ -1074,6 +1178,31 @@ _conditional_srcs = {
             "core/hdd/src/wlan_hdd_thermal.c",
         ],
     },
+    "CONFIG_HELIUMPLUS": {
+        True: [
+            "cmn/hif/src/ce/ce_service_legacy.c",
+            "cmn/hif/src/hif_main_legacy.c",
+            "core/dp/htt/htt.c",
+            "core/dp/htt/htt_fw_stats.c",
+            "core/dp/htt/htt_h2t.c",
+            "core/dp/htt/htt_t2h.c",
+            "core/dp/htt/htt_tx.c",
+            "core/dp/htt/htt_rx.c",
+            "core/dp/txrx/ol_txrx.c",
+            "core/dp/txrx/ol_cfg.c",
+            "core/dp/txrx/ol_rx.c",
+            "core/dp/txrx/ol_rx_fwd.c",
+            "core/dp/txrx/ol_rx_defrag.c",
+            "core/dp/txrx/ol_tx_desc.c",
+            "core/dp/txrx/ol_tx.c",
+            "core/dp/txrx/ol_rx_reorder_timeout.c",
+            "core/dp/txrx/ol_rx_reorder.c",
+            "core/dp/txrx/ol_rx_pn.c",
+            "core/dp/txrx/ol_txrx_peer_find.c",
+            "core/dp/txrx/ol_txrx_encap.c",
+            "core/dp/txrx/ol_tx_send.c",
+        ],
+    },
     "CONFIG_HIF_IPCI": {
         True: [
             "cmn/hif/src/dispatcher/multibus_ipci.c",
@@ -1103,7 +1232,7 @@ _conditional_srcs = {
             "core/pld/src/pld_usb.c",
         ],
     },
-    "LEGACY_CONFIG_HL_DP_SUPPORT": {
+    "CONFIG_HL_DP_SUPPORT": {
         True: [
             "core/dp/txrx/ol_tx_classify.c",
             "core/dp/txrx/ol_tx_hl.c",
@@ -1119,6 +1248,28 @@ _conditional_srcs = {
     "CONFIG_IPA_OFFLOAD": {
         True: [
             "cmn/dp/wifi3.0/dp_ipa.c",
+            "cmn/qdf/linux/src/qdf_ipa.c",
+            "cmn/ipa/core/src/wlan_ipa_core.c",
+            "cmn/ipa/core/src/wlan_ipa_main.c",
+            "cmn/ipa/core/src/wlan_ipa_rm.c",
+            "cmn/ipa/core/src/wlan_ipa_stats.c",
+            "cmn/ipa/dispatcher/src/wlan_ipa_obj_mgmt_api.c",
+            "cmn/ipa/dispatcher/src/wlan_ipa_tgt_api.c",
+            "cmn/ipa/dispatcher/src/wlan_ipa_ucfg_api.c",
+            "cmn/target_if/ipa/src/target_if_ipa.c",
+            "core/hdd/src/wlan_hdd_ipa.c",
+            # TODO: need a separate flag for sysfs
+            "core/hdd/src/wlan_hdd_sysfs_ipa.c",
+        ],
+    },
+    "CONFIG_IPA_OPT_WIFI_DP_LOGGING": {
+	    True: [
+		"cmn/ipa/core/src/wlan_ipa_logging.c"
+	    ],
+    },
+    "CONFIG_LEGACY_IPA_OFFLOAD": {
+        True: [
+            "core/dp/txrx/ol_txrx_ipa.c",
             "cmn/qdf/linux/src/qdf_ipa.c",
             "cmn/ipa/core/src/wlan_ipa_core.c",
             "cmn/ipa/core/src/wlan_ipa_main.c",
@@ -1154,6 +1305,47 @@ _conditional_srcs = {
             "cmn/os_if/linux/ftm/src/wlan_ioctl_ftm.c",
         ],
     },
+    "CONFIG_AR6320_SUPPORT": {
+        True: [
+            "cmn/hif/src/ce/ce_service_legacy.c",
+            "core/dp/txrx/ol_cfg.c",
+            "core/dp/txrx/ol_rx.c",
+            "core/dp/txrx/ol_rx_defrag.c",
+            "core/dp/txrx/ol_rx_fwd.c",
+            "core/dp/txrx/ol_rx_pn.c",
+            "core/dp/txrx/ol_rx_reorder.c",
+            "core/dp/txrx/ol_rx_reorder_timeout.c",
+            "core/dp/txrx/ol_tx.c",
+            "core/dp/txrx/ol_txrx.c",
+            "core/dp/txrx/ol_txrx_encap.c",
+            "core/dp/txrx/ol_txrx_peer_find.c",
+            "core/dp/txrx/ol_tx_desc.c",
+            "core/dp/txrx/ol_tx_send.c",
+            "core/dp/htt/htt.c",
+            "core/dp/htt/htt_fw_stats.c",
+            "core/dp/htt/htt_h2t.c",
+            "core/dp/htt/htt_rx.c",
+            "core/dp/htt/htt_t2h.c",
+            "core/dp/htt/htt_tx.c",
+        ],
+    },
+    "CONFIG_AR6320_TX_THROTTLE": {
+        True: [
+            "core/dp/txrx/ol_txrx_ipa.c",
+        ]
+    },
+    "CONFIG_AR6320_LL_DP_SUPPORT": {
+        True: [
+            "core/dp/htt/htt_rx_ll.c",
+            "core/dp/txrx/ol_tx_ll.c",
+            "core/dp/txrx/ol_tx_ll_legacy.c",
+        ]
+    },
+    "CONFIG_AR6320_MONITOR_MODE": {
+        True: [
+            "core/dp/htt/htt_monitor_rx.c",
+        ]
+    },
     "CONFIG_LITHIUM": {
         True: [
             # TODO: how to handle Kbuild logic
@@ -1163,21 +1355,34 @@ _conditional_srcs = {
             "cmn/dp/wifi3.0/li/dp_li.c",
             "cmn/dp/wifi3.0/li/dp_li_rx.c",
             "cmn/dp/wifi3.0/li/dp_li_tx.c",
+            "cmn/dp/wifi3.0/dp_arch_ops.c",
+            "cmn/dp/wifi3.0/dp_hist.c",
+            "cmn/dp/wifi3.0/dp_htt.c",
+            "cmn/dp/wifi3.0/dp_main.c",
+            "cmn/dp/wifi3.0/dp_peer.c",
             "cmn/dp/wifi3.0/dp_reo.c",
             "cmn/dp/wifi3.0/dp_rings_main.c",
+            "cmn/dp/wifi3.0/dp_rx.c",
             "cmn/dp/wifi3.0/dp_rx_err.c",
+            "cmn/dp/wifi3.0/dp_rx_defrag.c",
+            "cmn/dp/wifi3.0/dp_rx_desc.c",
             "cmn/dp/wifi3.0/dp_rx_tid.c",
+            "cmn/dp/wifi3.0/dp_stats.c",
+            "cmn/dp/wifi3.0/dp_tx.c",
+            "cmn/dp/wifi3.0/dp_tx_desc.c",
             "cmn/hal/wifi3.0/hal_reo.c",
             "cmn/hal/wifi3.0/hal_srng.c",
             "cmn/hal/wifi3.0/li/hal_li_generic_api.c",
             "cmn/hal/wifi3.0/li/hal_li_reo.c",
             "cmn/hif/src/ce/ce_service_srng.c",
+            "cmn/target_if/dp/src/target_if_dp.c",
             "cmn/wlan_cfg/wlan_cfg.c",
             "components/dp/core/src/wlan_dp_prealloc.c",
         ],
     },
-    "LEGACY_CONFIG_LL_DP_SUPPORT": {
+    "CONFIG_LL_DP_LEGACY_SUPPORT": {
         True: [
+            "core/dp/htt/htt_rx_ll.c",
             "core/dp/txrx/ol_tx_ll.c",
         ],
     },
@@ -1219,6 +1424,7 @@ _conditional_srcs = {
     "CONFIG_PLD_SNOC_ICNSS_FLAG": {
         True: [
             "core/pld/src/pld_snoc.c",
+            "cmn/hif/src/snoc/if_snoc.c",
         ],
     },
     "CONFIG_POWER_MANAGEMENT_OFFLOAD": {
@@ -1237,6 +1443,7 @@ _conditional_srcs = {
             "components/pmo/core/src/wlan_pmo_wow.c",
             "components/pmo/dispatcher/src/wlan_pmo_obj_mgmt_api.c",
             "components/pmo/dispatcher/src/wlan_pmo_tgt_arp.c",
+	    "components/pmo/dispatcher/src/wlan_pmo_tgt_apf.c",
             "components/pmo/dispatcher/src/wlan_pmo_tgt_gtk.c",
             "components/pmo/dispatcher/src/wlan_pmo_tgt_hw_filter.c",
             "components/pmo/dispatcher/src/wlan_pmo_tgt_lphb.c",
@@ -1246,6 +1453,7 @@ _conditional_srcs = {
             "components/pmo/dispatcher/src/wlan_pmo_tgt_wow.c",
             "components/pmo/dispatcher/src/wlan_pmo_ucfg_api.c",
             "components/target_if/pmo/src/target_if_pmo_arp.c",
+	    "components/target_if/pmo/src/target_if_pmo_apf.c",
             "components/target_if/pmo/src/target_if_pmo_gtk.c",
             "components/target_if/pmo/src/target_if_pmo_hw_filter.c",
             "components/target_if/pmo/src/target_if_pmo_lphb.c",
@@ -1260,6 +1468,7 @@ _conditional_srcs = {
         True: [
             "core/hdd/src/wlan_hdd_apf.c",
             "cmn/wmi/src/wmi_unified_apf_tlv.c",
+	    "core/hdd/src/wlan_hdd_sysfs_apfmode.c",
         ],
     },
     "CONFIG_QCACLD_FEATURE_BTC_CHAIN_MODE": {
@@ -1303,6 +1512,7 @@ _conditional_srcs = {
             "cmn/wmi/src/wmi_unified_nan_tlv.c",
             "components/nan/core/src/nan_api.c",
             "components/nan/core/src/nan_main.c",
+            "components/nan/core/src/nan_cfg.c",
             "components/nan/dispatcher/src/cfg_nan.c",
             "components/nan/dispatcher/src/nan_ucfg_api.c",
             "components/nan/dispatcher/src/wlan_nan_api.c",
@@ -1330,7 +1540,7 @@ _conditional_srcs = {
             "components/cmn_services/logging/src/wlan_connectivity_logging.c",
         ],
     },
-    "CONFIG_QCACLD_WLAN_CONNECTIVITY_DIAG_LOGGING": {
+    "CONFIG_QCACLD_WLAN_CONNECTIVITY_LOGGING": {
         True: [
             "core/hdd/src/wlan_hdd_connectivity_logging.c",
             "components/cmn_services/logging/src/wlan_connectivity_logging.c",
@@ -1356,7 +1566,7 @@ _conditional_srcs = {
             "components/umac/mlme/connection_mgr/core/src/wlan_cm_roam_offload_event.c",
         ],
     },
-    "LEGACY_CONFIG_QCA_SUPPORT_TX_THROTTLE": {
+    "CONFIG_QCA_SUPPORT_TX_THROTTLE_LEGACY": {
         True: [
             "core/dp/txrx/ol_tx_throttle.c",
         ],
@@ -1369,7 +1579,7 @@ _conditional_srcs = {
             "cmn/target_if/ftm/src/target_if_ftm.c",
         ],
     },
-    "CONFIG_QCA_WIFI_FTM_NL80211": {
+    "CONFIG_NL80211_TESTMODE": {
         True: [
             "cmn/os_if/linux/ftm/src/wlan_cfg80211_ftm.c",
         ],
@@ -1429,12 +1639,24 @@ _conditional_srcs = {
             #ifneq (y,$(filter y,$(CONFIG_LITHIUM) $(CONFIG_BERYLLIUM) $(CONFIG_RHINE)))
             #ifeq (y,$(filter y,$(CONFIG_LITHIUM) $(CONFIG_BERYLLIUM) $(CONFIG_RHINE)))
             "cmn/dp/cmn_dp_api/dp_ratetable.c",
+            "cmn/dp/wifi3.0/dp_arch_ops.c",
+            "cmn/dp/wifi3.0/dp_hist.c",
+            "cmn/dp/wifi3.0/dp_htt.c",
+            "cmn/dp/wifi3.0/dp_main.c",
+            "cmn/dp/wifi3.0/dp_peer.c",
+            "cmn/dp/wifi3.0/dp_rx.c",
+            "cmn/dp/wifi3.0/dp_rx_defrag.c",
+            "cmn/dp/wifi3.0/dp_rx_desc.c",
+            "cmn/dp/wifi3.0/dp_stats.c",
+            "cmn/dp/wifi3.0/dp_tx.c",
+            "cmn/dp/wifi3.0/dp_tx_desc.c",
             "cmn/dp/wifi3.0/rh/dp_rh.c",
             "cmn/dp/wifi3.0/rh/dp_rh_htt.c",
             "cmn/dp/wifi3.0/rh/dp_rh_rx.c",
             "cmn/dp/wifi3.0/rh/dp_rh_tx.c",
             "cmn/hal/wifi3.0/hal_reo.c",
             "cmn/hal/wifi3.0/hal_srng.c",
+            "cmn/target_if/dp/src/target_if_dp.c",
             "cmn/wlan_cfg/wlan_cfg.c",
             "components/dp/core/src/wlan_dp_prealloc.c",
             "cmn/hif/src/ce/ce_service_legacy.c",
@@ -1624,7 +1846,7 @@ _conditional_srcs = {
             "core/hdd/src/wlan_hdd_sysfs_dl_modes.c",
         ],
     },
-    "CONFIG_WLAN_DUMP_IN_PROGRESS": {
+    "CONFIG_CONFIG_WLAN_DUMP_IN_PROGRESS": {
         True: [
             "core/hdd/src/wlan_hdd_sysfs_dump_in_progress.c",
         ],
@@ -1639,15 +1861,16 @@ _conditional_srcs = {
             "cmn/target_if/cfr/src/target_if_cfr_enh.c",
         ],
     },
-    #"LEGACY_CONFIG_WLAN_FASTPATH": {
-    #True: [
-    #    "core/dp/txrx/ol_tx_ll_fastpath.c",
-    #],
-    #TODO: Will need to create a separate flag to handle false case
-    #False: [
-    #    "core/dp/txrx/ol_tx_ll_legacy.c",
-    #],
-    #},
+    "CONFIG_WLAN_FASTPATH_AND_NOT_RHINE": {
+        True: [
+            "core/dp/txrx/ol_tx_ll_fastpath.c",
+        ],
+    },
+    "CONFIG_TX_LL_LEGACY": {
+        True: [
+             "core/dp/txrx/ol_tx_ll_legacy.c",
+        ],
+    },
     "CONFIG_WLAN_FEATURE_11AX": {
         True: [
             "core/hdd/src/wlan_hdd_he.c",
@@ -1665,6 +1888,7 @@ _conditional_srcs = {
             "core/hdd/src/wlan_hdd_mlo.c",
             "core/mac/src/pe/lim/lim_mlo.c",
             "cmn/target_if/mlo_mgr/src/target_if_mlo_mgr.c",
+	    "cmn/os_if/linux/mlme/src/osif_link_reconfig.c",
             "cmn/umac/mlo_mgr/src/utils_mlo.c",
             "cmn/umac/mlo_mgr/src/wlan_mlo_mgr_aid.c",
             "cmn/umac/mlo_mgr/src/wlan_mlo_mgr_ap.c",
@@ -1686,6 +1910,7 @@ _conditional_srcs = {
             "components/umac/mlme/mlo_mgr/src/wlan_mlo_mgr_roam.c",
             "components/umac/mlme/mlo_mgr/src/wlan_t2lm_api.c",
             "components/umac/mlme/mlo_mgr/src/wlan_mlo_link_force.c",
+			"cmn/umac/mlo_mgr/src/wlan_mlo_link_recfg.c",
         ],
     },
     "CONFIG_WLAN_FEATURE_ACTION_OUI": {
@@ -1701,7 +1926,6 @@ _conditional_srcs = {
     "CONFIG_WLAN_FEATURE_BMI": {
         True: [
             "cmn/hif/src/ce/ce_bmi.c",
-            "cmn/hif/src/sdio/hif_bmi_reg_access.c",
             "core/bmi/src/bmi.c",
             "core/bmi/src/bmi_1.c",
             "core/bmi/src/ol_fw.c",
@@ -1907,7 +2131,7 @@ _conditional_srcs = {
             "os_if/twt/src/osif_twt_ext_rsp.c",
             "os_if/twt/src/osif_twt_ext_util.c",
             # TODO: rest being removed by David's TWT change
-            #            "components/mlme/core/src/wlan_mlme_twt_api.c",
+            "components/mlme/core/src/wlan_mlme_twt_api.c",
             # TODO: to be removed by David's TWT change
             "components/mlme/dispatcher/src/wlan_mlme_twt_ucfg_api.c",
             "core/wma/src/wma_twt.c",
@@ -1995,7 +2219,7 @@ _conditional_srcs = {
             "cmn/qdf/linux/src/qdf_streamfs.c",
         ],
     },
-    "CONFIG_WLAN_SYNC_TSF": {
+    "CONFIG_WLAN_SYNC_TSF_PLUS": {
         True: [
             "core/hdd/src/wlan_hdd_tsf.c",
         ],
@@ -2164,9 +2388,14 @@ _conditional_srcs = {
             "core/hdd/src/wlan_hdd_sysfs_txrx_stats.c",
         ],
     },
-    "LEGACY_CONFIG_WLAN_TX_FLOW_CONTROL_LEGACY": {
+    "CONFIG_WLAN_TX_FLOW_CONTROL_LEGACY": {
         True: [
             "core/dp/txrx/ol_txrx_legacy_flow_control.c",
+        ],
+    },
+    "CONFIG_WLAN_TX_FLOW_CONTROL": {
+        True: [
+            "core/dp/txrx/ol_txrx_flow_control.c",
         ],
     },
     "CONFIG_WLAN_TX_FLOW_CONTROL_V2": {
@@ -2227,6 +2456,9 @@ _conditional_srcs = {
     "CONFIG_AFC_SUPPORT": {
         True: [
             "core/hdd/src/wlan_hdd_afc.c",
+            "cmn/os_if/linux/afc/src/wlan_cfg80211_afc.c",
+            "cmn/umac/afc/core/src/wlan_afc_main.c",
+            "cmn/umac/afc/dispatcher/src/wlan_afc_ucfg_api.c",
         ],
     },
     "CONFIG_WLAN_FEATURE_LL_LT_SAP": {
@@ -2298,9 +2530,19 @@ _conditional_srcs = {
             "cmn/qdf/linux/src/qdf_page_pool.c",
         ],
     },
+    "CONFIG_WLAN_TX_POWERBOOST": {
+        True: [
+            "core/hdd/src/wlan_hdd_tx_powerboost.c",
+        ],
+    },
     "CONFIG_WLAN_HAPS_ENABLE": {
         True: [
             "components/dp/core/src/wlan_dp_haps.c",
+        ],
+    },
+    "CONFIG_WLAN_TAS_SYSFS": {
+        True: [
+            "core/hdd/src/wlan_hdd_sysfs_tas.c",
         ],
     },
 }
@@ -2313,25 +2555,27 @@ def _define_module_for_target_variant_chipset(target, variant, chipset):
     chipset_ipaths = _chipset_header_map[chipset]
     hw_ipaths = _hw_header_map[hw]
 
-    deps = select({
-        "//build/kernel/kleaf:socrepo_true": [
-            "//soc-repo:all_headers",
-            "//soc-repo:{}/net/wireless/cfg80211".format(tv),
-            "//soc-repo:{}/drivers/iommu/qcom_iommu_util".format(tv),
-            "//soc-repo:{}/drivers/remoteproc/rproc_qcom_common".format(tv),
-            "//soc-repo:{}/drivers/soc/qcom/qmi_helpers".format(tv),
-            "//soc-repo:{}/kernel/sched/walt/sched-walt".format(tv),
-        ],
-        "//build/kernel/kleaf:socrepo_false": ["//msm-kernel:all_headers"],
-    })
+    if target != "sa510m":
+        deps = select({
+            "//build/qcom_build_extensions:qtisocrepo_true": [
+                "//soc-repo:all_headers",
+                "//soc-repo:{}/net/wireless/cfg80211".format(tv),
+                "//soc-repo:{}/drivers/iommu/qcom_iommu_util".format(tv),
+                "//soc-repo:{}/drivers/remoteproc/rproc_qcom_common".format(tv),
+                "//soc-repo:{}/drivers/soc/qcom/qmi_helpers".format(tv),
+                "//soc-repo:{}/kernel/sched/walt/sched-walt".format(tv),
+            ],
+            "//build/qcom_build_extensions:qtisocrepo_false": ["//msm-kernel:all_headers"],
+        })
 
-    if target == "sun":
         deps += select({
-            "//build/kernel/kleaf:socrepo_true": [
+            "//build/qcom_build_extensions:qtisocrepo_true": [
                 "//soc-repo:{}/drivers/soc/qcom/qcom_va_minidump".format(tv),
             ],
-            "//build/kernel/kleaf:socrepo_false": [],
+            "//build/qcom_build_extensions:qtisocrepo_false": [],
         })
+    else:
+        deps = [ "//msm-kernel:all_headers_arm", ]
 
     if target == "neo-la":
         kernel_build = select({
@@ -2341,8 +2585,8 @@ def _define_module_for_target_variant_chipset(target, variant, chipset):
         })
     else:
         kernel_build = select({
-            "//build/kernel/kleaf:socrepo_true": "//soc-repo:{}_base_kernel".format(tv),
-            "//build/kernel/kleaf:socrepo_false": "//msm-kernel:{}".format(tv),
+            "//build/qcom_build_extensions:qtisocrepo_true": "//soc-repo:{}_base_kernel".format(tv),
+            "//build/qcom_build_extensions:qtisocrepo_false": "//msm-kernel:{}".format(tv),
         })
 
     ipaths = chipset_ipaths + hw_ipaths + _fixed_ipaths
@@ -2366,6 +2610,16 @@ def _define_module_for_target_variant_chipset(target, variant, chipset):
             "pattern": "nl80211_validate_key_link_id",
             "file": "net/wireless/nl80211.c",
             "flag": "CFG80211_MLO_KEY_OPERATION_SUPPORT",
+        },
+        {
+            "pattern": "NL80211_EXT_FEATURE_ROC_ADDR_FILTER",
+            "file": "include/uapi/linux/nl80211.h",
+            "flag": "CFG80211_REMAIN_ON_CHANNEL_WITH_SRC_MAC",
+        },
+        {
+            "pattern": "(*add_key)(struct wiphy *wiphy, struct wireless_dev *wdev,",
+            "file": "include/net/cfg80211.h",
+            "flag": "CFG80211_KEY_INSTALL_SUPPORT_ON_WDEV",
         },
         {
             "pattern": "struct link_station_parameters",
@@ -2393,28 +2647,42 @@ def _define_module_for_target_variant_chipset(target, variant, chipset):
             "flag": "WLAN_FEATURE_11BE_MLO_TTLM",
         },
         {
+            "pattern": "NL80211_CMD_START_PD",
+            "file": "include/uapi/linux/nl80211.h",
+            "flag": "CFG80211_PD_SUPPORT",
+        },
+        {
             "pattern": "IEEE80211_CHANCTX_CHANGE_PUNCTURING",
             "file": "include/net/mac80211.h",
             "flag": "CFG80211_RU_PUNC_CHANDEF",
         },
+        {
+            "pattern": "Indicates whether the add links request is initiated by",
+            "file": "include/net/cfg80211.h",
+            "flag": "CFG80211_SETUP_LINK_RECONFIG_SUPPORT",
+        },
     ]
 
     cmd = 'touch "$@"\n'
+    if target != "sa510m" and target != "pineapple":
+        grep_path = "common"
+    else:
+        grep_path = "msm-kernel"
     for feature_grep in feature_grep_map:
         cmd += """
-          if grep -qF "{pattern}" $(location //common:{file}); then
-            echo "#define {flag} (1)" >> "$@"
-          fi
+            if grep -qF "{pattern}" $(location //{grep_path}:{file}); then
+                echo "#define {flag} (1)" >> "$@"
+            fi
         """.format(
             pattern = feature_grep["pattern"],
+            grep_path = grep_path,
             file = feature_grep["file"],
             flag = feature_grep["flag"],
         )
 
     grepSrcFiles = []
     for e in feature_grep_map:
-        grepSrcFiles.append("//common:{}".format(e["file"]))
-
+        grepSrcFiles.append("//{}:{}".format(grep_path, e["file"]))
     depsetSrc = depset(grepSrcFiles)
     native.genrule(
         name = "{}_grep_defines".format(tvc),
@@ -2424,6 +2692,7 @@ def _define_module_for_target_variant_chipset(target, variant, chipset):
     )
 
     copts.append("-Wunused-but-set-parameter")
+    copts.append("-Wno-enum-compare")
     copts.append("-include")
     copts.append("$(location :{}_grep_defines)".format(tvc))
 
@@ -2452,34 +2721,93 @@ def _define_module_for_target_variant_chipset(target, variant, chipset):
         ],
         cmd = "cat $(SRCS) > $@",
     )
-
+    native.genrule(
+        name = "configs/{}_defconfig_generate_perf-defconfig".format(tvc),
+        outs = ["configs/{}_defconfig.generated_perf-defconfig".format(tvc)],
+        srcs = [
+            "configs/{}_gki_{}_defconfig".format(target, chipset),
+        ],
+        cmd = "cat $(SRCS) > $@",
+    )
+    native.genrule(
+        name = "configs/{}_defconfig_generate_defconfig".format(tvc),
+        outs = ["configs/{}_defconfig.generated_defconfig".format(tvc)],
+        srcs = [
+            "configs/{}_gki_{}_defconfig".format(target, chipset),
+        ],
+        cmd = "cat $(SRCS) > $@",
+    )
+    native.genrule(
+        name = "configs/{}_defconfig_generate_debug-defconfig".format(tvc),
+        outs = ["configs/{}_defconfig.generated_debug-defconfig".format(tvc)],
+        srcs = [
+            "configs/{}_gki_{}_defconfig".format(target, chipset),
+            "configs/{}_consolidate_{}_defconfig".format(target, chipset),
+        ],
+        cmd = "cat $(SRCS) > $@",
+    )
 
     srcs = native.glob(iglobs) + _fixed_srcs
 
-    out = "qca_cld3_{}.ko".format(chipset.replace("-", "_"))
+    if target == "sdxkova":
+        out = "wlan.ko"
+    elif target == "sa510m":
+        out = "{}.ko".format(chipset)
+    else:
+        out = "qca_cld3_{}.ko".format(chipset.replace("-", "_"))
+
     kconfig = "Kconfig"
     defconfig = ":configs/{}_defconfig_generate_{}".format(tvc, variant)
 
-    if chipset == "qca6750" or chipset == "wcn7750" or chipset == "wcn6450":
+    if chipset == "qca6750" or chipset == "wcn7750" or chipset == "wcn6450" or chipset == "wlan" or chipset == "adrastea":
         deps += [
             "//vendor/qcom/opensource/wlan/platform:{}_icnss2".format(tv),
         ]
-    else:
+    elif target != "sa510m":
         deps += [
             "//vendor/qcom/opensource/wlan/platform:{}_cnss2".format(tv),
         ]
+    else:
+        deps += [
+            "//wlan/platform:{}_cnss2".format(tv),
+        ]
+    if target != "sa510m":
+        deps = deps + [
+            "//vendor/qcom/opensource/wlan/platform:{}_cnss_prealloc".format(tv),
+            "//vendor/qcom/opensource/wlan/platform:{}_cnss_utils".format(tv),
+            "//vendor/qcom/opensource/wlan/platform:{}_cnss_nl".format(tv),
+            "//vendor/qcom/opensource/wlan/platform:wlan-platform-headers",
+        ]
+    else:
+        deps = deps + [
+                "//wlan/platform:{}_cnss_prealloc".format(tv),
+                "//wlan/platform:{}_cnss_utils".format(tv),
+                "//wlan/platform:{}_cnss_nl".format(tv),
+                "//wlan/platform:wlan-platform-headers",
+            ]
 
-    deps = deps + [
-        "//vendor/qcom/opensource/wlan/platform:{}_cnss_prealloc".format(tv),
-        "//vendor/qcom/opensource/wlan/platform:{}_cnss_utils".format(tv),
-        "//vendor/qcom/opensource/wlan/platform:{}_cnss_nl".format(tv),
-        "//vendor/qcom/opensource/wlan/platform:wlan-platform-headers",
-    ]
-
-    if target != "x1e80100" and target != "anorak" and target != "neo-la":
+    if target == "sa510m":
+        deps = deps + [
+            "//dataipa:include_headers",
+            "//dataipa:{}_{}_ipam".format(target, variant),
+        ]
+    elif target != "x1e80100" and target != "anorak" and target != "neo-la" and target != "seraph" and target != "autogvm" and target != "autoghgvm" and target != "hamoa" and target != "alor-le" and target != "shikra" and target != "hamoa_la" and target != "glymur":
         deps = deps + [
             "//vendor/qcom/opensource/dataipa:include_headers",
             "//vendor/qcom/opensource/dataipa:{}_{}_ipam".format(target, variant),
+        ]
+
+    if target == "sdxkova":
+        tgt = "target-aarch64_cortex-a53_musl"
+        board = "sdx85"
+        ipa_ver = "1.0"
+        deps = deps + [
+            "//build_dir/{}/linux-{}/wlan-cnss2:wlan-platform-headers".format(tgt, board),
+            "//build_dir/{}/linux-{}/wlan-cnss2:{}_cnss_utils".format(tgt, board, tv),
+            "//build_dir/{}/linux-{}/wlan-cnss2:{}_cnss_prealloc".format(tgt, board, tv),
+            "//build_dir/{}/linux-{}/wlan-cnss2:{}_cnss_nl".format(tgt, board, tv),
+            "//build_dir/{}/linux-{}/dataipa-{}:include_headers".format(tgt, board, ipa_ver),
+            "//build_dir/{}/linux-{}/dataipa-{}:{}_{}_ipam".format(tgt, board, ipa_ver, target, variant),
         ]
 
     deps = deps + select({
@@ -2502,6 +2830,16 @@ def _define_module_for_target_variant_chipset(target, variant, chipset):
     )
 
     combined_conditional_srcs = dict(_conditional_srcs)
+
+    # For adrastea (QCA_LL_TX_FLOW_CONTROL_V2 on an LL target), both
+    # CONFIG_WLAN_TX_FLOW_CONTROL and CONFIG_WLAN_TX_FLOW_CONTROL_V2 must
+    # use ol_txrx_flow_control.c instead of the cmn DP path.
+    if chipset == "adrastea":
+        adrastea_fc_srcs = ["core/dp/txrx/ol_txrx_flow_control.c"]
+        for key in ["CONFIG_WLAN_TX_FLOW_CONTROL", "CONFIG_WLAN_TX_FLOW_CONTROL_V2"]:
+            inner = dict(combined_conditional_srcs.get(key, {}))
+            inner[True] = adrastea_fc_srcs
+            combined_conditional_srcs[key] = inner
     wonder_kcfg_key = "CONFIG_DRIVER_PASSTHRU_MODE"
     existing_inner = combined_conditional_srcs.get(wonder_kcfg_key, {})
     existing_true_list = existing_inner.get(True, [])
@@ -2550,23 +2888,26 @@ def define_dist(target, variant, chipsets):
             visibility = ["//visibility:private"],
             strip_prefix = strip_prefix.files_only(),
         )
+
         pkg_install(
             name = "{}_modules_dist".format(tvc),
             srcs = [":{}_dist_files".format(tvc)],
             destdir = "out/target/product/{}/dlkm/lib/modules/".format(target),
         )
 
-    pkg_files(
-        name = tv + "_dist_files",
-        srcs = dataList,
-        visibility = ["//visibility:private"],
-        strip_prefix = strip_prefix.files_only(),
-    )
-    pkg_install(
-        name = "{}_all_modules_dist".format(tv),
-        srcs = [":{}_dist_files".format(tv)],
-        destdir = "out/target/product/{}/dlkm/lib/modules/".format(target),
-    )
+    if target != "sdxkova" and target != "alor-le":
+        pkg_files(
+            name = tv + "_dist_files",
+            srcs = dataList,
+            visibility = ["//visibility:private"],
+            strip_prefix = strip_prefix.files_only(),
+        )
+
+        pkg_install(
+            name = "{}_all_modules_dist".format(tv),
+            srcs = [":{}_dist_files".format(tv)],
+            destdir = "out/target/product/{}/dlkm/lib/modules/".format(target),
+        )
 
 def define_modules():
     for (t, v) in get_all_variants():

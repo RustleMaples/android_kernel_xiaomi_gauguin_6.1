@@ -309,7 +309,11 @@
 #define WLAN_CFG_RX_DEFRAG_TIMEOUT_MIN 100
 #define WLAN_CFG_RX_DEFRAG_TIMEOUT_MAX 100
 
+#ifdef CONFIG_BORON
+#define WLAN_CFG_NUM_TCL_DATA_RINGS 5
+#else
 #define WLAN_CFG_NUM_TCL_DATA_RINGS 3
+#endif
 #define WLAN_CFG_NUM_TCL_DATA_RINGS_MIN 1
 #define WLAN_CFG_NUM_TCL_DATA_RINGS_MAX MAX_TCL_DATA_RINGS
 
@@ -317,7 +321,9 @@
 #define WLAN_CFG_NUM_TX_COMP_RINGS_MIN WLAN_CFG_NUM_TCL_DATA_RINGS_MIN
 #define WLAN_CFG_NUM_TX_COMP_RINGS_MAX WLAN_CFG_NUM_TCL_DATA_RINGS_MAX
 
-#if defined(CONFIG_BERYLLIUM)
+#ifdef CONFIG_BORON
+#define WLAN_CFG_NUM_REO_DEST_RING 9
+#elif defined(CONFIG_BERYLLIUM)
 #define WLAN_CFG_NUM_REO_DEST_RING 8
 #else
 #define WLAN_CFG_NUM_REO_DEST_RING 4
@@ -335,7 +341,7 @@
 
 #define WLAN_CFG_WBM_RELEASE_RING_SIZE 1024
 #define WLAN_CFG_WBM_RELEASE_RING_SIZE_MIN 64
-#define WLAN_CFG_WBM_RELEASE_RING_SIZE_MAX 1024
+#define WLAN_CFG_WBM_RELEASE_RING_SIZE_MAX 4096
 
 #define WLAN_CFG_TCL_CMD_CREDIT_RING_SIZE 512
 #define WLAN_CFG_TCL_CMD_CREDIT_RING_SIZE_MIN 32
@@ -363,7 +369,7 @@
 #if defined(QCA_WIFI_QCA6390) || defined(QCA_WIFI_QCA6490) || \
     defined(QCA_WIFI_QCA6750) || defined(QCA_WIFI_KIWI) || \
     defined(QCA_WIFI_WCN7750) || defined(QCA_WIFI_QCC2072)
-#define WLAN_CFG_RX_RELEASE_RING_SIZE_MAX 1024
+#define WLAN_CFG_RX_RELEASE_RING_SIZE_MAX 4096
 #else
 #define WLAN_CFG_RX_RELEASE_RING_SIZE_MAX 32768
 #endif
@@ -542,15 +548,29 @@
 #define WLAN_CFG_NUM_REO_RINGS_MAP 0xF
 #endif
 #define WLAN_CFG_NUM_REO_RINGS_MAP_MIN 0x1
-#if defined(CONFIG_BERYLLIUM)
+#ifdef CONFIG_BORON
+#define WLAN_CFG_NUM_REO_RINGS_MAP_MAX 0x1FF
+#elif defined(CONFIG_BERYLLIUM)
 #define WLAN_CFG_NUM_REO_RINGS_MAP_MAX 0xFF
 #else
 #define WLAN_CFG_NUM_REO_RINGS_MAP_MAX 0xF
 #endif
 
-#ifdef WLAN_FEATURE_LATENCY_SENSITIVE_REO
+#define WLAN_CFG_NUM_RX_CONTEXT_MIN 0
+#define WLAN_CFG_NUM_RX_CONTEXT_MAX MAX_REO_DEST_RINGS
+#ifdef CONFIG_BORON
+#define WLAN_CFG_NUM_RX_CONTEXT_DEFAULT 4
+#else
+#define WLAN_CFG_NUM_RX_CONTEXT_DEFAULT 0
+#endif
+
+#if defined(WLAN_FEATURE_LATENCY_SENSITIVE_REO) && !defined(FEATURE_ALLOW_PKT_DROPPING)
 #define WLAN_CFG_RADIO_0_DEFAULT_REO 0xA	//REO_REMAP_SW8
 #else
+/* FEATURE_ALLOW_PKT_DROPPING is only defined on consolidate
+ * build, re-use this marcro and don't set default route to REO2SW8
+ * on consolidate build either.
+ */
 #define WLAN_CFG_RADIO_0_DEFAULT_REO 0x1	//REO_REMAP_SW1
 #endif
 #define WLAN_CFG_RADIO_1_DEFAULT_REO 0x2
@@ -591,7 +611,7 @@
 
 #define WLAN_CFG_TX_CAPT_MAX_MEM_MIN 0
 #define WLAN_CFG_TX_CAPT_MAX_MEM_MAX 512
-#define WLAN_CFG_TX_CAPT_MAX_MEM_DEFAULT 0
+#define WLAN_CFG_TX_CAPT_MAX_MEM_DEFAULT 300
 
 #define CFG_DP_MPDU_RETRY_THRESHOLD_MIN 0
 #define CFG_DP_MPDU_RETRY_THRESHOLD_MAX 255
@@ -1771,6 +1791,32 @@
 		WLAN_CFG_NUM_REO_RINGS_MAP, \
 		CFG_VALUE_OR_DEFAULT, "REO Destination Rings Mapping")
 
+/*
+ * <ini>
+ * dp_num_rx_context - Configure the number of RX contexts
+ * @Min: 0
+ * @Max: 9 (same as MAX_REO_DEST_RINGS)
+ * @Default: 4 for fig, 0 for other chip
+ *
+ * This ini is used to control number of RX contexts (RX thread)
+ * initialized and used.
+ * If value is 0, it means this INI configuration is bypassed,
+ * number of RX contexts used still same as before which depends on
+ * number of RX rings used relevants with INI "dp_reo_rings_map".
+ * If value is non-0, this INI value will be used as number of RX contexts
+ * directly.
+ *
+ * Usage: Internal
+ *
+ * </ini>
+ */
+#define CFG_DP_NUM_RX_CONTEXT \
+		CFG_INI_UINT("dp_num_rx_context", \
+		WLAN_CFG_NUM_RX_CONTEXT_MIN, \
+		WLAN_CFG_NUM_RX_CONTEXT_MAX, \
+		WLAN_CFG_NUM_RX_CONTEXT_DEFAULT, \
+		CFG_VALUE_OR_DEFAULT, "Number of DP RX contexts")
+
 #define CFG_DP_RX_RADIO_0_DEFAULT_REO \
 		CFG_INI_UINT("dp_rx_radio0_default_reo", \
 		WLAN_CFG_RADIO_DEFAULT_REO_MIN, \
@@ -2380,6 +2426,79 @@
 #define CFG_DP_RX_BUFFER_RECYCLE
 #endif
 
+#if defined(DP_FEATURE_RX_BUFFER_RECYCLE) || defined(DP_FEATURE_TX_PAGE_POOL)
+#define WLAN_CFG_PP_PREALLOC_TX_ONLY   2
+#define WLAN_CFG_PP_PREALLOC_MIN 0
+#define WLAN_CFG_PP_PREALLOC_MAX 3
+#define WLAN_CFG_PP_PREALLOC_DEFAULT WLAN_CFG_PP_PREALLOC_TX_ONLY
+
+/* Bit definitions for page pool preallocation control */
+#define DP_RX_PP_PREALLOC_BIT BIT(0)
+#define DP_TX_PP_PREALLOC_BIT BIT(1)
+
+/*
+ * <ini>
+ * dp_pp_prealloc_en - Page pool preallocation control (bit-encoded)
+ * @Min: 0
+ * @Max: 3
+ * @Default: 0
+ *
+ * This ini is used to control page pool preallocation for RX and TX
+ * page pools during initialization using bit encoding:
+ * - Bit 0: Enable/Disable RX page pool preallocation
+ * - Bit 1: Enable/Disable TX page pool preallocation
+ *
+ * Value 0 (0b00): Both RX and TX preallocation disabled
+ * Value 1 (0b01): RX preallocation enabled, TX disabled
+ * Value 2 (0b10): RX preallocation disabled, TX enabled
+ * Value 3 (0b11): Both RX and TX preallocation enabled
+ *
+ * Related: dp_rx_buffer_recycle, dp_tx_page_pool
+ *
+ * Supported Feature: All modes
+ *
+ * Usage: Internal
+ *
+ * </ini>
+ */
+#define CFG_DP_PP_PREALLOC_ENABLE \
+	CFG_INI_UINT("dp_pp_prealloc_en", \
+		     WLAN_CFG_PP_PREALLOC_MIN, \
+		     WLAN_CFG_PP_PREALLOC_MAX, \
+		     WLAN_CFG_PP_PREALLOC_DEFAULT, \
+		     CFG_VALUE_OR_DEFAULT, \
+		     "Page pool preallocation control (bit-encoded)")
+
+#define CFG_DP_PP_PREALLOC CFG(CFG_DP_PP_PREALLOC_ENABLE)
+#else
+#define CFG_DP_PP_PREALLOC
+#endif
+
+#ifdef NDP_TX_BW_FLOW_CTRL
+/*
+ * <ini>
+ * dp_ndp_bw_flow_ctrl_enable - Control NDP bandwidth based flow control
+ * @Min: 0
+ * @Max: 1
+ * @Default: 1
+ *
+ * This ini is used to enable/disable bandwidth based flow control logic for NDP
+ *
+ * Supported Feature: NDP
+ *
+ * Usage: Internal
+ *
+ * </ini>
+ */
+#define CFG_DP_NDP_BW_FLOW_CTRL_ENABLE \
+			CFG_INI_BOOL("dp_ndp_bw_flow_ctrl_enable", true, \
+				     "Enable/Disable NDP bw based flow control")
+
+#define CFG_DP_NDP_BW_FLOW_CTRL CFG(CFG_DP_NDP_BW_FLOW_CTRL_ENABLE)
+#else
+#define CFG_DP_NDP_BW_FLOW_CTRL
+#endif
+
 #ifdef DP_FEATURE_TX_PAGE_POOL
 #define CFG_DP_TX_PAGE_POOL_ENABLE \
 	CFG_INI_BOOL("dp_tx_page_pool", false, \
@@ -2388,6 +2507,36 @@
 #else
 #define CFG_DP_TX_PAGE_POOL
 #endif
+
+#ifdef DP_TCP_MEM_PARAM_CTRL
+/*
+ * <ini>
+ * tcp_mem_param_ctrl - Enable/Disable rmem_max and wmem_max setting
+ * @Min: 0
+ * @Max: 1
+ * @Default: 0
+ *
+ * This ini is used to enable/disable the setting of /proc/sys/net/core/rmem_max
+ * and /proc/sys/net/core/wmem_max values.
+ * When set to 1, the driver will dynamically adjust these values.
+ * When set to 0, the driver will not modify these system parameters.
+ *
+ * Related: None
+ *
+ * Supported Feature: hamoa
+ *
+ * Usage: External
+ *
+ * </ini>
+ */
+
+#define CFG_DP_TCP_MEM_PARAM_CTRL \
+		CFG_INI_BOOL("tcp_mem_param_ctrl", false, \
+		"Enable/Disable rmem_max and wmem_max setting")
+#define CFG_DP_TCP_MEM_PARAM CFG(CFG_DP_TCP_MEM_PARAM_CTRL)
+#else
+#define CFG_DP_TCP_MEM_PARAM
+#endif /* DP_TCP_MEM_PARAM_CTRL */
 
 #define CFG_DP \
 		CFG(CFG_DP_HTT_PACKET_TYPE) \
@@ -2501,6 +2650,7 @@
 		CFG(CFG_DP_PKTLOG_BUFFER_SIZE) \
 		CFG(CFG_DP_FULL_MON_MODE) \
 		CFG(CFG_DP_REO_RINGS_MAP) \
+		CFG(CFG_DP_NUM_RX_CONTEXT) \
 		CFG(CFG_DP_PEER_EXT_STATS) \
 		CFG_DP_STATS_MAX_WINDOW \
 		CFG_DP_STATS_MAX_PKT_PER_WINDOW \
@@ -2563,5 +2713,8 @@
 		CFG_DP_SAWF_MSDUQ_TID_SKID \
 		CFG(CFG_DP_RXMON_MGMT_LINEARIZATION) \
 		CFG_DP_RX_BUFFER_RECYCLE \
-		CFG_DP_TX_PAGE_POOL
+		CFG_DP_PP_PREALLOC \
+		CFG_DP_NDP_BW_FLOW_CTRL \
+		CFG_DP_TX_PAGE_POOL \
+		CFG_DP_TCP_MEM_PARAM
 #endif /* _CFG_DP_H_ */
