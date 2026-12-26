@@ -162,15 +162,6 @@ ipa_start_xmit(struct sk_buff *skb, struct net_device *netdev)
 	}
 
 	ipa_power_modem_queue_active(ipa);
-	{
-		static int tx_dump_cnt;
-		if (tx_dump_cnt < 10) {
-			tx_dump_cnt++;
-			pr_info("ipa_tx_qmap: #%d proto=0x%04x len=%u hdr=%*ph\n",
-				tx_dump_cnt, ntohs(skb->protocol), skb_len,
-				min_t(int, skb_len, 16), skb->data);
-		}
-	}
 
 	ret = ipa_endpoint_skb_tx(endpoint, skb);
 
@@ -201,7 +192,6 @@ void ipa_modem_skb_rx(struct net_device *netdev, struct sk_buff *skb)
 	struct net_device_stats *stats = &netdev->stats;
 
 	if (skb) {
-		pr_info_ratelimited("ipa_rx: len=%u\n", skb->len);
 		skb->dev = netdev;
 		skb->protocol = htons(ETH_P_MAP);
 		stats->rx_packets++;

@@ -2713,6 +2713,15 @@ int drm_mode_getconnector(struct drm_device *dev, void *data,
 
 	out_resp->mm_width = connector->display_info.width_mm;
 	out_resp->mm_height = connector->display_info.height_mm;
+	if (connector->connector_type == DRM_MODE_CONNECTOR_DSI) {
+		static int dsi_mm_log;
+		if (dsi_mm_log < 8) {
+			dsi_mm_log++;
+			pr_info("gauguin-dsi: getconn mm=%ux%u modes=%u master=%d comm=%s\n",
+				out_resp->mm_width, out_resp->mm_height,
+				out_resp->count_modes, is_current_master, current->comm);
+		}
+	}
 	out_resp->subpixel = connector->display_info.subpixel_order;
 	out_resp->connection = connector->status;
 
