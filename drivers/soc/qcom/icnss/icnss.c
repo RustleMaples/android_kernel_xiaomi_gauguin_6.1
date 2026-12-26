@@ -3735,14 +3735,12 @@ static int icnss_resource_parse(struct icnss_priv *priv)
 		     priv->mem_base_va);
 
 	for (i = 0; i < ICNSS_MAX_IRQ_REGISTRATIONS; i++) {
-		res = platform_get_resource(priv->pdev, IORESOURCE_IRQ, i);
-		if (!res) {
-			icnss_pr_err("Fail to get IRQ-%d\n", i);
-			ret = -ENODEV;
+		ret = platform_get_irq(priv->pdev, i);
+		if (ret < 0) {
+			icnss_pr_err("Fail to get IRQ-%d: %d\n", i, ret);
 			goto out;
-		} else {
-			priv->ce_irqs[i] = res->start;
 		}
+		priv->ce_irqs[i] = ret;
 	}
 
 	return 0;
@@ -3820,12 +3818,18 @@ static int icnss_smmu_dt_parse(struct icnss_priv *priv)
 	struct platform_device *pdev = priv->pdev;
 	struct device *dev = &pdev->dev;
 	struct resource *res;
-	u32 addr_win[2];
+	u64 addr_win64[2];
+	u32 addr_win32[2];
 
-	ret = of_property_read_u32_array(dev->of_node,
+	ret = of_property_read_u64_array(dev->of_node,
 					 "qcom,iommu-dma-addr-pool",
-					 addr_win,
-					 ARRAY_SIZE(addr_win));
+					 addr_win64,
+					 ARRAY_SIZE(addr_win64));
+	if (ret)
+		ret = of_property_read_u32_array(dev->of_node,
+						 "qcom,iommu-dma-addr-pool",
+						 addr_win32,
+						 ARRAY_SIZE(addr_win32));
 
 	if (ret) {
 		icnss_pr_err("SMMU IOVA base not found\n");
