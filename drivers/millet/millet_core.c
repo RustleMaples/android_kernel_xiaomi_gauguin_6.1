@@ -14,6 +14,7 @@
 #include <linux/netlink.h>
 #include <linux/skbuff.h>
 #include <linux/freezer.h>
+#include <linux/cgroup.h>
 #include <net/sock.h>
 #include <linux/ktime.h>
 #include <linux/hrtimer.h>
