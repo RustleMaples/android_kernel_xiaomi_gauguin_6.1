@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - bringup/lagoon-display
+      - bringup/daily-driver-6.1
 
 concurrency:
   group: build-6-1-${{ github.ref }}

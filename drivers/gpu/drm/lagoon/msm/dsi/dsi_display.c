@@ -6965,6 +6965,7 @@ int dsi_display_get_info(struct drm_connector *connector,
 
 	info->width_mm = phy_props.panel_width_mm;
 	info->height_mm = phy_props.panel_height_mm;
+	pr_info("gauguin-dsi: get_info width_mm=%u height_mm=%u panel=%s\n", info->width_mm, info->height_mm, display->panel->name);
 	info->max_width = 1920;
 	info->max_height = 1080;
 	info->qsync_min_fps = display->panel->qsync_caps.qsync_min_fps;
@@ -7337,6 +7338,7 @@ int dsi_display_get_modes_helper(struct dsi_display *display,
 
 		num_dfps_rates = ((!dfps_caps.dfps_support ||
 			!support_video_mode) ? 1 : dfps_caps.dfps_list_len);
+		pr_info("gauguin-dsi: dfps_support=%d video=%d list_len=%u multi_timing=%d -> num=%u\n", dfps_caps.dfps_support, support_video_mode, dfps_caps.dfps_list_len, display->panel->mi_cfg.multi_timing_enable, num_dfps_rates);
 
 		/* Calculate dsi frame transfer time */
 		if (support_cmd_mode) {
