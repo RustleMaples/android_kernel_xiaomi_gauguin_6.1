@@ -1667,6 +1667,11 @@
 	};
 
 	/* Lagoon SMMUv2, verified against gauguin's live 4.19 device tree. */
+	restart@c264000 {
+		compatible = "qcom,pshold";
+		reg = <0 0x0c264000 0 0x4>;
+	};
+
 	kgsl_smmu: iommu@3d40000 {
 		compatible = "qcom,adreno-smmu", "qcom,smmu-v2";
 		reg = <0 0x03d40000 0 0x10000>;
