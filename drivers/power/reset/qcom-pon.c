@@ -48,10 +48,15 @@ static int pm8916_reboot_mode_write(struct reboot_mode_driver *reboot,
 			if (magic == 0x2) {
 				imem_val = 0x77665500; /* bootloader */
 				reboot_mode = REBOOT_WARM;
+				regmap_update_bits(pon->regmap, pon->baseaddr + 0x5a, 0x0f, 0x01);
+				regmap_update_bits(pon->regmap, pon->baseaddr + 0x5b, BIT(7), BIT(7));
 			} else if (magic == 0x1) {
 				imem_val = 0x77665502; /* recovery */
 				reboot_mode = REBOOT_WARM;
+				regmap_update_bits(pon->regmap, pon->baseaddr + 0x5a, 0x0f, 0x01);
+				regmap_update_bits(pon->regmap, pon->baseaddr + 0x5b, BIT(7), BIT(7));
 			}
+			dev_info(pon->dev, "qcom-pon: mode_write magic=0x%x imem=0x%x\n", magic, imem_val);
 			writel_relaxed(imem_val, imem_reason);
 			__iowmb();
 			iounmap(imem_reason);

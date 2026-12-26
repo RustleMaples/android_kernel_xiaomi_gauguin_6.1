@@ -127,12 +127,16 @@ ipa_start_xmit(struct sk_buff *skb, struct net_device *netdev)
 	struct device *dev;
 	int ret;
 
-	if (!skb_len)
+	if (!skb_len) {
+		pr_info_ratelimited("ipa_tx_drop: zero len\n");
 		goto err_drop_skb;
+	}
 
 	endpoint = ipa->name_map[IPA_ENDPOINT_AP_MODEM_TX];
-	if (endpoint->config.qmap && skb->protocol != htons(ETH_P_MAP))
+	if (endpoint->config.qmap && skb->protocol != htons(ETH_P_MAP)) {
+		pr_info_ratelimited("ipa_tx_drop: qmap=1 proto=0x%04x len=%u\n", ntohs(skb->protocol), skb_len);
 		goto err_drop_skb;
+	}
 
 	/* The hardware must be powered for us to transmit */
 	dev = &ipa->pdev->dev;
@@ -140,6 +144,7 @@ ipa_start_xmit(struct sk_buff *skb, struct net_device *netdev)
 	if (ret < 1) {
 		/* If a resume won't happen, just drop the packet */
 		if (ret < 0 && ret != -EINPROGRESS) {
+			pr_info_ratelimited("ipa_tx_drop: pm_runtime_get=%d\n", ret);
 			ipa_power_modem_queue_active(ipa);
 			pm_runtime_put_noidle(dev);
 			goto err_drop_skb;
@@ -164,6 +169,7 @@ ipa_start_xmit(struct sk_buff *skb, struct net_device *netdev)
 	(void)pm_runtime_put_autosuspend(dev);
 
 	if (ret) {
+		pr_info_ratelimited("ipa_tx_err: ret=%d len=%u proto=0x%04x\n", ret, skb_len, ntohs(skb->protocol));
 		if (ret != -E2BIG)
 			return NETDEV_TX_BUSY;
 		goto err_drop_skb;
@@ -186,6 +192,7 @@ void ipa_modem_skb_rx(struct net_device *netdev, struct sk_buff *skb)
 	struct net_device_stats *stats = &netdev->stats;
 
 	if (skb) {
+		pr_info_ratelimited("ipa_rx: len=%u\n", skb->len);
 		skb->dev = netdev;
 		skb->protocol = htons(ETH_P_MAP);
 		stats->rx_packets++;
