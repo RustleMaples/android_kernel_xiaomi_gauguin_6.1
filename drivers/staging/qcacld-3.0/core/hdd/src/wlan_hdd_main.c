@@ -22568,6 +22568,21 @@ static int hdd_module_init(void)
 }
 #endif
 #else
+static void gauguin_wlan_autoload_fn(struct work_struct *work)
+{
+	if (wlan_loader && wlan_loader->loaded_state)
+		return;
+	pr_info("gauguin-wlan: auto-calling hdd_driver_load()\n");
+	if (hdd_driver_load()) {
+		pr_err("gauguin-wlan: hdd_driver_load() failed\n");
+		return;
+	}
+	if (wlan_loader)
+		wlan_loader->loaded_state = MODULE_INITIALIZED;
+	pr_info("gauguin-wlan: hdd_driver_load() succeeded\n");
+}
+static DECLARE_DELAYED_WORK(gauguin_wlan_autoload_work, gauguin_wlan_autoload_fn);
+
 static int __init hdd_module_init(void)
 {
 	int ret = -EINVAL;
@@ -22575,6 +22590,8 @@ static int __init hdd_module_init(void)
 	ret = wlan_init_sysfs();
 	if (ret)
 		hdd_err("Failed to create sysfs entry");
+	else
+		schedule_delayed_work(&gauguin_wlan_autoload_work, msecs_to_jiffies(3000));
 
 	return ret;
 }
