@@ -40406,6 +40406,22 @@ typedef struct {
 #define WMI_PEER_PARAM_UL_OFDMA_RTD 0xFFFF0103
 #endif
 
+
+#ifndef _GAUGUIN_WMI_ENUM_COMPAT_
+#define _GAUGUIN_WMI_ENUM_COMPAT_
+typedef enum {
+	WMI_CHANNEL_HOPPING_ROLE_PASSTHRU = 0,
+	WMI_CHANNEL_HOPPING_ROLE_NON_PASSTHRU = 1,
+} wmi_channel_hopping_role;
+
+enum wmi_sta_ps_scheme_cfg {
+	WMI_STA_PS_OPM_CONSERVATIVE = 0,
+	WMI_STA_PS_OPM_AGGRESSIVE = 1,
+	WMI_STA_PS_USER_DEF = 2,
+	WMI_STA_PS_LATENCY_DEF = 3,
+};
+#endif
+
 #endif /*_WMI_UNIFIED_H_*/
 
 /**@}*/
