@@ -45,10 +45,13 @@ static int pm8916_reboot_mode_write(struct reboot_mode_driver *reboot,
 		void __iomem *imem_reason = ioremap(0x146aa65c, 4);
 		if (imem_reason) {
 			u32 imem_val = 0x77665501;
-			if (magic == 0x2)
+			if (magic == 0x2) {
 				imem_val = 0x77665500; /* bootloader */
-			else if (magic == 0x1)
+				reboot_mode = REBOOT_WARM;
+			} else if (magic == 0x1) {
 				imem_val = 0x77665502; /* recovery */
+				reboot_mode = REBOOT_WARM;
+			}
 			writel_relaxed(imem_val, imem_reason);
 			__iowmb();
 			iounmap(imem_reason);

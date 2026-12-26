@@ -483,9 +483,13 @@ static int dpm_run_callback(pm_callback_t cb, struct device *dev,
 	calltime = initcall_debug_start(dev, cb);
 
 	pm_dev_dbg(dev, state, info);
+	if (pm_debug_messages_on)
+		pr_info("PM-TRACE: enter %s%s %s (%pS)\n", info ?: "", pm_verb(state.event), dev_name(dev), cb);
 	trace_device_pm_callback_start(dev, info, state.event);
 	error = cb(dev);
 	trace_device_pm_callback_end(dev, error);
+	if (pm_debug_messages_on)
+		pr_info("PM-TRACE: exit  %s%s %s rc=%d\n", info ?: "", pm_verb(state.event), dev_name(dev), error);
 	suspend_report_result(dev, cb, error);
 
 	initcall_debug_report(dev, calltime, cb, error);
