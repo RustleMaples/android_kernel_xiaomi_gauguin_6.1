@@ -493,7 +493,7 @@ static void mtdoops_do_dump(struct kmsg_dumper *dumper,
 		mtdoops_add_pmsg_head(cxt->oops_buf + (MTDOOPS_HEADER_SIZE + ret_len),
 						MTDOOPS_TYPE_PMSG);
 	} else
-		pr_err("mtdoops: read pmsg failed sig = 0x%x \n", p_hdr->sig);
+		pr_err("mtdoops: read pmsg failed sig = 0x%x \n", p_hdr ? p_hdr->sig : 0);
 	pr_err("[LIUQI] reason=%d\n", reason);
 	if (reason == KMSG_DUMP_OOPS || reason == KMSG_DUMP_PANIC) {
 		/* Panics must be written immediately */
