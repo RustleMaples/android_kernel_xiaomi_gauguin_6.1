@@ -1959,7 +1959,23 @@ int dpm_prepare(pm_message_t state)
 			if (!list_empty(&dev->power.entry))
 				list_move_tail(&dev->power.entry, &dpm_prepared_list);
 		} else if (error == -EAGAIN) {
-			error = 0;
+			static struct device *last_eagain_dev;
+			static int eagain_cnt;
+			if (dev == last_eagain_dev) {
+				if (++eagain_cnt >= 3) {
+					dev_warn(dev, "dpm_prepare: repeated -EAGAIN (%d), aborting\n", eagain_cnt);
+					eagain_cnt = 0;
+					last_eagain_dev = NULL;
+					error = -EBUSY;
+					dpm_save_failed_dev(dev_name(dev));
+				} else {
+					error = 0;
+				}
+			} else {
+				last_eagain_dev = dev;
+				eagain_cnt = 1;
+				error = 0;
+			}
 		} else {
 			dev_info(dev, "not prepared for power transition: code %d\n",
 				 error);

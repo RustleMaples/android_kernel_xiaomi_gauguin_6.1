@@ -3845,8 +3845,8 @@ static int arm_smmu_pm_prepare(struct device *dev)
 		 */
 		pm_runtime_get_noresume(dev);
 		if (ret < 0) {
-			dev_err(dev, "sync supend failed to suspend the rpm\n");
-			return -EAGAIN;
+			dev_warn_ratelimited(dev, "sync suspend failed (%d), continuing\n", ret);
+			return 0;
 		}
 	}
 	return 0;
