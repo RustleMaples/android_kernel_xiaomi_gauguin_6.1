@@ -899,10 +899,13 @@ int mi_dsi_panel_parse_timing_fps_params(struct dsi_display_mode *mode,
 
 	priv_info = mode->priv_info;
 
-	priv_info->mi_per_timing_fps_len = utils->count_u32_elems(utils->data, "mi,mdss-dsi-supported-fps-list");
-	if (priv_info->mi_per_timing_fps_len <= 0 ) {
-		DSI_ERR("not support dfps-list for the panel, rc = %d\n", rc);
-		return 0;
+	{
+		int fps_len = utils->count_u32_elems(utils->data, "mi,mdss-dsi-supported-fps-list");
+		if (fps_len <= 0 || fps_len > 32) {
+			priv_info->mi_per_timing_fps_len = 0;
+			return 0;
+		}
+		priv_info->mi_per_timing_fps_len = fps_len;
 	}
 
 	priv_info->mi_per_timing_fps = kcalloc(priv_info->mi_per_timing_fps_len, sizeof(u32), GFP_KERNEL);

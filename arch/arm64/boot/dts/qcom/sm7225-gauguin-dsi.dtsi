@@ -226,10 +226,13 @@
 
 #include "dsi-panel-j17-36-02-0a-dsc-video.dtsi"
 
-/* Re-enable native 6-step DFPS (120/90/60/50/48/30Hz) & dynamic clock. */
+/* Enable native 6-step DFPS (120/90/60/50/48/30Hz); drop dyn-clk until bit-clock count matches. */
 &dsi_j17_36_02_0a_video {
 	/* Stock HyperOS/MIUI light HAL operates on 0..4095 directly (proven by diag89). */
 	qcom,mdss-brightness-max-level = <4095>;
+	/delete-property/ qcom,dsi-dyn-clk-enable;
+	/delete-property/ qcom,dsi-dyn-clk-type;
+	/delete-property/ qcom,dsi-dyn-clk-list;
 };
 
 /* Bring-up: the panel's DCS status read is unreliable on this host. */
