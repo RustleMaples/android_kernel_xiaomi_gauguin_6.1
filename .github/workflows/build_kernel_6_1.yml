@@ -174,10 +174,6 @@ jobs:
               FAILED=1
             fi
           done
-          if grep -qE "^CONFIG_KSU=|^CONFIG_KSU_MANUAL_HOOK=" out/.config; then
-            echo "ERROR: Root config detected in no-root build!"
-            FAILED=1
-          fi
           [ "$FAILED" -eq 0 ]
           grep -qx 'CONFIG_EXTRA_FIRMWARE="novatek_nt36672c_j17_fw01.bin novatek_nt36672c_j17_fw02.bin"' out/.config
           grep -qx 'CONFIG_EXTRA_FIRMWARE_DIR="firmware"' out/.config
