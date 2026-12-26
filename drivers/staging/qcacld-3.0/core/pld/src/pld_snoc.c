@@ -397,7 +397,7 @@ out:
 #define PLD_SNOC_OPS_NAME "pld_snoc"
 #endif
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
+#if 0 /* icnss (v1) has no dev_info */
 static struct device_info pld_snoc_dev_info[] = {
 	{ "ADRASTEA", ADRASTEA_DEVICE_ID },
 	{ 0 }
@@ -406,7 +406,7 @@ static struct device_info pld_snoc_dev_info[] = {
 
 struct icnss_driver_ops pld_snoc_ops = {
 	.name       = PLD_SNOC_OPS_NAME,
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
+#if 0 /* icnss (v1) has no dev_info */
 	.dev_info   = pld_snoc_dev_info,
 #endif
 	.probe      = pld_snoc_probe,
