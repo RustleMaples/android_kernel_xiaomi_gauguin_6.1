@@ -5126,7 +5126,6 @@ static int _sde_hardware_pre_caps(struct sde_mdss_cfg *sde_cfg, uint32_t hw_rev)
 		sde_cfg->ctl_rev = SDE_CTL_CFG_VERSION_1_0_0;
 		sde_cfg->sui_block_xin_mask = 0xE71;
 		set_bit(SDE_FEATURE_3D_MERGE_RESET, sde_cfg->features);
-		set_bit(SDE_FEATURE_VBIF_DISABLE_SHAREABLE, sde_cfg->features);
 	} else if (IS_KONA_TARGET(hw_rev)) {
 		set_bit(SDE_FEATURE_CWB, sde_cfg->features);
 		set_bit(SDE_FEATURE_WB_UBWC, sde_cfg->features);

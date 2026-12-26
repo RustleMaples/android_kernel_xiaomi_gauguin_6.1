@@ -1164,7 +1164,7 @@ static void dsi_drm_update_dtd(struct edid *edid,
 				timing->h_back_porch;
 		u32 v_blank = timing->v_front_porch + timing->v_sync_width +
 				timing->v_back_porch;
-		u32 h_img = width_mm, v_img = height_mm;
+		u32 h_img = width_mm >= 1000 ? width_mm / 100 : width_mm, v_img = height_mm >= 1000 ? height_mm / 100 : height_mm;
 
 		dtd->pixel_clock = mode->pixel_clk_khz / 10;
 
@@ -1289,8 +1289,12 @@ int dsi_connector_get_modes(struct drm_connector *connector, void *data,
 		goto end;
 	}
 
-	edid.width_cm = (connector->display_info.width_mm) / 10;
-	edid.height_cm = (connector->display_info.height_mm) / 10;
+	edid.width_cm = connector->display_info.width_mm >= 1000 ?
+		(connector->display_info.width_mm + 500) / 1000 :
+		connector->display_info.width_mm / 10;
+	edid.height_cm = connector->display_info.height_mm >= 1000 ?
+		(connector->display_info.height_mm + 500) / 1000 :
+		connector->display_info.height_mm / 10;
 
 	{
 		struct drm_display_mode *pm, *first_m = NULL;

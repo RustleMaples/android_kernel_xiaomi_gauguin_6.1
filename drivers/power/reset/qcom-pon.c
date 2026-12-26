@@ -45,18 +45,24 @@ static int pm8916_reboot_mode_write(struct reboot_mode_driver *reboot,
 		void __iomem *imem_reason = ioremap(0x146aa65c, 4);
 		if (imem_reason) {
 			u32 imem_val = 0x77665501;
-			if (magic == 0x2) {
-				imem_val = 0x77665500; /* bootloader */
+			if (magic == 0x2 || magic == 0x1) {
+				unsigned int r5a = 0, r5b = 0, r8f = 0;
+
+				imem_val = (magic == 0x2) ? 0x77665500 : 0x77665502;
 				reboot_mode = REBOOT_WARM;
+				/* Match 4.19 qpnp_pon_reset_config(): disable RESET_EN, wait 500us, set WARM_RESET, re-enable */
+				regmap_update_bits(pon->regmap, pon->baseaddr + 0x5b, BIT(7), 0);
+				udelay(500);
 				regmap_update_bits(pon->regmap, pon->baseaddr + 0x5a, 0x0f, 0x01);
 				regmap_update_bits(pon->regmap, pon->baseaddr + 0x5b, BIT(7), BIT(7));
-			} else if (magic == 0x1) {
-				imem_val = 0x77665502; /* recovery */
-				reboot_mode = REBOOT_WARM;
-				regmap_update_bits(pon->regmap, pon->baseaddr + 0x5a, 0x0f, 0x01);
-				regmap_update_bits(pon->regmap, pon->baseaddr + 0x5b, BIT(7), BIT(7));
+				regmap_read(pon->regmap, pon->baseaddr + 0x5a, &r5a);
+				regmap_read(pon->regmap, pon->baseaddr + 0x5b, &r5b);
+				regmap_read(pon->regmap, pon->baseaddr + PON_SOFT_RB_SPARE, &r8f);
+				dev_info(pon->dev, "qcom-pon: mode_write magic=0x%x imem=0x%x 5a=0x%x 5b=0x%x 8f=0x%x\n",
+					 magic, imem_val, r5a, r5b, r8f);
+			} else {
+				dev_info(pon->dev, "qcom-pon: mode_write magic=0x%x imem=0x%x\n", magic, imem_val);
 			}
-			dev_info(pon->dev, "qcom-pon: mode_write magic=0x%x imem=0x%x\n", magic, imem_val);
 			writel_relaxed(imem_val, imem_reason);
 			__iowmb();
 			iounmap(imem_reason);
