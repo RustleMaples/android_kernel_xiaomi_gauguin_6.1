@@ -317,6 +317,16 @@ static int ipa_modem_siocdevprivate(struct net_device *netdev,
 			return -EPERM;
 		if (copy_from_user(&ext, data, sizeof(ext)))
 			return -EFAULT;
+		{
+			static int rmnet_log_cnt;
+			if (rmnet_log_cnt < 40) {
+				rmnet_log_cnt++;
+				pr_info("ipa_rmnet_ioctl: dev=%s subcmd=0x%x data=0x%x mux=%u name=%.16s\n",
+					netdev->name, ext.extended_ioctl, ext.u.data,
+					ext.u.rmnet_mux_val.mux_id,
+					ext.u.rmnet_mux_val.vchannel_name);
+			}
+		}
 		switch (ext.extended_ioctl) {
 		case RMNET_IOCTL_GET_SUPPORTED_FEATURES:
 			ext.u.data = RMNET_IOCTL_FEAT_NOTIFY_MUX_CHANNEL |

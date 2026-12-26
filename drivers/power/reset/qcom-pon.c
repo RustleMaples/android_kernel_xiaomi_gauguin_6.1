@@ -11,6 +11,7 @@
 #include <linux/reboot.h>
 #include <linux/reboot-mode.h>
 #include <linux/regmap.h>
+#include <linux/io.h>
 
 #define PON_SOFT_RB_SPARE		0x8f
 
@@ -38,6 +39,21 @@ static int pm8916_reboot_mode_write(struct reboot_mode_driver *reboot,
 				 magic << pon->reason_shift);
 	if (ret < 0)
 		dev_err(pon->dev, "update reboot mode bits failed\n");
+
+	/* Also write Xiaomi/QCOM IMEM restart_reason (0x146aa65c) for ABL */
+	{
+		void __iomem *imem_reason = ioremap(0x146aa65c, 4);
+		if (imem_reason) {
+			u32 imem_val = 0x77665501;
+			if (magic == 0x2)
+				imem_val = 0x77665500; /* bootloader */
+			else if (magic == 0x1)
+				imem_val = 0x77665502; /* recovery */
+			writel_relaxed(imem_val, imem_reason);
+			__iowmb();
+			iounmap(imem_reason);
+		}
+	}
 
 	return ret;
 }
