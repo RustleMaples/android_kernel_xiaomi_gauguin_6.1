@@ -230,4 +230,8 @@ config GENERIC_ARCH_NUMA
 	  Enable support for generic NUMA implementation. Currently, RISC-V
 	  and ARM64 use it.
 
+config BOEFFLA_WL_BLOCKER
+	bool "Boeffla generic wakelock blocker"
+	default n
+
 endmenu

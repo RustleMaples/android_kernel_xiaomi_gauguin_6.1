@@ -505,3 +505,9 @@ config KHADAS_MCU_FAN_THERMAL
 	  by the Microcontroller found on the Khadas VIM boards.
 
 endif
+
+config MI_THERMAL_INTERFACE
+	bool "Xiaomi Thermal Interface"
+	default n
+	help
+	  Xiaomi mi_thermald sysfs compatibility interface.
