@@ -40422,6 +40422,11 @@ enum wmi_sta_ps_scheme_cfg {
 };
 #endif
 
+
+#ifndef WMI_COEX_SET_TRAFFIC_SHAPING_MODE
+#define WMI_COEX_SET_TRAFFIC_SHAPING_MODE 0xFFFF0200
+#endif
+
 #endif /*_WMI_UNIFIED_H_*/
 
 /**@}*/
