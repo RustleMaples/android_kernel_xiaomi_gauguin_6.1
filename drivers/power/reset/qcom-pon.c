@@ -89,6 +89,7 @@ static int pm8916_pon_probe(struct platform_device *pdev)
 		return error;
 	}
 
+	dev_info(&pdev->dev, "qcom-pon: registered reboot-mode base=0x%x shift=%ld\n", pon->baseaddr, pon->reason_shift);
 	platform_set_drvdata(pdev, pon);
 
 	return devm_of_platform_populate(&pdev->dev);

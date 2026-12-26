@@ -407,8 +407,8 @@ static void ipa_modem_netdev_setup(struct net_device *netdev)
 	netdev->hard_header_len = 0;
 	netdev->min_header_len = ETH_HLEN;
 	netdev->min_mtu = ETH_MIN_MTU;
-	netdev->max_mtu = IPA_MTU;
-	netdev->mtu = netdev->max_mtu;
+	netdev->max_mtu = 9216;
+	netdev->mtu = 9216;
 	netdev->addr_len = 0;
 	netdev->tx_queue_len = DEFAULT_TX_QUEUE_LEN;
 	netdev->flags &= ~(IFF_BROADCAST | IFF_MULTICAST);
@@ -513,6 +513,10 @@ int ipa_modem_start(struct ipa *ipa)
 		ipa->name_map[IPA_ENDPOINT_AP_MODEM_RX]->netdev = NULL;
 		ipa->name_map[IPA_ENDPOINT_AP_MODEM_TX]->netdev = NULL;
 		free_netdev(netdev);
+	} else {
+		rtnl_lock();
+		dev_open(netdev, NULL);
+		rtnl_unlock();
 	}
 
 out_set_state:
