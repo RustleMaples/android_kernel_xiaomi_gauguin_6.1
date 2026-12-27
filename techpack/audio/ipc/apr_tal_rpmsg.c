@@ -211,29 +211,32 @@ static int apr_tal_rpmsg_probe(struct rpmsg_device *rpdev)
 	const char* dest;
 
 	ret = of_property_read_string(rpdev->dev.parent->of_node,
-				   "mbox-names", &dest);
+				      "mbox-names", &dest);
+	if (ret < 0)
+		ret = of_property_read_string(rpdev->dev.parent->of_node,
+					      "label", &dest);
 
-	if(ret < 0){
+	if (ret < 0) {
 		pr_err("%s no parent source pid found\n", __func__);
 		return -EINVAL;
 	}
 
 	if (!strcmp(rpdev->id.name, "apr_audio_svc")) {
-		dev_info(&rpdev->dev, "%s: Channel[%s] state[Up]\n",
-			 __func__, rpdev->id.name);
+		dev_info(&rpdev->dev, "%s: Channel[%s] state[Up] dest[%s]\n",
+			 __func__, rpdev->id.name, dest);
 	} else {
 		dev_err(&rpdev->dev, "%s, Invalid Channel [%s]\n",
 			__func__, rpdev->id.name);
 		return -EINVAL;
 	}
-	if(strstr(dest, "adsp")) {
+	if (strstr(dest, "adsp") || strstr(dest, "lpass")) {
 		apr_ch =
 		&apr_svc_ch[APR_DL_SMD][APR_DEST_QDSP6][APR_CLIENT_AUDIO];
 		apr_ch->handle = rpdev;
 		apr_ch->channel_state = APR_CH_CONNECTED;
 		dev_set_drvdata(&rpdev->dev, apr_ch);
 		wake_up(&apr_ch->wait);
-	} else if(strstr(dest, "mpss")) {
+	} else if (strstr(dest, "mpss") || strstr(dest, "modem")) {
 		apr_ch =
 		&apr_svc_ch[APR_DL_SMD][APR_DEST_MODEM][APR_CLIENT_AUDIO];
 		apr_ch->handle = rpdev;

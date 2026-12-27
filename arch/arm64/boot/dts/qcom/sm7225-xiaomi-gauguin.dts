@@ -1577,8 +1577,10 @@
 	qcom,vddp-ref-clk-min-uV = <1152000>;
 	qcom,vddp-ref-clk-max-uV = <1200000>;
 	qcom,disable-lpm;
-	rpm-level = <0>;
-	spm-level = <0>;
+	/* Non-zero so ufshcd_init() keeps it (0 is overwritten to lvl 3);
+	 * lvl 2 keeps UIC link ACTIVE to avoid s2idle hibern8 PA/BER panic. */
+	rpm-level = <2>;
+	spm-level = <2>;
 };
 
 &ufs_mem_phy {
