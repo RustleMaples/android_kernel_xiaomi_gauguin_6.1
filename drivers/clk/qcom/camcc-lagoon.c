@@ -1821,10 +1821,16 @@ static const struct regmap_config cam_cc_lagoon_regmap_config = {
 	.fast_io = true,
 };
 
+static struct clk_hw *cam_cc_lagoon_hws[] = {
+	[CAM_CC_PLL2_OUT_EARLY] = &cam_cc_pll2_out_early.hw,
+};
+
 static const struct qcom_cc_desc cam_cc_lagoon_desc = {
 	.config = &cam_cc_lagoon_regmap_config,
 	.clks = cam_cc_lagoon_clocks,
 	.num_clks = ARRAY_SIZE(cam_cc_lagoon_clocks),
+	.clk_hws = cam_cc_lagoon_hws,
+	.num_clk_hws = ARRAY_SIZE(cam_cc_lagoon_hws),
 };
 
 static const struct of_device_id cam_cc_lagoon_match_table[] = {

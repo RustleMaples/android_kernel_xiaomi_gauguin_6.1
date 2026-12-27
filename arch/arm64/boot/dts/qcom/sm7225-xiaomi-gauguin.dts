@@ -1618,6 +1618,16 @@
 };
 
 &soc {
+	camcc: clock-controller@ad00000 {
+		compatible = "qcom,lagoon-camcc", "syscon";
+		reg = <0 0x0ad00000 0 0x16000>;
+		clocks = <&rpmhcc RPMH_CXO_CLK>;
+		clock-names = "bi_tcxo";
+		#clock-cells = <1>;
+		#reset-cells = <1>;
+		#power-domain-cells = <1>;
+	};
+
 	dispcc: clock-controller@af00000 {
 		compatible = "qcom,sm6350-dispcc";
 		reg = <0 0x0af00000 0 0x20000>;
