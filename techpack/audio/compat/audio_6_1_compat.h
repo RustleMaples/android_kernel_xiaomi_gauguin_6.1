@@ -103,16 +103,11 @@ struct snd_pcm_volume {
 	int max_length;
 	void *private_data;
 };
-static inline int snd_pcm_add_volume_ctls(struct snd_pcm *pcm, int stream,
-					  const struct snd_pcm_volume_elem *volume,
-					  int max_length,
-					  unsigned long private_value,
-					  struct snd_pcm_volume **info_ret)
-{
-	if (info_ret)
-		*info_ret = NULL;
-	return 0;
-}
+int snd_pcm_add_volume_ctls(struct snd_pcm *pcm, int stream,
+			    const struct snd_pcm_volume_elem *volume,
+			    int max_length,
+			    unsigned long private_value,
+			    struct snd_pcm_volume **info_ret);
 
 struct snd_pcm_usr_elem {
 	int val[128];
@@ -125,16 +120,11 @@ struct snd_pcm_usr {
 	int max_length;
 	void *private_data;
 };
-static inline int snd_pcm_add_usr_ctls(struct snd_pcm *pcm, int stream,
-				       const struct snd_pcm_usr_elem *usr,
-				       int max_length, int max_control_str_len,
-				       unsigned long private_value,
-				       struct snd_pcm_usr **info_ret)
-{
-	if (info_ret)
-		*info_ret = NULL;
-	return 0;
-}
+int snd_pcm_add_usr_ctls(struct snd_pcm *pcm, int stream,
+			 const struct snd_pcm_usr_elem *usr,
+			 int max_length, int max_control_str_len,
+			 unsigned long private_value,
+			 struct snd_pcm_usr **info_ret);
 
 struct snd_soc_card;
 static inline void snd_soc_card_change_online_state(struct snd_soc_card *card,

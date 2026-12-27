@@ -108,6 +108,7 @@ obj-$(CONFIG_GAUGUIN_AUDIO_TECHPACK) += \
 
 # asoc/ platform + machine (kona.c covers lito/lagoon)
 obj-$(CONFIG_GAUGUIN_AUDIO_TECHPACK) += \
+	asoc/audio_pcm_ctls_compat.o \
 	asoc/msm-audio-effects-q6-v2.o \
 	asoc/msm-compress-q6-v2.o \
 	asoc/msm-dai-fe.o \
