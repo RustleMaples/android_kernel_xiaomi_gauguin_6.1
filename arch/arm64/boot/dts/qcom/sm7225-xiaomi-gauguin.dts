@@ -75,6 +75,9 @@
 	aliases {
 		serial0 = &uart1;
 		ufshc1 = &ufs_mem_hc;
+		i2c0 = &i2c7;
+		i2c1 = &i2c8;
+		i2c2 = &i2c10;
 	};
 
 	chosen {

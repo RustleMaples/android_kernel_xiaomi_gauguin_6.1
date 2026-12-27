@@ -5182,9 +5182,10 @@ static int msm_fe_qos_prepare(struct snd_pcm_substream *substream)
 	cpumask_clear(&mask);
 	cpumask_set_cpu(1, &mask); /* affine to core 1 */
 	cpumask_set_cpu(2, &mask); /* affine to core 2 */
+#ifdef PM_QOS_REQ_AFFINE_CORES
 	cpumask_copy(&substream->latency_pm_qos_req.cpus_affine, &mask);
-
 	substream->latency_pm_qos_req.type = PM_QOS_REQ_AFFINE_CORES;
+#endif
 
 	pm_qos_add_request(&substream->latency_pm_qos_req,
 			  PM_QOS_CPU_DMA_LATENCY,
