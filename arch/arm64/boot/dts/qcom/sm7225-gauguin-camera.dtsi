@@ -131,6 +131,81 @@
 		bias-pull-down;
 		drive-strength = <2>;
 	};
+
+	cam_sensor_active_rear: cam-sensor-active-rear-state {
+		pins = "gpio34", "gpio50";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_suspend_rear: cam-sensor-suspend-rear-state {
+		pins = "gpio34", "gpio50";
+		function = "gpio";
+		bias-pull-down;
+		drive-strength = <2>;
+		output-low;
+	};
+
+	cam_sensor_active_rear_aux: cam-sensor-active-rear-aux-state {
+		pins = "gpio35";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_suspend_rear_aux: cam-sensor-suspend-rear-aux-state {
+		pins = "gpio35";
+		function = "gpio";
+		bias-pull-down;
+		drive-strength = <2>;
+		output-low;
+	};
+
+	cam_sensor_active_rear_aux2: cam-sensor-active-rear-aux2-state {
+		pins = "gpio36";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_suspend_rear_aux2: cam-sensor-suspend-rear-aux2-state {
+		pins = "gpio36";
+		function = "gpio";
+		bias-pull-down;
+		drive-strength = <2>;
+		output-low;
+	};
+
+	cam_sensor_active_front: cam-sensor-active-front-state {
+		pins = "gpio37";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_suspend_front: cam-sensor-suspend-front-state {
+		pins = "gpio37";
+		function = "gpio";
+		bias-pull-down;
+		drive-strength = <2>;
+		output-low;
+	};
+
+	cam_sensor_active_rear_aux3: cam-sensor-active-rear-aux3-state {
+		pins = "gpio38";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_suspend_rear_aux3: cam-sensor-suspend-rear-aux3-state {
+		pins = "gpio38";
+		function = "gpio";
+		bias-pull-down;
+		drive-strength = <2>;
+		output-low;
+	};
 };
 
 &i2c10 {
