@@ -1663,10 +1663,12 @@ int cam_soc_util_request_platform_resource(
 	for (i = 0; i < soc_info->num_clk; i++) {
 		soc_info->clk[i] = clk_get(soc_info->dev,
 			soc_info->clk_name[i]);
-		if (!soc_info->clk[i]) {
-			CAM_ERR(CAM_UTIL, "get failed for %s",
-				soc_info->clk_name[i]);
-			rc = -ENOENT;
+		if (IS_ERR_OR_NULL(soc_info->clk[i])) {
+			rc = IS_ERR(soc_info->clk[i]) ?
+				PTR_ERR(soc_info->clk[i]) : -ENOENT;
+			CAM_ERR(CAM_UTIL, "get failed for %s: %d",
+				soc_info->clk_name[i], rc);
+			soc_info->clk[i] = NULL;
 			goto put_clk;
 		}
 	}
@@ -1707,7 +1709,6 @@ put_regulator:
 		i = soc_info->num_rgltr;
 	for (i = i - 1; i >= 0; i--) {
 		if (soc_info->rgltr[i]) {
-			regulator_disable(soc_info->rgltr[i]);
 			regulator_put(soc_info->rgltr[i]);
 			soc_info->rgltr[i] = NULL;
 		}

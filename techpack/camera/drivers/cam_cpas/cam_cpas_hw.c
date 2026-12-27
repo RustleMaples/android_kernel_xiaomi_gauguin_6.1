@@ -75,7 +75,8 @@ static int cam_cpas_util_vote_bus_client_level(
 
 	CAM_DBG(CAM_CPAS, "Bus client=[%d][%s] index[%d]",
 		bus_client->client_id, bus_client->name, level);
-	msm_bus_scale_client_update_request(bus_client->client_id, level);
+	if (bus_client->client_id)
+		msm_bus_scale_client_update_request(bus_client->client_id, level);
 	bus_client->curr_vote_level = level;
 
 	return 0;
@@ -139,13 +140,16 @@ static int cam_cpas_util_vote_bus_client_bw(
 	}
 
 	pdata = bus_client->pdata;
-	path = &(pdata->usecase[idx]);
-	path->vectors[0].ab = ab;
-	path->vectors[0].ib = ib;
+	if (pdata) {
+		path = &(pdata->usecase[idx]);
+		path->vectors[0].ab = ab;
+		path->vectors[0].ib = ib;
 
-	CAM_DBG(CAM_CPAS, "Bus client=[%d][%s] :ab[%llu] ib[%llu], index[%d]",
-		bus_client->client_id, bus_client->name, ab, ib, idx);
-	msm_bus_scale_client_update_request(bus_client->client_id, idx);
+		CAM_DBG(CAM_CPAS, "Bus client=[%d][%s] :ab[%llu] ib[%llu], index[%d]",
+			bus_client->client_id, bus_client->name, ab, ib, idx);
+		if (bus_client->client_id)
+			msm_bus_scale_client_update_request(bus_client->client_id, idx);
+	}
 	if (applied_ab)
 		*applied_ab = ab;
 	if (applied_ib)
@@ -165,6 +169,25 @@ static int cam_cpas_util_register_bus_client(
 	pdata = msm_bus_pdata_from_node(soc_info->pdev,
 		dev_node);
 	if (!pdata) {
+		if (!IS_ENABLED(CONFIG_QCOM_BUS_SCALING)) {
+			bus_client->dyn_vote = of_property_read_bool(dev_node,
+				"qcom,msm-bus-vector-dyn-vote");
+			bus_client->src = 0;
+			bus_client->dst = 0;
+			bus_client->pdata = NULL;
+			bus_client->client_id = 0;
+			bus_client->num_usecases = bus_client->dyn_vote ? 2 : CAM_MAX_VOTE;
+			bus_client->num_paths = 1;
+			bus_client->curr_vote_level = 0;
+			bus_client->valid = true;
+			if (of_property_read_string(dev_node, "qcom,msm-bus,name",
+				&bus_client->name))
+				bus_client->name = dev_node->name;
+			mutex_init(&bus_client->lock);
+			CAM_DBG(CAM_CPAS, "Bus client [%s] registered in 6.1 stub mode",
+				bus_client->name);
+			return 0;
+		}
 		CAM_ERR(CAM_CPAS, "failed get_pdata");
 		return -EINVAL;
 	}
@@ -230,7 +253,8 @@ static int cam_cpas_util_unregister_bus_client(
 	else
 		cam_cpas_util_vote_bus_client_level(bus_client, 0);
 
-	msm_bus_scale_unregister_client(bus_client->client_id);
+	if (bus_client->client_id)
+		msm_bus_scale_unregister_client(bus_client->client_id);
 	bus_client->valid = false;
 
 	mutex_destroy(&bus_client->lock);
@@ -1671,18 +1695,24 @@ static int cam_cpas_hw_register_client(struct cam_hw_info *cpas_hw,
 
 	rc = cam_common_util_get_string_index(soc_private->client_name,
 		soc_private->num_clients, client_name, &client_indx);
+	if (rc || !CAM_CPAS_CLIENT_VALID(client_indx)) {
+		CAM_ERR(CAM_CPAS,
+			"Inval client %s %d : valid=%d rc=%d",
+			register_params->identifier,
+			register_params->cell_index,
+			CAM_CPAS_CLIENT_VALID(client_indx), rc);
+		mutex_unlock(&cpas_hw->hw_mutex);
+		return -EPERM;
+	}
 
 	mutex_lock(&cpas_core->client_mutex[client_indx]);
 
-	if (rc || !CAM_CPAS_CLIENT_VALID(client_indx) ||
-		CAM_CPAS_CLIENT_REGISTERED(cpas_core, client_indx)) {
+	if (CAM_CPAS_CLIENT_REGISTERED(cpas_core, client_indx)) {
 		CAM_ERR(CAM_CPAS,
-			"Inval client %s %d : %d %d %pK %d",
+			"Client already registered %s %d : %pK",
 			register_params->identifier,
 			register_params->cell_index,
-			CAM_CPAS_CLIENT_VALID(client_indx),
-			CAM_CPAS_CLIENT_REGISTERED(cpas_core, client_indx),
-			cpas_core->cpas_client[client_indx], rc);
+			cpas_core->cpas_client[client_indx]);
 		mutex_unlock(&cpas_core->client_mutex[client_indx]);
 		mutex_unlock(&cpas_hw->hw_mutex);
 		return -EPERM;

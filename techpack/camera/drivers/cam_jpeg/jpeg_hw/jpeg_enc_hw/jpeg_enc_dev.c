@@ -190,6 +190,7 @@ error_match_dev:
 error_alloc_core:
 	kfree(jpeg_enc_dev);
 error_alloc_dev:
+	platform_set_drvdata(pdev, NULL);
 	kfree(jpeg_enc_dev_intf);
 
 	return rc;
