@@ -2408,7 +2408,7 @@ static void cs35l41_pcm_shutdown(struct snd_pcm_substream *substream,
 			snd_soc_component_get_drvdata(dai->component);
 
 	dev_info(cs35l41->dev, "%s:shutdown dai= '%s', stream = %d, active = %d\n",
-			__func__, dai->name, substream->stream, dai->active);
+			__func__, dai->name, substream->stream, snd_soc_dai_active(dai));
 
 }
 
@@ -2435,9 +2435,9 @@ static int cs35l41_is_speaker_in_handset(struct snd_pcm_substream *substream,
 	if (strcmp(dai->name, SPK_DAI_NAME))
 		return 0;
 
-	for (i = 0; i < rtd->num_codecs; i++) {
-		if(!strcmp(RCV_DAI_NAME, rtd->codec_dais[i]->name))
-			rcv_dai = rtd->codec_dais[i];
+	for (i = 0; i < rtd->dai_link->num_codecs; i++) {
+		if(!strcmp(RCV_DAI_NAME, asoc_rtd_to_codec(rtd, i)->name))
+			rcv_dai = asoc_rtd_to_codec(rtd, i);
 	}
 
 	/* Check the tuning on RCV amp */
@@ -3130,13 +3130,18 @@ static void cs35l41_component_remove(struct snd_soc_component *component)
 	wm_adsp2_component_remove(&cs35l41->dsp, component);
 }
 
+static int cs35l41_mute_stream(struct snd_soc_dai *dai, int mute, int stream)
+{
+	return cs35l41_digital_mute(dai, mute);
+}
+
 static const struct snd_soc_dai_ops cs35l41_ops = {
 	.startup = cs35l41_pcm_startup,
 	.set_fmt = cs35l41_set_dai_fmt,
 	.hw_params = cs35l41_pcm_hw_params,
 	.shutdown= cs35l41_pcm_shutdown,
 	.set_sysclk = cs35l41_dai_set_sysclk,
-	.digital_mute = cs35l41_digital_mute,
+	.mute_stream = cs35l41_mute_stream,
 };
 
 static struct snd_soc_dai_driver cs35l41_dai[] = {
@@ -3158,7 +3163,7 @@ static struct snd_soc_dai_driver cs35l41_dai[] = {
 			.formats = CS35L41_TX_FORMATS,
 		},
 		.ops = &cs35l41_ops,
-		.symmetric_rates = 1,
+		.symmetric_rate = 1,
 	},
 };
 

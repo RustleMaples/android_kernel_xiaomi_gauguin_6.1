@@ -1269,7 +1269,7 @@ static int msm_transcode_add_audio_effects_control(struct snd_soc_pcm_runtime *r
 
 	pr_debug("%s: added new compr FE with name %s, id %d, cpu dai %s, device no %d\n", __func__,
 						rtd->dai_link->name, rtd->dai_link->id,
-						rtd->dai_link->cpu_dai_name, rtd->pcm->device);
+						rtd->dai_link->cpus->dai_name, rtd->pcm->device);
 
 	ctl_len = strlen(mixer_ctl_name) + 1 + strlen(deviceNo) + 1;
 	mixer_str = kzalloc(ctl_len, GFP_KERNEL);
@@ -1726,11 +1726,17 @@ static void msm_transcode_loopback_remove(struct snd_soc_component *component)
 	return;
 }
 
+static int _g61_msm_transcode_pcm_construct(struct snd_soc_component *c,
+					    struct snd_soc_pcm_runtime *rtd)
+{
+	return msm_transcode_loopback_new(rtd);
+}
+
 static struct snd_soc_component_driver msm_soc_component = {
 	.name		= DRV_NAME,
 	.probe		= msm_transcode_loopback_probe,
-	.compr_ops	= &msm_transcode_loopback_ops,
-	.pcm_new	= msm_transcode_loopback_new,
+	.compress_ops	= &msm_transcode_loopback_ops,
+	.pcm_construct	= _g61_msm_transcode_pcm_construct,
 	.remove		= msm_transcode_loopback_remove,
 };
 

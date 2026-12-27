@@ -1599,6 +1599,7 @@ static int wcd_mbhc_usbc_ana_event_handler(struct notifier_block *nb,
 
 	dev_dbg(mbhc->component->dev, "%s: mode = %lu\n", __func__, mode);
 
+#ifdef POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER
 	if (mode == POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER) {
 		if (mbhc->mbhc_cb->clk_setup) {
 			mbhc->mbhc_cb->clk_setup(mbhc->component, false);
@@ -1608,6 +1609,7 @@ static int wcd_mbhc_usbc_ana_event_handler(struct notifier_block *nb,
 		WCD_MBHC_REG_UPDATE_BITS(WCD_MBHC_L_DET_EN, 0);
 		WCD_MBHC_REG_UPDATE_BITS(WCD_MBHC_L_DET_EN, 1);
 	}
+#endif
 	return 0;
 }
 
@@ -1832,7 +1834,7 @@ int wcd_mbhc_init(struct wcd_mbhc *mbhc, struct snd_soc_component *component,
 
 	/* No need to create new sound card jacks if is is already created */
 	if (mbhc->headset_jack.jack == NULL) {
-		ret = snd_soc_card_jack_new(component->card,
+		ret = snd_soc_card_jack_new_pins(component->card,
 					    "Headset Jack", WCD_MBHC_JACK_MASK,
 					    &mbhc->headset_jack, NULL, 0);
 		if (ret) {
@@ -1840,7 +1842,7 @@ int wcd_mbhc_init(struct wcd_mbhc *mbhc, struct snd_soc_component *component,
 			return ret;
 		}
 
-		ret = snd_soc_card_jack_new(component->card,
+		ret = snd_soc_card_jack_new_pins(component->card,
 					    "Button Jack",
 					    WCD_MBHC_JACK_BUTTON_MASK,
 					    &mbhc->button_jack, NULL, 0);
