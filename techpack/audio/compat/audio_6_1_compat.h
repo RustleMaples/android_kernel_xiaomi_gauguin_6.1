@@ -136,4 +136,10 @@ static inline int snd_pcm_add_usr_ctls(struct snd_pcm *pcm, int stream,
 	return 0;
 }
 
+struct snd_soc_card;
+static inline void snd_soc_card_change_online_state(struct snd_soc_card *card,
+						    int online)
+{
+}
+
 #endif /* _GAUGUIN_AUDIO_6_1_COMPAT_H_ */
