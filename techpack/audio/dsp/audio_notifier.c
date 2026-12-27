@@ -99,8 +99,8 @@ static struct service_info service_data[AUDIO_NOTIFIER_MAX_SERVICES]
 };
 
 /* Master list of all audio notifier clients */
-struct list_head   client_list;
-struct mutex       notifier_mutex;
+LIST_HEAD(client_list);
+DEFINE_MUTEX(notifier_mutex);
 
 static int audio_notifer_get_default_service(int domain)
 {
@@ -577,8 +577,6 @@ static int __init audio_notifier_subsys_init(void)
 {
 	int i, j;
 
-	mutex_init(&notifier_mutex);
-	INIT_LIST_HEAD(&client_list);
 	for (i = 0; i < AUDIO_NOTIFIER_MAX_SERVICES; i++) {
 		for (j = 0; j < AUDIO_NOTIFIER_MAX_DOMAINS; j++) {
 			if (service_data[i][j].state <= NO_SERVICE)
@@ -591,6 +589,7 @@ static int __init audio_notifier_subsys_init(void)
 
 	return 0;
 }
+subsys_initcall(audio_notifier_subsys_init);
 
 static int __init audio_notifier_late_init(void)
 {
@@ -611,8 +610,6 @@ static int __init audio_notifier_init(void)
 {
 	int ret;
 
-	audio_notifier_subsys_init();
-
 	ret = audio_pdr_register(&pdr_nb);
 	if (ret < 0) {
 		pr_err("%s: PDR register failed, ret = %d, disable service\n",
@@ -628,7 +625,6 @@ static int __init audio_notifier_init(void)
 #else
 static int __init audio_notifier_init(void)
 {
-	audio_notifier_subsys_init();
 	audio_notifer_disable_service(AUDIO_NOTIFIER_PDR_SERVICE);
 
 	audio_notifier_late_init();
