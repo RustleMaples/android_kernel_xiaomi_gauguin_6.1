@@ -78,6 +78,8 @@
 		i2c0 = &i2c7;
 		i2c1 = &i2c8;
 		i2c2 = &i2c10;
+		swr1 = &swr1;
+		swr2 = &swr2;
 	};
 
 	chosen {
