@@ -83,7 +83,10 @@ int snd_pcm_add_volume_ctls(struct snd_pcm *pcm, int stream,
 	info->kctl->private_free = pcm_volume_ctl_private_free;
 
 	/* snd_ctl_add() calls private_free (kfree(info)) on failure */
+	pr_info("GAUGUIN_AUD: vol_ctls dev=%d strm=%d cnt=%u kctl=%pK\n",
+		pcm->device, stream, knew.count, info->kctl);
 	err = snd_ctl_add(pcm->card, info->kctl);
+	pr_info("GAUGUIN_AUD: vol_ctls snd_ctl_add err=%d\n", err);
 	if (err < 0)
 		return err;
 
@@ -162,7 +165,10 @@ int snd_pcm_add_usr_ctls(struct snd_pcm *pcm, int stream,
 	info->kctl->private_free = pcm_usr_ctl_private_free;
 
 	/* snd_ctl_add() calls private_free (kfree(info)) on failure */
+	pr_info("GAUGUIN_AUD: usr_ctls dev=%d strm=%d cnt=%u len=%d kctl=%pK\n",
+		pcm->device, stream, knew.count, max_kctrl_str_len, info->kctl);
 	err = snd_ctl_add(pcm->card, info->kctl);
+	pr_info("GAUGUIN_AUD: usr_ctls snd_ctl_add err=%d\n", err);
 	if (err < 0)
 		return err;
 

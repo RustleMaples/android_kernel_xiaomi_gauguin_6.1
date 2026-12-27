@@ -31735,7 +31735,14 @@ static int msm_routing_probe(struct snd_soc_component *component)
 
 int msm_routing_pcm_new(struct snd_soc_pcm_runtime *runtime)
 {
-	return msm_pcm_routing_hwdep_new(runtime, msm_bedais);
+	int ret;
+
+	pr_info("GAUGUIN_AUD: routing_pcm_new enter link=%s dev=%d\n",
+		runtime->dai_link ? runtime->dai_link->name : "NULL",
+		runtime->pcm ? runtime->pcm->device : -1);
+	ret = msm_pcm_routing_hwdep_new(runtime, msm_bedais);
+	pr_info("GAUGUIN_AUD: routing_pcm_new done ret=%d\n", ret);
+	return ret;
 }
 
 void msm_routing_pcm_free(struct snd_pcm *pcm)
