@@ -1797,14 +1797,10 @@ static void _sde_cp_crtc_commit_feature(struct sde_cp_node *prop_node,
 	memset(&hw_cfg, 0, sizeof(hw_cfg));
 	_sde_cp_get_cached_payload(prop_node, &hw_cfg, &feature_enabled);
 	catalog = get_kms(&sde_crtc->base)->catalog;
-	if (catalog && IS_LAGOON_TARGET(catalog->hw_rev)) {
-		if (prop_node->feature < 64) {
-			j17_disp[7] |= BIT_ULL(prop_node->feature);
-			if (feature_enabled)
-				j17_disp[8] |= BIT_ULL(prop_node->feature);
-		}
-		list_del_init(&prop_node->cp_dirty_list);
-		return;
+	if (catalog && IS_LAGOON_TARGET(catalog->hw_rev) && prop_node->feature < 64) {
+		j17_disp[7] |= BIT_ULL(prop_node->feature);
+		if (feature_enabled)
+			j17_disp[8] |= BIT_ULL(prop_node->feature);
 	}
 	hw_cfg.num_of_mixers = sde_crtc->num_mixers;
 	hw_cfg.last_feature = 0;
@@ -2351,16 +2347,7 @@ void sde_cp_crtc_apply_properties(struct drm_crtc *crtc)
 		goto exit;
 	}
 
-	if (lagoon_bypass) {
-		list_for_each_entry_safe(prop_node, n, &sde_crtc->cp_dirty_list,
-				cp_dirty_list)
-			_sde_cp_crtc_commit_feature(prop_node, sde_crtc);
-		list_for_each_entry_safe(prop_node, n, &sde_crtc->ad_dirty,
-				cp_dirty_list)
-			list_del_init(&prop_node->cp_dirty_list);
-		disable_pending_cp = false;
-		goto exit;
-	}
+	(void)lagoon_bypass;
 
 	list_for_each_entry_safe(prop_node, n, &sde_crtc->cp_dirty_list,
 			cp_dirty_list) {

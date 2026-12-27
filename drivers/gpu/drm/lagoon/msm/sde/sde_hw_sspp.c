@@ -342,8 +342,6 @@ static void sde_hw_sspp_setup_ubwc(struct sde_hw_pipe *ctx, struct sde_hw_blk_re
 		alpha_en_mask = const_alpha_en ? BIT(31) : 0;
 		uval = alpha_en_mask | (ctx->mdp->ubwc_swizzle) |
 			(ctx->mdp->highest_bank_bit << 4);
-		pr_info_ratelimited("j17-hwc: ubwc2 pipe=%d fmt=%4.4s ca=%d ctrl=0x%x\n",
-			ctx->idx, (char *)&fmt->base.pixel_format, const_alpha_en, uval);
 		SDE_REG_WRITE(c, ubwc_ctrl_off, uval);
 	} else if (IS_UBWC_10_SUPPORTED(ctx->catalog->ubwc_rev)) {
 		alpha_en_mask = const_alpha_en ? BIT(31) : 0;
