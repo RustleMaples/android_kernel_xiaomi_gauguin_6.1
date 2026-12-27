@@ -13,6 +13,7 @@
 #include <linux/module.h>
 #include <linux/input.h>
 #include <linux/of_device.h>
+#include <linux/of_platform.h>
 #include <linux/soc/qcom/fsa4480-i2c.h>
 #include <sound/core.h>
 #include <sound/soc.h>
@@ -28,6 +29,22 @@
 #include "device_event.h"
 #include "msm-pcm-routing-v2.h"
 #include "asoc/msm-cdc-pinctrl.h"
+
+static struct snd_soc_component *
+kona_lookup_component_by_of_node(struct device_node *np)
+{
+	struct platform_device *pdev;
+	struct snd_soc_component *comp = NULL;
+
+	if (!np)
+		return NULL;
+	pdev = of_find_device_by_node(np);
+	if (pdev) {
+		comp = snd_soc_lookup_component(&pdev->dev, NULL);
+		put_device(&pdev->dev);
+	}
+	return comp;
+}
 #include "asoc/wcd-mbhc-v2.h"
 #include "codecs/wcd938x/wcd938x-mbhc.h"
 #include "codecs/wsa881x.h"
@@ -5027,17 +5044,15 @@ static void set_cps_config(struct snd_soc_pcm_runtime *rtd,
 			if (msm_codec_conf[j].name_prefix != NULL ) {
 				if (strstr(msm_codec_conf[j].name_prefix,
 					"Left")) {
-					component = snd_soc_lookup_component_nolocked(
-						msm_aux_dev[j].dlc.of_node,
-						NULL);
+					component = kona_lookup_component_by_of_node(
+						msm_aux_dev[j].dlc.of_node);
 					n = j+1;
 					break;
 				}
 				else if (strstr(msm_codec_conf[j].name_prefix,
 					"Right")) {
-					component = snd_soc_lookup_component_nolocked(
-						msm_aux_dev[j].dlc.of_node,
-						NULL);
+					component = kona_lookup_component_by_of_node(
+						msm_aux_dev[j].dlc.of_node);
 					n = j+1;
 					break;
 				}
@@ -8537,7 +8552,7 @@ static int msm_init_aux_dev(struct platform_device *pdev,
 			ret = -EINVAL;
 			goto err;
 		}
-		if (snd_soc_lookup_component_nolocked(wsa_of_node, NULL)) {
+		if (kona_lookup_component_by_of_node(wsa_of_node)) {
 			/* WSA device registered with ALSA core */
 			wsa881x_dev_info[found].of_node = wsa_of_node;
 			wsa881x_dev_info[found].index = i;
@@ -8634,7 +8649,7 @@ codec_aux_dev:
 			ret = -EINVAL;
 			goto err;
 		}
-		if (snd_soc_lookup_component_nolocked(aux_codec_of_node, NULL)) {
+		if (kona_lookup_component_by_of_node(aux_codec_of_node)) {
 			/* AUX codec registered with ALSA core */
 			aux_cdc_dev_info[codecs_found].of_node =
 						aux_codec_of_node;
