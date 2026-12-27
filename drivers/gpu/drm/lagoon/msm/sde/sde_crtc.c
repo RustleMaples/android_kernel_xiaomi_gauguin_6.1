@@ -798,14 +798,6 @@ static void _sde_crtc_setup_blend_cfg(struct sde_crtc_mixer *mixer,
 		break;
 	}
 
-	{
-		static DEFINE_RATELIMIT_STATE(j17_bl_rs, HZ, 24);
-		if (__ratelimit(&j17_bl_rs))
-			pr_info("j17-hwc: blend stg=%d fmt=%4.4s a_en=%d ca=%d type=%u fga=0x%x bga=0x%x op=0x%x\n",
-				pstate->stage, (char *)&format->base.pixel_format,
-				format->alpha_enable, pstate->const_alpha_en,
-				blend_type, fg_alpha, bg_alpha, blend_op);
-	}
 	if (lm->ops.setup_blend_config)
 		lm->ops.setup_blend_config(lm, pstate->stage, fg_alpha, bg_alpha, blend_op);
 
@@ -914,12 +906,6 @@ static void _sde_crtc_setup_dim_layer_cfg(struct drm_crtc *crtc,
 
 		lm = mixer[i].hw_lm;
 		mixer[i].mixer_op_mode |= 1 << split_dim_layer.stage;
-		pr_info_ratelimited("j17-hwc: dim stg=%d flags=0x%x rgba=%u,%u,%u,%u rect=%d,%d,%dx%d\n",
-			split_dim_layer.stage, split_dim_layer.flags,
-			split_dim_layer.color_fill.color_0, split_dim_layer.color_fill.color_1,
-			split_dim_layer.color_fill.color_2, split_dim_layer.color_fill.color_3,
-			split_dim_layer.rect.x, split_dim_layer.rect.y,
-			split_dim_layer.rect.w, split_dim_layer.rect.h);
 		lm->ops.setup_dim_layer(lm, &split_dim_layer);
 	}
 }

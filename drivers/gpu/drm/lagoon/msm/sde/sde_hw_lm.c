@@ -96,6 +96,8 @@ static void sde_hw_lm_setup_out(struct sde_hw_mixer *ctx,
 	else
 		op_mode &= ~BIT(31);
 	SDE_REG_WRITE(c, LM_OP_MODE, op_mode);
+	SDE_REG_WRITE(c, LM_BORDER_COLOR_0, 0);
+	SDE_REG_WRITE(c, LM_BORDER_COLOR_1, 0);
 }
 
 static void sde_hw_lm_setup_border_color(struct sde_hw_mixer *ctx,
