@@ -5,25 +5,25 @@
 	led_flash_triple_rear: qcom,camera-flash-0 {
 		cell-index = <0>;
 		compatible = "qcom,camera-flash";
-		/* 		flash-source = <&pm6150l_flash0 &pm6150l_flash1>; */
-		/* 		torch-source = <&pm6150l_torch0 &pm6150l_torch1>; */
-		/* 		switch-source = <&pm6150l_switch2>; */
+		flash-source = <&pm6150l_flash0 &pm6150l_flash1>;
+		torch-source = <&pm6150l_torch0 &pm6150l_torch1>;
+		switch-source = <&pm6150l_switch2>;
 	};
 
 	led_flash_triple_rear_aux: qcom,camera-flash-5 {
 		cell-index = <5>;
 		compatible = "qcom,camera-flash";
-		/* 		flash-source = <&pm6150l_flash0 &pm6150l_flash1>; */
-		/* 		torch-source = <&pm6150l_torch0 &pm6150l_torch1>; */
-		/* 		switch-source = <&pm6150l_switch2>; */
+		flash-source = <&pm6150l_flash0 &pm6150l_flash1>;
+		torch-source = <&pm6150l_torch0 &pm6150l_torch1>;
+		switch-source = <&pm6150l_switch2>;
 	};
 
 	led_flash_triple_rear_aux2: qcom,camera-flash-6 {
 		cell-index = <6>;
 		compatible = "qcom,camera-flash";
-		/* 		flash-source = <&pm6150l_flash0 &pm6150l_flash1>; */
-		/* 		torch-source = <&pm6150l_torch0 &pm6150l_torch1>; */
-		/* 		switch-source = <&pm6150l_switch2>; */
+		flash-source = <&pm6150l_flash0 &pm6150l_flash1>;
+		torch-source = <&pm6150l_torch0 &pm6150l_torch1>;
+		switch-source = <&pm6150l_switch2>;
 	};
 
 	wide_ldo_avdd2_regulator: wide-ldo-avdd2-regulator { //AVDD2 1.8V
