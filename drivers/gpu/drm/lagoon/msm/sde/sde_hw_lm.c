@@ -11,7 +11,6 @@
 #include "sde_hw_catalog.h"
 #include "sde_hwio.h"
 #include "sde_hw_lm.h"
-extern int j17_hwc_mode;
 #include "sde_hw_mdss.h"
 #include "sde_dbg.h"
 #include "sde_kms.h"
@@ -135,12 +134,6 @@ static void sde_hw_lm_setup_blend_config_combined_alpha(
 	const_alpha = (bg_alpha & 0xFF) | ((fg_alpha & 0xFF) << 16);
 	SDE_REG_WRITE(c, LM_BLEND0_CONST_ALPHA + stage_off, const_alpha);
 	SDE_REG_WRITE(c, LM_BLEND0_OP + stage_off, blend_op);
-	if (READ_ONCE(j17_hwc_mode) == 9)
-		pr_info_ratelimited("j17-lm: stg=%d off=0x%x wr_ca=0x%x rd_ca=0x%x wr_op=0x%x rd_op=0x%x\n",
-			stage, stage_off, const_alpha,
-			SDE_REG_READ(c, LM_BLEND0_CONST_ALPHA + stage_off),
-			blend_op,
-			SDE_REG_READ(c, LM_BLEND0_OP + stage_off));
 }
 
 static void sde_hw_lm_setup_blend_config(struct sde_hw_mixer *ctx,
@@ -170,17 +163,9 @@ static void sde_hw_lm_setup_color3(struct sde_hw_mixer *ctx,
 	/* read the existing op_mode configuration */
 	op_mode = SDE_REG_READ(c, LM_OP_MODE);
 
-	if (READ_ONCE(j17_hwc_mode) == 11)
-		op_mode = (op_mode & BIT(31)) | mixer_op_mode;
-	else
-		op_mode = (op_mode & (BIT(31) | BIT(30))) | mixer_op_mode;
+	op_mode = (op_mode & (BIT(31) | BIT(30))) | mixer_op_mode;
 
 	SDE_REG_WRITE(c, LM_OP_MODE, op_mode);
-	if (READ_ONCE(j17_hwc_mode) == 9)
-		pr_info_ratelimited("j17-lm: mop_wr=0x%x mop_rd=0x%x bc0=0x%x bc1=0x%x\n",
-			op_mode, SDE_REG_READ(c, LM_OP_MODE),
-			SDE_REG_READ(c, LM_BORDER_COLOR_0),
-			SDE_REG_READ(c, LM_BORDER_COLOR_1));
 }
 
 static void sde_hw_lm_gc(struct sde_hw_mixer *mixer,

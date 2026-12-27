@@ -35,28 +35,6 @@
 #include "sde_hw_lm.h"
 
 extern u64 j17_disp[12];
-#include <linux/proc_fs.h>
-int j17_hwc_mode;
-EXPORT_SYMBOL_GPL(j17_hwc_mode);
-static bool j17_hwc_proc_inited;
-static ssize_t j17_hwc_write(struct file *f, const char __user *ubuf, size_t cnt, loff_t *ppos)
-{
-	char buf[16];
-	int val;
-	if (cnt >= sizeof(buf))
-		cnt = sizeof(buf) - 1;
-	if (copy_from_user(buf, ubuf, cnt))
-		return -EFAULT;
-	buf[cnt] = '\0';
-	if (!kstrtoint(buf, 0, &val)) {
-		WRITE_ONCE(j17_hwc_mode, val);
-		pr_info("j17-hwc: mode=%d\n", val);
-	}
-	return cnt;
-}
-static const struct proc_ops j17_hwc_fops = {
-	.proc_write = j17_hwc_write,
-};
 #include "sde_hw_ctl.h"
 #include "sde_hw_dspp.h"
 #include "sde_crtc.h"
@@ -820,26 +798,6 @@ static void _sde_crtc_setup_blend_cfg(struct sde_crtc_mixer *mixer,
 		break;
 	}
 
-	{
-		int jm = READ_ONCE(j17_hwc_mode);
-		if ((jm == 3 || jm == 10) && pstate->stage == SDE_STAGE_0)
-			blend_op = SDE_BLEND_FG_ALPHA_FG_CONST | SDE_BLEND_BG_ALPHA_BG_CONST;
-		else if (jm == 6 && pstate->stage >= SDE_STAGE_1) {
-			blend_op = SDE_BLEND_FG_ALPHA_FG_CONST | SDE_BLEND_BG_ALPHA_BG_CONST;
-			fg_alpha = 0xff; bg_alpha = 0x00;
-		} else if (jm == 7 && pstate->stage >= SDE_STAGE_1) {
-			blend_op = SDE_BLEND_FG_ALPHA_FG_PIXEL | SDE_BLEND_BG_ALPHA_FG_PIXEL | SDE_BLEND_BG_INV_ALPHA;
-			fg_alpha = 0xff; bg_alpha = 0x00;
-		} else if (jm == 8 && pstate->stage >= SDE_STAGE_1) {
-			blend_op = SDE_BLEND_FG_ALPHA_FG_CONST | SDE_BLEND_BG_ALPHA_BG_CONST;
-			fg_alpha = 0x80; bg_alpha = 0x80;
-		}
-	}
-	if (READ_ONCE(j17_hwc_mode) == 5)
-		pr_info_ratelimited("j17-reg: LM stg=%d fmt=%4.4s a_en=%d ca=%d type=%u fga=0x%x bga=0x%x op=0x%x mop=0x%x\n",
-			pstate->stage, (char *)&format->base.pixel_format,
-			format->alpha_enable, pstate->const_alpha_en,
-			blend_type, fg_alpha, bg_alpha, blend_op, mixer->mixer_op_mode);
 	if (lm->ops.setup_blend_config)
 		lm->ops.setup_blend_config(lm, pstate->stage, fg_alpha, bg_alpha, blend_op);
 
@@ -1967,8 +1925,7 @@ static void _sde_crtc_blend_setup_mixer(struct drm_crtc *crtc,
 
 		if (blend_type != SDE_DRM_BLEND_OP_SKIP) {
 			if (pstate->stage == SDE_STAGE_BASE &&
-					format->alpha_enable &&
-					READ_ONCE(j17_hwc_mode) != 10)
+					format->alpha_enable)
 				bg_alpha_enable = true;
 
 			if (pstate->stage == SDE_STAGE_BASE && fb)
@@ -2152,10 +2109,6 @@ static void _sde_crtc_blend_setup(struct drm_crtc *crtc,
 	sde_crtc_state = to_sde_crtc_state(crtc->state);
 	mixer = sde_crtc->mixers;
 	WRITE_ONCE(j17_disp[11], sde_crtc_state->num_dim_layers);
-	if (!j17_hwc_proc_inited) {
-		j17_hwc_proc_inited = true;
-		proc_create("j17_hwc", 0666, NULL, &j17_hwc_fops);
-	}
 
 	SDE_DEBUG("%s\n", sde_crtc->name);
 
@@ -2204,8 +2157,7 @@ static void _sde_crtc_blend_setup(struct drm_crtc *crtc,
 			sde_crtc->mixers[i].mixer_op_mode = 0;
 
 		if (lm->ops.setup_alpha_out)
-			lm->ops.setup_alpha_out(lm,
-				READ_ONCE(j17_hwc_mode) == 4 ? 0 : mixer[i].mixer_op_mode);
+			lm->ops.setup_alpha_out(lm, mixer[i].mixer_op_mode);
 
 		/* stage config flush mask */
 		ctl->ops.update_bitmask_mixer(ctl, mixer[i].hw_lm->idx, 1);
