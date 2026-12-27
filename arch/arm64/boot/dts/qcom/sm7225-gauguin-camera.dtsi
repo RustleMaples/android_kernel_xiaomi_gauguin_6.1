@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <dt-bindings/clock/qcom,camcc-lagoon.h>
 #include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/msm/msm-bus-ids.h>
+#include <dt-bindings/power/qcom-rpmpd.h>
 
 &tlmm {
 	pm8008_interrupt: pm8008-interrupt-state {
