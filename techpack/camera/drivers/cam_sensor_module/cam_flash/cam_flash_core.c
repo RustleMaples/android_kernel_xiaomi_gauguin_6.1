@@ -56,8 +56,8 @@ static int cam_flash_prepare(struct cam_flash_ctrl *flash_ctrl,
 		flash_ctrl->soc_info.soc_private;
 
 	if (!(flash_ctrl->switch_trigger)) {
-		CAM_ERR(CAM_FLASH, "Invalid argument");
-		return -EINVAL;
+		CAM_WARN(CAM_FLASH, "switch_trigger NULL, skipping flash prepare");
+		return 0;
 	}
 
 	if (soc_private->is_wled_flash) {
@@ -230,8 +230,8 @@ int cam_flash_pmic_gpio_power_ops(
 	}
 
 	if (!(fctrl->switch_trigger)) {
-		CAM_ERR(CAM_FLASH, "Invalid argument");
-		return -EINVAL;
+		CAM_WARN(CAM_FLASH, "switch_trigger NULL, skipping flash power ops");
+		return 0;
 	}
 
 	if (regulator_enable) {
@@ -1809,7 +1809,10 @@ int cam_flash_pmic_gpio_pkt_parser(
 			flash_query_info =
 				(struct cam_flash_query_curr *)cmd_buf;
 
-			if (soc_private->is_wled_flash)
+			if (!fctrl->switch_trigger) {
+				query_curr_ma = 0;
+				rc = 0;
+			} else if (soc_private->is_wled_flash)
 				rc = wled_flash_led_prepare(
 					fctrl->switch_trigger,
 					QUERY_MAX_AVAIL_CURRENT,
