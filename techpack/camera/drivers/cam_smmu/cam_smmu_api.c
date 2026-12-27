@@ -822,6 +822,9 @@ static int cam_smmu_create_add_handle_in_table(char *name,
 	int i;
 	int handle;
 
+	if (!iommu_cb_set.cb_num)
+		return -EPROBE_DEFER;
+
 	/* create handle and add in the iommu hardware table */
 	for (i = 0; i < iommu_cb_set.cb_num; i++) {
 		if (!strcmp(iommu_cb_set.cb_info[i].name, name)) {

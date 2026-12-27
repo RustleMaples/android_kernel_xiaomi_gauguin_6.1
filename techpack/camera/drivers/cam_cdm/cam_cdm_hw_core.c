@@ -1078,6 +1078,7 @@ release_private_mem:
 	kfree(cdm_hw->soc_info.soc_private);
 release_mem:
 	mutex_destroy(&cdm_hw->hw_mutex);
+	platform_set_drvdata(pdev, NULL);
 	kfree(cdm_hw_intf);
 	kfree(cdm_hw->core_info);
 	kfree(cdm_hw);

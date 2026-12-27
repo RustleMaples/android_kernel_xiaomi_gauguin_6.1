@@ -31,7 +31,7 @@ static int get_cdm_mgr_refcount(void)
 	mutex_lock(&cam_cdm_mgr_lock);
 	if (cdm_mgr.probe_done == false) {
 		CAM_ERR(CAM_CDM, "CDM intf mgr not probed yet");
-		rc = -EPERM;
+		rc = -EPROBE_DEFER;
 	} else {
 		CAM_DBG(CAM_CDM, "CDM intf mgr get refcount=%d",
 			cdm_mgr.refcount);
@@ -160,7 +160,8 @@ int cam_cdm_acquire(struct cam_cdm_acquire_data *data)
 	if ((!data) || (!data->base_array_cnt))
 		return -EINVAL;
 
-	if (get_cdm_mgr_refcount()) {
+	rc = get_cdm_mgr_refcount();
+	if (rc) {
 		CAM_ERR(CAM_CDM, "CDM intf mgr get refcount failed");
 		return rc;
 	}
@@ -415,7 +416,8 @@ int cam_cdm_intf_register_hw_cdm(struct cam_hw_intf *hw,
 	if ((!hw) || (!data) || (!index))
 		return rc;
 
-	if (get_cdm_mgr_refcount()) {
+	rc = get_cdm_mgr_refcount();
+	if (rc) {
 		CAM_ERR(CAM_CDM, "CDM intf mgr get refcount failed");
 		return rc;
 	}

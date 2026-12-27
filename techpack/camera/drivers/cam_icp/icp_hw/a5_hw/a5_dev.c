@@ -188,6 +188,7 @@ match_err:
 core_info_alloc_failure:
 	kfree(a5_dev);
 a5_dev_alloc_failure:
+	platform_set_drvdata(pdev, NULL);
 	kfree(a5_dev_intf);
 
 	return rc;

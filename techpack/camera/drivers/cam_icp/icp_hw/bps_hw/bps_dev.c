@@ -123,6 +123,7 @@ int cam_bps_probe(struct platform_device *pdev)
 	bps_dev->core_info = kzalloc(sizeof(struct cam_bps_device_core_info),
 					GFP_KERNEL);
 	if (!bps_dev->core_info) {
+		platform_set_drvdata(pdev, NULL);
 		kfree(bps_dev);
 		kfree(bps_dev_intf);
 		return -ENOMEM;
@@ -133,6 +134,7 @@ int cam_bps_probe(struct platform_device *pdev)
 		&pdev->dev);
 	if (!match_dev) {
 		CAM_ERR(CAM_ICP, "No bps hardware info");
+		platform_set_drvdata(pdev, NULL);
 		kfree(bps_dev->core_info);
 		kfree(bps_dev);
 		kfree(bps_dev_intf);
@@ -146,6 +148,7 @@ int cam_bps_probe(struct platform_device *pdev)
 		bps_dev);
 	if (rc < 0) {
 		CAM_ERR(CAM_ICP, "failed to init_soc");
+		platform_set_drvdata(pdev, NULL);
 		kfree(bps_dev->core_info);
 		kfree(bps_dev);
 		kfree(bps_dev_intf);
@@ -157,6 +160,7 @@ int cam_bps_probe(struct platform_device *pdev)
 	rc = cam_bps_register_cpas(&bps_dev->soc_info,
 			core_info, bps_dev_intf->hw_idx);
 	if (rc < 0) {
+		platform_set_drvdata(pdev, NULL);
 		kfree(bps_dev->core_info);
 		kfree(bps_dev);
 		kfree(bps_dev_intf);

@@ -7924,7 +7924,7 @@ int cam_ife_hw_mgr_init(struct cam_hw_mgr_intf *hw_mgr_intf, int *iommu_hdl)
 	}
 	if (j == 0) {
 		CAM_ERR(CAM_ISP, "no valid IFE HW");
-		return -EINVAL;
+		return -EPROBE_DEFER;
 	}
 
 	g_ife_hw_mgr.support_consumed_addr = support_consumed_addr;
@@ -7937,7 +7937,7 @@ int cam_ife_hw_mgr_init(struct cam_hw_mgr_intf *hw_mgr_intf, int *iommu_hdl)
 	}
 	if (!j) {
 		CAM_ERR(CAM_ISP, "no valid IFE CSID HW");
-		return -EINVAL;
+		return -EPROBE_DEFER;
 	}
 
 	cam_ife_hw_mgr_sort_dev_with_caps(&g_ife_hw_mgr);
@@ -7953,15 +7953,17 @@ int cam_ife_hw_mgr_init(struct cam_hw_mgr_intf *hw_mgr_intf, int *iommu_hdl)
 	 *  Also, we have to release them once we have the
 	 *  deinit support
 	 */
-	if (cam_smmu_get_handle("ife",
-		&g_ife_hw_mgr.mgr_common.img_iommu_hdl)) {
-		CAM_ERR(CAM_ISP, "Can not get iommu handle");
-		return -EINVAL;
+	rc = cam_smmu_get_handle("ife",
+		&g_ife_hw_mgr.mgr_common.img_iommu_hdl);
+	if (rc) {
+		CAM_ERR(CAM_ISP, "Can not get iommu handle: %d", rc);
+		return rc;
 	}
 
-	if (cam_smmu_get_handle("cam-secure",
-		&g_ife_hw_mgr.mgr_common.img_iommu_hdl_secure)) {
-		CAM_ERR(CAM_ISP, "Failed to get secure iommu handle");
+	rc = cam_smmu_get_handle("cam-secure",
+		&g_ife_hw_mgr.mgr_common.img_iommu_hdl_secure);
+	if (rc) {
+		CAM_ERR(CAM_ISP, "Failed to get secure iommu handle: %d", rc);
 		goto secure_fail;
 	}
 

@@ -333,6 +333,7 @@ cpas_registration_failed:
 soc_load_failed:
 	kfree(cdm_hw->core_info);
 	kfree(cdm_hw);
+	platform_set_drvdata(pdev, NULL);
 	kfree(cdm_hw_intf);
 	return rc;
 }

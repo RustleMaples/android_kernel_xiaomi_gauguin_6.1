@@ -122,6 +122,7 @@ free_core_info:
 free_vfe_hw:
 	kfree(vfe_hw);
 free_vfe_hw_intf:
+	platform_set_drvdata(pdev, NULL);
 	kfree(vfe_hw_intf);
 end:
 	return rc;
@@ -177,6 +178,7 @@ deinit_soc:
 	CAM_DBG(CAM_ISP, "VFE%d remove successful", vfe_hw_intf->hw_idx);
 
 free_vfe_hw_intf:
+	platform_set_drvdata(pdev, NULL);
 	kfree(vfe_hw_intf);
 
 	return rc;

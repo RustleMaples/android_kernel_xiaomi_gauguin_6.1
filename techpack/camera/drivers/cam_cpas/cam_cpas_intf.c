@@ -138,7 +138,7 @@ int cam_cpas_get_cpas_hw_version(uint32_t *hw_version)
 
 	if (!CAM_CPAS_INTF_INITIALIZED()) {
 		CAM_ERR(CAM_CPAS, "cpas intf not initialized");
-		return -ENODEV;
+		return -EPROBE_DEFER;
 	}
 
 	if (!hw_version) {
@@ -184,7 +184,7 @@ int cam_cpas_get_hw_info(uint32_t *camera_family,
 {
 	if (!CAM_CPAS_INTF_INITIALIZED()) {
 		CAM_ERR(CAM_CPAS, "cpas intf not initialized");
-		return -ENODEV;
+		return -EPROBE_DEFER;
 	}
 
 	if (!camera_family || !camera_version || !cpas_version || !cam_caps) {
@@ -468,7 +468,7 @@ int cam_cpas_register_client(
 
 	if (!CAM_CPAS_INTF_INITIALIZED()) {
 		CAM_ERR(CAM_CPAS, "cpas intf not initialized");
-		return -ENODEV;
+		return -EPROBE_DEFER;
 	}
 
 	if (g_cpas_intf->hw_intf->hw_ops.process_cmd) {
