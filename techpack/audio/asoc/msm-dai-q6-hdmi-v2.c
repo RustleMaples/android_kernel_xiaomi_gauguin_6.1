@@ -13,6 +13,13 @@
 #include <sound/pcm.h>
 #include <sound/soc.h>
 #include <sound/pcm_params.h>
+static inline int gauguin_snd_ctl_add_once(struct snd_card *card,
+					   struct snd_kcontrol *kctl)
+{
+	int rc = snd_ctl_add(card, kctl);
+	return rc == -EBUSY ? 0 : rc;
+}
+#define snd_ctl_add(card, kctl) gauguin_snd_ctl_add_once((card), (kctl))
 #include <dsp/apr_audio-v2.h>
 #include <dsp/q6afe-v2.h>
 #include "msm-dai-q6-v2.h"
