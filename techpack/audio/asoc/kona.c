@@ -5888,19 +5888,10 @@ static int msm_int_audrx_init(struct snd_soc_pcm_runtime *rtd)
 				    sm_port_map);
 	}
 
-	card = rtd->card->snd_card;
-	if (!pdata->codec_root) {
-		entry = snd_info_create_subdir(card->module, "codecs",
-						 card->proc_root);
-		if (!entry) {
-			pr_debug("%s: Cannot create codecs module entry\n",
-				 __func__);
-			ret = 0;
-			goto err;
-		}
-		pdata->codec_root = entry;
-	}
-	bolero_info_create_codec_entry(pdata->codec_root, component);
+	(void)card;
+	(void)entry;
+	if (pdata->codec_root)
+		bolero_info_create_codec_entry(pdata->codec_root, component);
 	bolero_register_wake_irq(component, false);
 	codec_reg_done = true;
 	return 0;
@@ -5948,7 +5939,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.platforms = (struct snd_soc_dai_link_component[]){ { .name = "msm-pcm-dsp.0" } },
 		.num_platforms = 1,
 		.dynamic = 1,
-		.async_ops = ASYNC_DPCM_SND_SOC_PREPARE,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
@@ -5991,7 +5981,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
@@ -6025,7 +6014,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.platforms = (struct snd_soc_dai_link_component[]){ { .name = "msm-pcm-dsp.2" } },
 		.num_platforms = 1,
 		.dynamic = 1,
-		.async_ops = ASYNC_DPCM_SND_SOC_PREPARE,
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			SND_SOC_DPCM_TRIGGER_POST},
@@ -6070,7 +6058,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.platforms = (struct snd_soc_dai_link_component[]){ { .name = "msm-compress-dsp" } },
 		.num_platforms = 1,
 		.dynamic = 1,
-		.async_ops = ASYNC_DPCM_SND_SOC_HW_PARAMS,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
@@ -6095,7 +6082,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		/* this dainlink has playback support */
 		.ignore_pmdown_time = 1,
@@ -6110,7 +6096,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.platforms = (struct snd_soc_dai_link_component[]){ { .name = "msm-pcm-dsp.1" } },
 		.num_platforms = 1,
 		.dynamic = 1,
-		.async_ops = ASYNC_DPCM_SND_SOC_PREPARE,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
@@ -6134,7 +6119,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 			     SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
 		.num_codecs = 1,
@@ -6210,7 +6194,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
@@ -6228,7 +6211,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
@@ -6247,7 +6229,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
 		.num_codecs = 1,
@@ -6264,7 +6245,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
 		.num_codecs = 1,
@@ -6281,7 +6261,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
 		.num_codecs = 1,
@@ -6298,7 +6277,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
 		.num_codecs = 1,
@@ -6315,7 +6293,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
 		.num_codecs = 1,
@@ -6332,7 +6309,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
 		.num_codecs = 1,
@@ -6349,7 +6325,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = { SND_SOC_DPCM_TRIGGER_POST,
 				 SND_SOC_DPCM_TRIGGER_POST },
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
 		.num_codecs = 1,
@@ -6496,7 +6471,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 				SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
 		.num_codecs = 1,
 		.ignore_suspend = 1,
@@ -6509,7 +6483,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		 /* this dailink has playback support */
 		.ignore_pmdown_time = 1,
@@ -6526,7 +6499,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
 		.num_codecs = 1,
@@ -6542,7 +6514,6 @@ static struct snd_soc_dai_link msm_common_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 				SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
@@ -6563,7 +6534,6 @@ static struct snd_soc_dai_link msm_bolero_fe_dai_links[] = {
 		.id = MSM_BACKEND_DAI_WSA_CDC_DMA_TX_0,
 		.be_hw_params_fixup = msm_be_hw_params_fixup,
 		.ignore_suspend = 1,
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ops = &msm_cdc_dma_be_ops,
 	},
 };
@@ -6584,7 +6554,6 @@ static struct snd_soc_dai_link msm_common_misc_fe_dai_links[] = {
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
 		.ignore_suspend = 1,
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_pmdown_time = 1,
 		.id = MSM_FRONTEND_DAI_MULTIMEDIA6,
 	},
@@ -6600,7 +6569,6 @@ static struct snd_soc_dai_link msm_common_misc_fe_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
@@ -6618,7 +6586,6 @@ static struct snd_soc_dai_link msm_common_misc_fe_dai_links[] = {
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
@@ -6653,7 +6620,6 @@ static struct snd_soc_dai_link msm_common_misc_fe_dai_links[] = {
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.ignore_pmdown_time = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
@@ -6671,7 +6637,6 @@ static struct snd_soc_dai_link msm_common_misc_fe_dai_links[] = {
 		.id = MSM_BACKEND_DAI_TX_CDC_DMA_TX_5,
 		.be_hw_params_fixup = msm_be_hw_params_fixup,
 		.ignore_suspend = 1,
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ops = &msm_cdc_dma_be_ops,
 	},
 	{/* hw:x,40 */
@@ -6685,7 +6650,6 @@ static struct snd_soc_dai_link msm_common_misc_fe_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
 		.num_codecs = 1,
@@ -6703,7 +6667,6 @@ static struct snd_soc_dai_link msm_common_misc_fe_dai_links[] = {
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 			    SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.ignore_suspend = 1,
 		 /* this dailink has playback support */
 		.ignore_pmdown_time = 1,
@@ -6721,7 +6684,6 @@ static struct snd_soc_dai_link msm_common_misc_fe_dai_links[] = {
 		.dpcm_playback = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
 				SND_SOC_DPCM_TRIGGER_POST},
-		.no_host_mode = SND_SOC_DAI_LINK_NO_HOST,
 		.codecs = (struct snd_soc_dai_link_component[]){ { .name = "snd-soc-dummy", .dai_name = "snd-soc-dummy-dai" } },
 		.num_codecs = 1,
 		.ignore_suspend = 1,
@@ -8071,7 +8033,6 @@ static struct snd_soc_dai_link msm_stub_fe_dai_links[] = {
 		.platforms = (struct snd_soc_dai_link_component[]){ { .name = "msm-pcm-dsp.0" } },
 		.num_platforms = 1,
 		.dynamic = 1,
-		.async_ops = ASYNC_DPCM_SND_SOC_PREPARE,
 		.dpcm_playback = 1,
 		.dpcm_capture = 1,
 		.trigger = {SND_SOC_DPCM_TRIGGER_POST,
@@ -8393,24 +8354,17 @@ static int msm_wsa881x_init(struct snd_soc_component *component)
 		ret = -EINVAL;
 		goto err;
 	}
+	(void)card;
+	(void)entry;
 	pdata = snd_soc_card_get_drvdata(component->card);
-	if (!pdata->codec_root) {
-		entry = snd_info_create_subdir(card->module, "codecs",
-						 card->proc_root);
-		if (!entry) {
-			pr_err("%s: Cannot create codecs module entry\n",
-				 __func__);
-			ret = 0;
-			goto err;
-		}
-		pdata->codec_root = entry;
+	if (pdata->codec_root) {
+		if (strnstr(component->name, "wsa883x", sizeof(component->name)))
+			wsa883x_codec_info_create_codec_entry(pdata->codec_root,
+							      component);
+		else
+			wsa881x_codec_info_create_codec_entry(pdata->codec_root,
+							      component);
 	}
-	if (strnstr(component->name, "wsa883x", sizeof(component->name)))
-		wsa883x_codec_info_create_codec_entry(pdata->codec_root,
-						      component);
-	else
-		wsa881x_codec_info_create_codec_entry(pdata->codec_root,
-						      component);
 err:
 	return ret;
 }
@@ -8435,25 +8389,18 @@ static int msm_aux_codec_init(struct snd_soc_component *component)
 	snd_soc_dapm_ignore_suspend(dapm, "AMIC4");
 	snd_soc_dapm_sync(dapm);
 
+	(void)card;
+	(void)entry;
 	pdata = snd_soc_card_get_drvdata(component->card);
-	if (!pdata->codec_root) {
-		entry = snd_info_create_subdir(card->module, "codecs",
-						 card->proc_root);
-		if (!entry) {
-			dev_dbg(component->dev, "%s: Cannot create codecs module entry\n",
-				 __func__);
-			ret = 0;
-			goto mbhc_cfg_cal;
-		}
-		pdata->codec_root = entry;
-	}
 	if (!strncmp(component->driver->name, "wcd937x", 7)) {
-		wcd937x_info_create_codec_entry(pdata->codec_root, component);
+		if (pdata->codec_root)
+			wcd937x_info_create_codec_entry(pdata->codec_root, component);
 		ret = snd_soc_add_component_controls(component,
 					msm_int_wcd937x_snd_controls,
 					ARRAY_SIZE(msm_int_wcd937x_snd_controls));
 	} else {
-		wcd938x_info_create_codec_entry(pdata->codec_root, component);
+		if (pdata->codec_root)
+			wcd938x_info_create_codec_entry(pdata->codec_root, component);
 		codec_variant = wcd938x_get_codec_variant(component);
 		dev_dbg(component->dev, "%s: variant %d\n", __func__, codec_variant);
 		if (codec_variant == WCD9380)

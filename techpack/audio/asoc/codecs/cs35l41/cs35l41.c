@@ -2479,7 +2479,8 @@ static int cs35l41_pcm_hw_params(struct snd_pcm_substream *substream,
 	asp_width = params_physical_width(params);
 
 	dev_info(cs35l41->dev, "%s: wl=%d, pwl=%d, rate=%d, active=%d\n",
-			__func__, asp_wl, asp_width, rate, dai->active);
+			__func__, asp_wl, asp_width, rate,
+			snd_soc_dai_active(dai));
 
 	cs35l41->reset_cache.asp_wl = asp_wl;
 	cs35l41->reset_cache.asp_width = asp_width;
@@ -2563,7 +2564,8 @@ static int cs35l41_pcm_startup(struct snd_pcm_substream *substream,
 			snd_soc_component_get_drvdata(dai->component);
 
 	dev_info(cs35l41->dev, "%s: stream = %d, dai = '%s', active = %d\n",
-			__func__, substream->stream, dai->name, dai->active);
+			__func__, substream->stream, dai->name,
+			snd_soc_dai_active(dai));
 
 #ifdef CONFIG_TARGET_SUPPORT_TDM
 	cs35l41_set_dai_fmt(dai, SND_SOC_DAIFMT_CBS_CFS|SND_SOC_DAIFMT_DSP_A);
