@@ -1577,6 +1577,8 @@
 	qcom,vddp-ref-clk-min-uV = <1152000>;
 	qcom,vddp-ref-clk-max-uV = <1200000>;
 	qcom,disable-lpm;
+	rpm-level = <0>;
+	spm-level = <0>;
 };
 
 &ufs_mem_phy {
@@ -2394,3 +2396,4 @@
 };
 
 #include "sm7225-gauguin-camera.dtsi"
+#include "sm7225-gauguin-audio.dtsi"

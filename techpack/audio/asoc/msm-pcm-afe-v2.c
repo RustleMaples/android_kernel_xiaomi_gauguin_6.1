@@ -364,7 +364,7 @@ static int msm_afe_playback_prepare(struct snd_pcm_substream *substream)
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct pcm_afe_info *prtd = runtime->private_data;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *dai = rtd->cpu_dai;
+	struct snd_soc_dai *dai = asoc_rtd_to_cpu(rtd, 0);
 	int ret = 0;
 
 	pr_debug("%s: sample_rate=%d\n", __func__, runtime->rate);
@@ -386,7 +386,7 @@ static int msm_afe_capture_prepare(struct snd_pcm_substream *substream)
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct pcm_afe_info *prtd = runtime->private_data;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *dai = rtd->cpu_dai;
+	struct snd_soc_dai *dai = asoc_rtd_to_cpu(rtd, 0);
 	int ret = 0;
 
 	pr_debug("%s\n", __func__);
@@ -638,7 +638,7 @@ static int msm_afe_close(struct snd_pcm_substream *substream)
 		return -EINVAL;
 	}
 	rtd = substream->private_data;
-	dai = rtd->cpu_dai;
+	dai = asoc_rtd_to_cpu(rtd, 0);
 	runtime = substream->runtime;
 	prtd = runtime->private_data;
 
@@ -864,11 +864,55 @@ static int msm_afe_afe_probe(struct snd_soc_component *component)
 	return 0;
 }
 
+static int _g61_msm_afe_ops_open(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_afe_open(s);
+}
+static int _g61_msm_afe_ops_copy_user(struct snd_soc_component *c, struct snd_pcm_substream *s, int ch, unsigned long pos, void __user *buf, unsigned long bytes)
+{
+	return msm_afe_copy(s, ch, pos, buf, bytes);
+}
+static int _g61_msm_afe_ops_hw_params(struct snd_soc_component *c, struct snd_pcm_substream *s, struct snd_pcm_hw_params *p)
+{
+	return msm_afe_hw_params(s, p);
+}
+static int _g61_msm_afe_ops_trigger(struct snd_soc_component *c, struct snd_pcm_substream *s, int cmd)
+{
+	return msm_afe_trigger(s, cmd);
+}
+static int _g61_msm_afe_ops_close(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_afe_close(s);
+}
+static int _g61_msm_afe_ops_prepare(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_afe_prepare(s);
+}
+static int _g61_msm_afe_ops_mmap(struct snd_soc_component *c, struct snd_pcm_substream *s, struct vm_area_struct *vma)
+{
+	return msm_afe_mmap(s, vma);
+}
+static snd_pcm_uframes_t _g61_msm_afe_ops_pointer(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_afe_pointer(s);
+}
+static int _g61_msm_afe_ops_pcm_construct(struct snd_soc_component *c, struct snd_soc_pcm_runtime *rtd)
+{
+	return msm_asoc_pcm_new(rtd);
+}
+
 static struct snd_soc_component_driver msm_soc_component = {
 	.name		= DRV_NAME,
-	.ops		= &msm_afe_ops,
-	.pcm_new	= msm_asoc_pcm_new,
 	.probe		= msm_afe_afe_probe,
+	.open	= _g61_msm_afe_ops_open,
+	.copy_user	= _g61_msm_afe_ops_copy_user,
+	.hw_params	= _g61_msm_afe_ops_hw_params,
+	.trigger	= _g61_msm_afe_ops_trigger,
+	.close	= _g61_msm_afe_ops_close,
+	.prepare	= _g61_msm_afe_ops_prepare,
+	.mmap	= _g61_msm_afe_ops_mmap,
+	.pointer	= _g61_msm_afe_ops_pointer,
+	.pcm_construct	= _g61_msm_afe_ops_pcm_construct,
 };
 
 static int msm_afe_probe(struct platform_device *pdev)

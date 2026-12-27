@@ -3298,7 +3298,6 @@ static const struct snd_pcm_ops msm_lsm_ops = {
 	.close          = msm_lsm_close,
 	.ioctl          = msm_lsm_ioctl,
 	.prepare	= msm_lsm_prepare,
-	.compat_ioctl   = msm_lsm_ioctl_compat,
 	.hw_params      = msm_lsm_hw_params,
 	.copy_user      = msm_lsm_pcm_copy,
 	.pointer        = msm_lsm_pcm_pointer,
@@ -3326,11 +3325,50 @@ static int msm_asoc_lsm_probe(struct snd_soc_component *component)
 	return 0;
 }
 
+static int _g61_msm_lsm_ops_open(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_lsm_open(s);
+}
+static int _g61_msm_lsm_ops_close(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_lsm_close(s);
+}
+static int _g61_msm_lsm_ops_ioctl(struct snd_soc_component *c, struct snd_pcm_substream *s, unsigned int cmd, void *arg)
+{
+	return msm_lsm_ioctl(s, cmd, arg);
+}
+static int _g61_msm_lsm_ops_prepare(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_lsm_prepare(s);
+}
+static int _g61_msm_lsm_ops_hw_params(struct snd_soc_component *c, struct snd_pcm_substream *s, struct snd_pcm_hw_params *p)
+{
+	return msm_lsm_hw_params(s, p);
+}
+static int _g61_msm_lsm_ops_copy_user(struct snd_soc_component *c, struct snd_pcm_substream *s, int ch, unsigned long pos, void __user *buf, unsigned long bytes)
+{
+	return msm_lsm_pcm_copy(s, ch, pos, buf, bytes);
+}
+static snd_pcm_uframes_t _g61_msm_lsm_ops_pointer(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_lsm_pcm_pointer(s);
+}
+static int _g61_msm_lsm_ops_pcm_construct(struct snd_soc_component *c, struct snd_soc_pcm_runtime *rtd)
+{
+	return msm_asoc_lsm_new(rtd);
+}
+
 static struct snd_soc_component_driver msm_soc_component = {
 	.name		= DRV_NAME,
-	.ops		= &msm_lsm_ops,
-	.pcm_new	= msm_asoc_lsm_new,
 	.probe		= msm_asoc_lsm_probe,
+	.open	= _g61_msm_lsm_ops_open,
+	.close	= _g61_msm_lsm_ops_close,
+	.ioctl	= _g61_msm_lsm_ops_ioctl,
+	.prepare	= _g61_msm_lsm_ops_prepare,
+	.hw_params	= _g61_msm_lsm_ops_hw_params,
+	.copy_user	= _g61_msm_lsm_ops_copy_user,
+	.pointer	= _g61_msm_lsm_ops_pointer,
+	.pcm_construct	= _g61_msm_lsm_ops_pcm_construct,
 };
 
 static int msm_lsm_probe(struct platform_device *pdev)

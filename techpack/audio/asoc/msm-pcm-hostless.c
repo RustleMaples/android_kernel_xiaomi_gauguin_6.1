@@ -26,9 +26,11 @@ static const struct snd_pcm_ops msm_pcm_hostless_ops = {
 	.prepare = msm_pcm_hostless_prepare
 };
 
+
+
 static struct snd_soc_component_driver msm_soc_hostless_component = {
 	.name		= DRV_NAME,
-	.ops		= &msm_pcm_hostless_ops,
+
 };
 
 static int msm_pcm_hostless_probe(struct platform_device *pdev)

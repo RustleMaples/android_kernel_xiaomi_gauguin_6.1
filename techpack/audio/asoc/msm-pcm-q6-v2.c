@@ -1300,7 +1300,6 @@ static const struct snd_pcm_ops msm_pcm_ops = {
 	.hw_params	= msm_pcm_hw_params,
 	.close          = msm_pcm_close,
 	.ioctl          = msm_pcm_ioctl,
-	.compat_ioctl   = msm_pcm_compat_ioctl,
 	.prepare        = msm_pcm_prepare,
 	.trigger        = msm_pcm_trigger,
 	.pointer        = msm_pcm_pointer,
@@ -1477,7 +1476,7 @@ static int msm_pcm_add_audio_adsp_stream_callback_control(
 
 	pr_debug("%s: added new pcm FE with name %s, id %d, cpu dai %s, device no %d\n",
 		 __func__, rtd->dai_link->name, rtd->dai_link->id,
-		 rtd->dai_link->cpu_dai_name, rtd->pcm->device);
+		 rtd->dai_link->cpus->dai_name, rtd->pcm->device);
 	ctl_len = strlen(mixer_ctl_name) + 1 + strlen(deviceNo) + 1;
 	mixer_str = kzalloc(ctl_len, GFP_KERNEL);
 	if (!mixer_str) {
@@ -2880,11 +2879,60 @@ static snd_pcm_sframes_t msm_pcm_delay_blk(struct snd_pcm_substream *substream,
 	return frames;
 }
 
+static int _g61_msm_pcm_ops_open(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_pcm_open(s);
+}
+static int _g61_msm_pcm_ops_copy_user(struct snd_soc_component *c, struct snd_pcm_substream *s, int ch, unsigned long pos, void __user *buf, unsigned long bytes)
+{
+	return msm_pcm_copy(s, ch, pos, buf, bytes);
+}
+static int _g61_msm_pcm_ops_hw_params(struct snd_soc_component *c, struct snd_pcm_substream *s, struct snd_pcm_hw_params *p)
+{
+	return msm_pcm_hw_params(s, p);
+}
+static int _g61_msm_pcm_ops_close(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_pcm_close(s);
+}
+static int _g61_msm_pcm_ops_ioctl(struct snd_soc_component *c, struct snd_pcm_substream *s, unsigned int cmd, void *arg)
+{
+	return msm_pcm_ioctl(s, cmd, arg);
+}
+static int _g61_msm_pcm_ops_prepare(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_pcm_prepare(s);
+}
+static int _g61_msm_pcm_ops_trigger(struct snd_soc_component *c, struct snd_pcm_substream *s, int cmd)
+{
+	return msm_pcm_trigger(s, cmd);
+}
+static snd_pcm_uframes_t _g61_msm_pcm_ops_pointer(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_pcm_pointer(s);
+}
+static int _g61_msm_pcm_ops_mmap(struct snd_soc_component *c, struct snd_pcm_substream *s, struct vm_area_struct *vma)
+{
+	return msm_pcm_mmap(s, vma);
+}
+static int _g61_msm_pcm_ops_pcm_construct(struct snd_soc_component *c, struct snd_soc_pcm_runtime *rtd)
+{
+	return msm_asoc_pcm_new(rtd);
+}
+
 static struct snd_soc_component_driver msm_soc_component = {
 	.name		= DRV_NAME,
-	.ops		= &msm_pcm_ops,
-	.pcm_new	= msm_asoc_pcm_new,
 	.delay_blk      = msm_pcm_delay_blk,
+	.open	= _g61_msm_pcm_ops_open,
+	.copy_user	= _g61_msm_pcm_ops_copy_user,
+	.hw_params	= _g61_msm_pcm_ops_hw_params,
+	.close	= _g61_msm_pcm_ops_close,
+	.ioctl	= _g61_msm_pcm_ops_ioctl,
+	.prepare	= _g61_msm_pcm_ops_prepare,
+	.trigger	= _g61_msm_pcm_ops_trigger,
+	.pointer	= _g61_msm_pcm_ops_pointer,
+	.mmap	= _g61_msm_pcm_ops_mmap,
+	.pcm_construct	= _g61_msm_pcm_ops_pcm_construct,
 };
 
 static int msm_pcm_probe(struct platform_device *pdev)

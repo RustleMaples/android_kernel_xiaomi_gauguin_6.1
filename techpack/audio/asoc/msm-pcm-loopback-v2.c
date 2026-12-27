@@ -1490,11 +1490,35 @@ static int msm_asoc_pcm_new(struct snd_soc_pcm_runtime *rtd)
 	return ret;
 }
 
+static int _g61_msm_pcm_ops_open(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_pcm_open(s);
+}
+static int _g61_msm_pcm_ops_close(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_pcm_close(s);
+}
+static int _g61_msm_pcm_ops_prepare(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_pcm_prepare(s);
+}
+static int _g61_msm_pcm_ops_trigger(struct snd_soc_component *c, struct snd_pcm_substream *s, int cmd)
+{
+	return msm_pcm_trigger(s, cmd);
+}
+static int _g61_msm_pcm_ops_pcm_construct(struct snd_soc_component *c, struct snd_soc_pcm_runtime *rtd)
+{
+	return msm_asoc_pcm_new(rtd);
+}
+
 static struct snd_soc_component_driver msm_soc_component = {
 	.name		= DRV_NAME,
-	.ops            = &msm_pcm_ops,
-	.pcm_new        = msm_asoc_pcm_new,
 	.probe          = msm_pcm_loopback_probe,
+	.open	= _g61_msm_pcm_ops_open,
+	.close	= _g61_msm_pcm_ops_close,
+	.prepare	= _g61_msm_pcm_ops_prepare,
+	.trigger	= _g61_msm_pcm_ops_trigger,
+	.pcm_construct	= _g61_msm_pcm_ops_pcm_construct,
 };
 
 static int msm_pcm_probe(struct platform_device *pdev)

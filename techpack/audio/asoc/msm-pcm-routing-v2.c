@@ -31743,12 +31743,31 @@ void msm_routing_pcm_free(struct snd_pcm *pcm)
 	msm_pcm_routing_hwdep_free(pcm);
 }
 
+static int _g61_msm_routing_pcm_ops_hw_params(struct snd_soc_component *c, struct snd_pcm_substream *s, struct snd_pcm_hw_params *p)
+{
+	return msm_pcm_routing_hw_params(s, p);
+}
+static int _g61_msm_routing_pcm_ops_close(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_pcm_routing_close(s);
+}
+static int _g61_msm_routing_pcm_ops_prepare(struct snd_soc_component *c, struct snd_pcm_substream *s)
+{
+	return msm_pcm_routing_prepare(s);
+}
+static int _g61_msm_routing_pcm_ops_pcm_construct(struct snd_soc_component *c, struct snd_soc_pcm_runtime *rtd)
+{
+	return msm_routing_pcm_new(rtd);
+}
+
 static struct snd_soc_component_driver msm_soc_routing_component = {
 	.name		= DRV_NAME,
-	.ops		= &msm_routing_pcm_ops,
 	.probe		= msm_routing_probe,
-	.pcm_new	= msm_routing_pcm_new,
 	.pcm_free	= msm_routing_pcm_free,
+	.hw_params	= _g61_msm_routing_pcm_ops_hw_params,
+	.close	= _g61_msm_routing_pcm_ops_close,
+	.prepare	= _g61_msm_routing_pcm_ops_prepare,
+	.pcm_construct	= _g61_msm_routing_pcm_ops_pcm_construct,
 };
 
 static int msm_routing_pcm_probe(struct platform_device *pdev)
