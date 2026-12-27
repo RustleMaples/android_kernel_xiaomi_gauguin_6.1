@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+menuconfig GAUGUIN_AUDIO_TECHPACK
+	bool "Qualcomm SM7225 (Lagoon/Lito) legacy Q6/APR techpack audio for Gauguin"
+	depends on SND && SND_SOC && RPMSG && I2C
+	help
+	  Port of the 4.19 techpack/audio stack (APRv2/RPMSG, Q6/AFE/ASM/ADM,
+	  Bolero, WCD937x, Cirrus CS35L41, and lito-lagoonqrd-snd-card) so the
+	  stock HyperOS vendor audio HAL can enumerate and drive ALSA on 6.1.

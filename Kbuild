@@ -99,3 +99,4 @@ obj-y			+= virt/
 obj-y			+= $(ARCH_DRIVERS)
 
 obj-$(CONFIG_SPECTRA_CAMERA) += techpack/camera/
+obj-$(CONFIG_GAUGUIN_AUDIO_TECHPACK) += techpack/audio/

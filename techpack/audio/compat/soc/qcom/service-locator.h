@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#ifndef _COMPAT_SOC_QCOM_SERVICE_LOCATOR_H_
+#define _COMPAT_SOC_QCOM_SERVICE_LOCATOR_H_
+
+#define LOCATOR_UP   0x1FFFFFFF
+#define LOCATOR_DOWN 0x0FFFFFFF
+
+#endif
