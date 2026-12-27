@@ -394,9 +394,10 @@ static struct dma_buf *cam_mem_dma_heap_alloc(size_t len,
 	struct dma_buf *buf;
 	const char *heap_name = "system";
 
-	(void)flags;
 	if (heap_id_mask & ION_HEAP(ION_SECURE_DISPLAY_HEAP_ID))
 		heap_name = "qcom,display";
+	else if (!(flags & ION_FLAG_CACHED))
+		heap_name = "qcom,system-uncached";
 
 	heap = dma_heap_find(heap_name);
 	if (!heap)
