@@ -820,8 +820,21 @@ static void _sde_crtc_setup_blend_cfg(struct sde_crtc_mixer *mixer,
 		break;
 	}
 
-	if (READ_ONCE(j17_hwc_mode) == 3 && pstate->stage == SDE_STAGE_0)
-		blend_op = SDE_BLEND_FG_ALPHA_FG_CONST | SDE_BLEND_BG_ALPHA_BG_CONST;
+	{
+		int jm = READ_ONCE(j17_hwc_mode);
+		if (jm == 3 && pstate->stage == SDE_STAGE_0)
+			blend_op = SDE_BLEND_FG_ALPHA_FG_CONST | SDE_BLEND_BG_ALPHA_BG_CONST;
+		else if (jm == 6 && pstate->stage >= SDE_STAGE_1) {
+			blend_op = SDE_BLEND_FG_ALPHA_FG_CONST | SDE_BLEND_BG_ALPHA_BG_CONST;
+			fg_alpha = 0xff; bg_alpha = 0x00;
+		} else if (jm == 7 && pstate->stage >= SDE_STAGE_1) {
+			blend_op = SDE_BLEND_FG_ALPHA_FG_PIXEL | SDE_BLEND_BG_ALPHA_FG_PIXEL | SDE_BLEND_BG_INV_ALPHA;
+			fg_alpha = 0xff; bg_alpha = 0x00;
+		} else if (jm == 8 && pstate->stage >= SDE_STAGE_1) {
+			blend_op = SDE_BLEND_FG_ALPHA_FG_CONST | SDE_BLEND_BG_ALPHA_BG_CONST;
+			fg_alpha = 0x80; bg_alpha = 0x80;
+		}
+	}
 	if (READ_ONCE(j17_hwc_mode) == 5)
 		pr_info_ratelimited("j17-reg: LM stg=%d fmt=%4.4s a_en=%d ca=%d type=%u fga=0x%x bga=0x%x op=0x%x mop=0x%x\n",
 			pstate->stage, (char *)&format->base.pixel_format,
