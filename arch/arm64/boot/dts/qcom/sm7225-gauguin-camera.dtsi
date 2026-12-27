@@ -34,6 +34,20 @@
 		drive-strength = <2>;
 	};
 
+	cci1_active: cci1-active-state {
+		pins = "gpio41", "gpio42";
+		function = "cci_i2c";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+
+	cci1_suspend: cci1-suspend-state {
+		pins = "gpio41", "gpio42";
+		function = "cci_i2c";
+		bias-pull-down;
+		drive-strength = <2>;
+	};
+
 	cci2_active: cci2-active-state {
 		pins = "gpio43", "gpio44";
 		function = "cci_i2c";
@@ -1693,3 +1707,5 @@
 		};
 	};
 };
+
+#include "sm7225-gauguin-camera-sensors.dtsi"
