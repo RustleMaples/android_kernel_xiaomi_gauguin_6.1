@@ -5,6 +5,7 @@
  */
 
 #include <linux/of.h>
+#include <linux/pm_runtime.h>
 #include <linux/clk.h>
 #include <linux/slab.h>
 #include <linux/gpio.h>
@@ -1223,6 +1224,9 @@ static int cam_soc_util_get_dt_regulator_info
 		return -EINVAL;
 	}
 
+	if (soc_info->dev->pm_domain && !pm_runtime_enabled(soc_info->dev))
+		pm_runtime_enable(soc_info->dev);
+
 	of_node = soc_info->dev->of_node;
 
 	soc_info->num_rgltr = 0;
@@ -1772,6 +1776,14 @@ int cam_soc_util_enable_platform_resource(struct cam_hw_soc_info *soc_info,
 	if (!soc_info)
 		return -EINVAL;
 
+	if (soc_info->dev && soc_info->dev->pm_domain) {
+		rc = pm_runtime_resume_and_get(soc_info->dev);
+		if (rc < 0) {
+			CAM_ERR(CAM_UTIL, "pm_runtime_resume_and_get failed %d", rc);
+			return rc;
+		}
+	}
+
 	rc = cam_soc_util_regulator_enable_default(soc_info);
 	if (rc) {
 		CAM_ERR(CAM_UTIL, "Regulators enable failed");
@@ -1811,6 +1823,9 @@ disable_clk:
 
 disable_regulator:
 	cam_soc_util_regulator_disable_default(soc_info);
+
+	if (soc_info->dev && soc_info->dev->pm_domain)
+		pm_runtime_put_sync(soc_info->dev);
 
 
 	return rc;

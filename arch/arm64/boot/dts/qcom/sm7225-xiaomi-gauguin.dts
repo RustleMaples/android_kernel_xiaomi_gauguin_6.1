@@ -2296,3 +2296,5 @@
 		#include "qg-gauguin-sunwd-4820mah.dtsi"
 	};
 };
+
+#include "sm7225-gauguin-camera.dtsi"
