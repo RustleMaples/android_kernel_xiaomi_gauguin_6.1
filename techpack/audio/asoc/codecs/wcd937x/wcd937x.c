@@ -1832,8 +1832,8 @@ static int __wcd937x_codec_enable_micbias(struct snd_soc_dapm_widget *w,
 			snd_soc_dapm_to_component(w->dapm);
 	int micb_num;
 
-	dev_dbg(component->dev, "%s: wname: %s, event: %d\n",
-		__func__, w->name, event);
+	dev_info(component->dev, "GAUGUIN_AUD: wcd937x micb_pullup wname=%s event=%d\n",
+		 w->name, event);
 
 	if (strnstr(w->name, "MIC BIAS1", sizeof("MIC BIAS1")))
 		micb_num = MIC_BIAS_1;
@@ -1876,8 +1876,8 @@ static int __wcd937x_codec_enable_micbias_pullup(struct snd_soc_dapm_widget *w,
 			snd_soc_dapm_to_component(w->dapm);
 	int micb_num;
 
-	dev_dbg(component->dev, "%s: wname: %s, event: %d\n",
-		__func__, w->name, event);
+	dev_info(component->dev, "GAUGUIN_AUD: wcd937x micb_pullup wname=%s event=%d\n",
+		 w->name, event);
 
 	if (strnstr(w->name, "VA MIC BIAS1", sizeof("VA MIC BIAS1")))
 		micb_num = MIC_BIAS_1;

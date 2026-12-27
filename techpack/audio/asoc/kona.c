@@ -8972,6 +8972,22 @@ static void parse_cps_configuration(struct platform_device *pdev,
 	}
 }
 
+static int g61_aud_probe_cnt;
+static int g61_aud_reg_ret = -999;
+static int g61_aud_aux_ret = -999;
+static int g61_aud_pop_ret = -999;
+static const char *g61_aud_stage = "init";
+
+static ssize_t g61_aud_status_show(struct device *dev,
+				   struct device_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE,
+			 "probe_cnt=%d stage=%s pop_ret=%d aux_ret=%d reg_ret=%d codec_reg_done=%d\n",
+			 g61_aud_probe_cnt, g61_aud_stage, g61_aud_pop_ret,
+			 g61_aud_aux_ret, g61_aud_reg_ret, codec_reg_done);
+}
+static DEVICE_ATTR_RO(g61_aud_status);
+
 static int msm_asoc_machine_probe(struct platform_device *pdev)
 {
 	struct snd_soc_card *card = NULL;
@@ -8980,6 +8996,10 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
 	int ret = 0;
 	uint index = 0;
 	struct clk *lpass_audio_hw_vote = NULL;
+
+	if (!g61_aud_probe_cnt++)
+		device_create_file(&pdev->dev, &dev_attr_g61_aud_status);
+	g61_aud_stage = "enter";
 
 	if (!pdev->dev.of_node) {
 		dev_err(&pdev->dev, "%s: No platform supplied from device tree\n", __func__);
@@ -9021,18 +9041,26 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
 	}
 
 	ret = msm_populate_dai_link_component_of_node(card);
+	g61_aud_pop_ret = ret;
 	if (ret) {
+		g61_aud_stage = "populate_fail";
 		ret = -EPROBE_DEFER;
 		goto err;
 	}
 
 	ret = msm_init_aux_dev(pdev, card);
-	if (ret)
+	g61_aud_aux_ret = ret;
+	if (ret) {
+		g61_aud_stage = "aux_fail";
 		goto err;
+	}
 
+	g61_aud_stage = "register_card";
 	dev_info(&pdev->dev, "GAUGUIN_AUD: calling devm_snd_soc_register_card(%s, %d links, %d aux)\n",
 		 card->name, card->num_links, card->num_aux_devs);
 	ret = devm_snd_soc_register_card(&pdev->dev, card);
+	g61_aud_reg_ret = ret;
+	g61_aud_stage = "register_done";
 	dev_info(&pdev->dev, "GAUGUIN_AUD: devm_snd_soc_register_card ret=%d\n", ret);
 	if (ret == -EPROBE_DEFER) {
 		if (codec_reg_done)

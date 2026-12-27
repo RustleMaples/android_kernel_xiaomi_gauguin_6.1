@@ -3303,6 +3303,8 @@ int swrm_register_wake_irq(struct swr_mstr_ctrl *swrm)
 	int irq, dir_apps_irq;
 
 	if (!swrm->ipc_wakeup) {
+		if (swrm->wake_irq > 0)
+			return 0;
 		irq = of_get_named_gpio(swrm->dev->of_node,
 					"qcom,swr-wakeup-irq", 0);
 		if (gpio_is_valid(irq)) {
