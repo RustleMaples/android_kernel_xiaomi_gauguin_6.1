@@ -1350,7 +1350,8 @@
 			qcom,tdm-audio-intf = <1>;
 			qcom,auxpcm-audio-intf = <1>;
 			qcom,msm-mi2s-master = <1>, <1>, <1>, <1>, <1>, <1>;
-			qcom,wcn-btfm = <1>;
+			/* btfm_slim_slave is not ported yet; disable so kona-asoc-snd binds */
+			qcom,wcn-btfm = <0>;
 			qcom,ext-disp-audio-rx = <0>;
 			qcom,afe-rxtx-lb = <0>;
 			qcom,msm-mbhc-hphl-swh = <1>;
