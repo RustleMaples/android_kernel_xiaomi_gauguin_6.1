@@ -168,7 +168,7 @@ static int cam_isp_dev_probe(struct platform_device *pdev)
 
 	return 0;
 unregister:
-	rc = cam_subdev_remove(&g_isp_dev.sd);
+	cam_subdev_remove(&g_isp_dev.sd);
 err:
 	return rc;
 }

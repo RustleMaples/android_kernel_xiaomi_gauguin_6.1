@@ -291,7 +291,7 @@
 				reg = <0x4400>;
 				regulator-name = "pm8008_l5";
 				regulator-min-microvolt = <1500000>;
-				regulator-max-microvolt = <2900000>;
+				regulator-max-microvolt = <2904000>;
 				qcom,min-dropout-voltage = <300000>;
 				qcom,hpm-min-load = <0>;
 			};
@@ -301,7 +301,7 @@
 				regulator-name = "pm8008_l6";
 				regulator-min-microvolt = <1500000>;
 				regulator-max-microvolt = <1800000>;
-				qcom,min-dropout-voltage = <300000>;
+				qcom,min-dropout-voltage = <150000>;
 				qcom,hpm-min-load = <0>;
 			};
 

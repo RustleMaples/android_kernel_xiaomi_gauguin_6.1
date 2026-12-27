@@ -97,8 +97,8 @@
 		regulator-names = "cam_vio", "cam_vana", "cam_vdig", "cam_v_custom1", "cam_v_custom2", "vreg_ldo";
 		rgltr-cntrl-support;
 		//pwm-switch;
-		rgltr-min-voltage = <1800000 2900000 1150000 1800000 2800000 1950000>;
-		rgltr-max-voltage = <1800000 2900000 1150000 1800000 2800000 2000000>;
+		rgltr-min-voltage = <1800000 2896000 1150000 1800000 2800000 1950000>;
+		rgltr-max-voltage = <1800000 2904000 1150000 1800000 2800000 2000000>;
 		rgltr-load-current = <0 2000000 105000 80000 105000 120000>;
 		gpio-no-mux = <0>;
 		pinctrl-names = "cam_default", "cam_suspend";
@@ -215,8 +215,8 @@
 		regulator-names = "cam_vio", "cam_vana", "cam_vdig", "cam_v_custom1", "cam_v_custom2", "vreg_ldo";
 		rgltr-cntrl-support;
 		//pwm-switch;
-		rgltr-min-voltage = <1800000 2900000 1150000 1800000 2800000 1950000>;
-		rgltr-max-voltage = <1800000 2900000 1150000 1800000 2800000 2000000>;
+		rgltr-min-voltage = <1800000 2896000 1150000 1800000 2800000 1950000>;
+		rgltr-max-voltage = <1800000 2904000 1150000 1800000 2800000 2000000>;
 		rgltr-load-current = <0 2000000 105000 80000 105000 120000>;
 		gpio-no-mux = <0>;
 		pinctrl-names = "cam_default", "cam_suspend";
@@ -342,8 +342,8 @@
 		regulator-names = "cam_vio", "cam_vana", "cam_vdig", "cam_v_custom1";
 		rgltr-cntrl-support;
 		 //pwm-switch;
-		rgltr-min-voltage = <1800000 2800000 1100000 1200000>;
-		rgltr-max-voltage = <1800000 2800000 1100000 1200000>;
+		rgltr-min-voltage = <1800000 2800000 1096000 1200000>;
+		rgltr-max-voltage = <1800000 2800000 1104000 1200000>;
 		rgltr-load-current = <0 2000000 105000 105000>;
 		gpio-no-mux = <0>;
 		pinctrl-names = "cam_default", "cam_suspend";

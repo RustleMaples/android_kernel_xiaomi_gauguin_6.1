@@ -6,6 +6,7 @@
  */
 
 #include <linux/kernel.h>
+#include <linux/pm_runtime.h>
 #include "cam_sensor_util.h"
 #include "cam_mem_mgr.h"
 #include "cam_res_mgr_api.h"
@@ -1863,6 +1864,7 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 {
 	int rc = 0, index = 0, no_gpio = 0, ret = 0, num_vreg, j = 0, i = 0;
 	int32_t vreg_idx = -1;
+	bool pm_got = false;
 	struct cam_sensor_power_setting *power_setting = NULL;
 	struct msm_camera_gpio_num_info *gpio_num_info = NULL;
 
@@ -1880,6 +1882,16 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 		return -EINVAL;
 	}
 
+	if (soc_info->dev && soc_info->dev->pm_domain) {
+		rc = pm_runtime_resume_and_get(soc_info->dev);
+		if (rc < 0) {
+			CAM_ERR(CAM_SENSOR,
+				"pm_runtime_resume_and_get failed %d", rc);
+			return rc;
+		}
+		pm_got = true;
+	}
+
 	if (soc_info->use_shared_clk)
 		cam_res_mgr_shared_clk_config(true);
 
@@ -1895,6 +1907,8 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 	if (cam_res_mgr_shared_pinctrl_init()) {
 		CAM_ERR(CAM_SENSOR,
 			"Failed to init shared pinctrl");
+		if (pm_got)
+			pm_runtime_put_sync(soc_info->dev);
 		return -EINVAL;
 	}
 
@@ -1924,7 +1938,8 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 			CAM_ERR(CAM_SENSOR,
 				"Invalid power up settings for index %d",
 				index);
-			return -EINVAL;
+			rc = -EINVAL;
+			goto power_up_failed;
 		}
 
 		CAM_DBG(CAM_SENSOR, "seq_type %d", power_setting->seq_type);
@@ -2218,6 +2233,9 @@ power_up_failed:
 
 	cam_sensor_util_request_gpio_table(soc_info, 0);
 
+	if (pm_got)
+		pm_runtime_put_sync(soc_info->dev);
+
 	return rc;
 }
 
@@ -2277,6 +2295,8 @@ int cam_sensor_util_power_down(struct cam_sensor_power_ctrl_t *ctrl,
 			CAM_ERR(CAM_SENSOR,
 				"Invalid power down settings for index %d",
 				index);
+			if (soc_info->dev && soc_info->dev->pm_domain)
+				pm_runtime_put_sync(soc_info->dev);
 			return -EINVAL;
 		}
 
@@ -2403,6 +2423,9 @@ int cam_sensor_util_power_down(struct cam_sensor_power_ctrl_t *ctrl,
 	ctrl->cam_pinctrl_status = 0;
 
 	cam_sensor_util_request_gpio_table(soc_info, 0);
+
+	if (soc_info->dev && soc_info->dev->pm_domain)
+		pm_runtime_put_sync(soc_info->dev);
 
 	return 0;
 }

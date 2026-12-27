@@ -1720,10 +1720,16 @@ int cam_smmu_reserve_sec_heap(int32_t smmu_hdl,
 	size = iommu_map_sg(iommu_cb_set.cb_info[idx].domain,
 		sec_heap_iova,
 		secheap_buf->table->sgl,
-		secheap_buf->table->nents,
+		secheap_buf->table->orig_nents,
 		IOMMU_READ | IOMMU_WRITE);
 	if (size != sec_heap_iova_len) {
-		CAM_ERR(CAM_SMMU, "IOMMU mapping failed");
+		CAM_ERR(CAM_SMMU,
+			"IOMMU mapping failed: mapped=%zu expected=%zu",
+			size, sec_heap_iova_len);
+		if (size)
+			iommu_unmap(iommu_cb_set.cb_info[idx].domain,
+				sec_heap_iova, size);
+		rc = -ENOMEM;
 		goto err_unmap_sg;
 	}
 
@@ -1849,6 +1855,7 @@ static int cam_smmu_map_buffer_validate(struct dma_buf *buf,
 		domain = iommu_cb_set.cb_info[idx].domain;
 		if (!domain) {
 			CAM_ERR(CAM_SMMU, "CB has no domain set");
+			rc = -EINVAL;
 			goto err_unmap_sg;
 		}
 
@@ -1864,13 +1871,18 @@ static int cam_smmu_map_buffer_validate(struct dma_buf *buf,
 			goto err_unmap_sg;
 		}
 
-		size = iommu_map_sg(domain, iova, table->sgl, table->nents,
+		size = iommu_map_sg(domain, iova, table->sgl,
+				table->orig_nents,
 				IOMMU_READ | IOMMU_WRITE);
 
-		if (size < 0) {
-			CAM_ERR(CAM_SMMU, "IOMMU mapping failed");
+		if (!size || size < *len_ptr) {
+			CAM_ERR(CAM_SMMU,
+				"IOMMU mapping failed: mapped=%zu expected=%zu",
+				size, *len_ptr);
+			if (size)
+				iommu_unmap(domain, iova, size);
 			rc = cam_smmu_free_iova(iova,
-				size, iommu_cb_set.cb_info[idx].handle);
+				*len_ptr, iommu_cb_set.cb_info[idx].handle);
 			if (rc)
 				CAM_ERR(CAM_SMMU, "IOVA free failed");
 			rc = -ENOMEM;
@@ -2330,7 +2342,7 @@ static int cam_smmu_alloc_scratch_buffer_add_to_list(int idx,
 	if (iommu_map_sg(domain,
 		iova,
 		table->sgl,
-		table->nents,
+		table->orig_nents,
 		iommu_dir) != virt_len) {
 		CAM_ERR(CAM_SMMU, "iommu_map_sg() failed");
 		goto err_iommu_map;
