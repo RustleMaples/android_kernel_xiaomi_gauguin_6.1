@@ -11,6 +11,7 @@
 #include <sound/core.h>
 #include <sound/pcm.h>
 #include <sound/soc.h>
+#include "audio_aif_name_compat.h"
 
 static struct snd_soc_dai_ops msm_fe_dai_ops = {};
 
@@ -47,22 +48,22 @@ static int fe_dai_probe(struct snd_soc_dai *dai)
 	dapm = snd_soc_component_get_dapm(dai->component);
 	memset(&intercon, 0, sizeof(intercon));
 	if (dai->driver->playback.stream_name &&
-		dai->driver->playback.stream_name) {
+		gauguin_dai_aif_name(dai->driver->playback.stream_name)) {
 		dev_dbg(dai->dev, "%s add route for widget %s",
 			   __func__, dai->driver->playback.stream_name);
 		intercon.source = dai->driver->playback.stream_name;
-		intercon.sink = dai->driver->playback.stream_name;
+		intercon.sink = gauguin_dai_aif_name(dai->driver->playback.stream_name);
 		dev_dbg(dai->dev, "%s src %s sink %s\n",
 			   __func__, intercon.source, intercon.sink);
 		snd_soc_dapm_add_routes(dapm, &intercon, 1);
 		snd_soc_dapm_ignore_suspend(dapm, intercon.source);
 	}
 	if (dai->driver->capture.stream_name &&
-	   dai->driver->capture.stream_name) {
+	   gauguin_dai_aif_name(dai->driver->capture.stream_name)) {
 		dev_dbg(dai->dev, "%s add route for widget %s",
 			   __func__, dai->driver->capture.stream_name);
 		intercon.sink = dai->driver->capture.stream_name;
-		intercon.source = dai->driver->capture.stream_name;
+		intercon.source = gauguin_dai_aif_name(dai->driver->capture.stream_name);
 		dev_dbg(dai->dev, "%s src %s sink %s\n",
 			   __func__, intercon.source, intercon.sink);
 		snd_soc_dapm_add_routes(dapm, &intercon, 1);

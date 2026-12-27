@@ -26,6 +26,7 @@ static inline int gauguin_snd_ctl_add_once(struct snd_card *card,
 #include <dsp/sp_params.h>
 #include <dsp/q6core.h>
 #include "msm-dai-q6-v2.h"
+#include "audio_aif_name_compat.h"
 #include <asoc/core.h>
 
 #define MSM_DAI_PRI_AUXPCM_DT_DEV_ID 1
@@ -835,10 +836,10 @@ static int msm_dai_q6_dai_add_route(struct snd_soc_dai *dai)
 	dapm = snd_soc_component_get_dapm(dai->component);
 	memset(&intercon, 0, sizeof(intercon));
 	if (dai->driver->playback.stream_name &&
-		dai->driver->playback.stream_name) {
+		gauguin_dai_aif_name(dai->driver->playback.stream_name)) {
 		dev_dbg(dai->dev, "%s: add route for widget %s",
 				__func__, dai->driver->playback.stream_name);
-		intercon.source = dai->driver->playback.stream_name;
+		intercon.source = gauguin_dai_aif_name(dai->driver->playback.stream_name);
 		intercon.sink = dai->driver->playback.stream_name;
 		dev_dbg(dai->dev, "%s: src %s sink %s\n",
 				__func__, intercon.source, intercon.sink);
@@ -846,10 +847,10 @@ static int msm_dai_q6_dai_add_route(struct snd_soc_dai *dai)
 		snd_soc_dapm_ignore_suspend(dapm, intercon.sink);
 	}
 	if (dai->driver->capture.stream_name &&
-		dai->driver->capture.stream_name) {
+		gauguin_dai_aif_name(dai->driver->capture.stream_name)) {
 		dev_dbg(dai->dev, "%s: add route for widget %s",
 				__func__, dai->driver->capture.stream_name);
-		intercon.sink = dai->driver->capture.stream_name;
+		intercon.sink = gauguin_dai_aif_name(dai->driver->capture.stream_name);
 		intercon.source = dai->driver->capture.stream_name;
 		dev_dbg(dai->dev, "%s: src %s sink %s\n",
 				__func__, intercon.source, intercon.sink);
@@ -2053,20 +2054,20 @@ static int msm_dai_q6_spdif_dai_probe(struct snd_soc_dai *dai)
 	memset(&intercon, 0, sizeof(intercon));
 	if (!rc && dai && dai->driver) {
 		if (dai->driver->playback.stream_name &&
-				dai->driver->playback.stream_name) {
+				gauguin_dai_aif_name(dai->driver->playback.stream_name)) {
 			dev_dbg(dai->dev, "%s: add route for widget %s",
 				__func__, dai->driver->playback.stream_name);
-			intercon.source = dai->driver->playback.stream_name;
+			intercon.source = gauguin_dai_aif_name(dai->driver->playback.stream_name);
 			intercon.sink = dai->driver->playback.stream_name;
 			dev_dbg(dai->dev, "%s: src %s sink %s\n",
 				__func__, intercon.source, intercon.sink);
 			snd_soc_dapm_add_routes(dapm, &intercon, 1);
 		}
 		if (dai->driver->capture.stream_name &&
-				dai->driver->capture.stream_name) {
+				gauguin_dai_aif_name(dai->driver->capture.stream_name)) {
 			dev_dbg(dai->dev, "%s: add route for widget %s",
 				__func__, dai->driver->capture.stream_name);
-			intercon.sink = dai->driver->capture.stream_name;
+			intercon.sink = gauguin_dai_aif_name(dai->driver->capture.stream_name);
 			intercon.source = dai->driver->capture.stream_name;
 			dev_dbg(dai->dev, "%s: src %s sink %s\n",
 				__func__, intercon.source, intercon.sink);

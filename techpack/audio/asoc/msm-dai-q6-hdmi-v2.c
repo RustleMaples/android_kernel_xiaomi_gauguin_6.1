@@ -23,6 +23,7 @@ static inline int gauguin_snd_ctl_add_once(struct snd_card *card,
 #include <dsp/apr_audio-v2.h>
 #include <dsp/q6afe-v2.h>
 #include "msm-dai-q6-v2.h"
+#include "audio_aif_name_compat.h"
 
 #define HDMI_RX_CA_MAX 0x32
 
@@ -499,20 +500,20 @@ static int msm_dai_q6_hdmi_dai_probe(struct snd_soc_dai *dai)
 	memset(&intercon, 0, sizeof(intercon));
 	if (!rc) {
 		if (dai->driver->playback.stream_name &&
-			dai->driver->playback.stream_name) {
+			gauguin_dai_aif_name(dai->driver->playback.stream_name)) {
 			dev_dbg(dai->dev, "%s add route for widget %s",
 				   __func__, dai->driver->playback.stream_name);
-			intercon.source = dai->driver->playback.stream_name;
+			intercon.source = gauguin_dai_aif_name(dai->driver->playback.stream_name);
 			intercon.sink = dai->driver->playback.stream_name;
 			dev_dbg(dai->dev, "%s src %s sink %s\n",
 				   __func__, intercon.source, intercon.sink);
 			snd_soc_dapm_add_routes(dapm, &intercon, 1);
 		}
 		if (dai->driver->capture.stream_name &&
-		   dai->driver->capture.stream_name) {
+		   gauguin_dai_aif_name(dai->driver->capture.stream_name)) {
 			dev_dbg(dai->dev, "%s add route for widget %s",
 				   __func__, dai->driver->capture.stream_name);
-			intercon.sink = dai->driver->capture.stream_name;
+			intercon.sink = gauguin_dai_aif_name(dai->driver->capture.stream_name);
 			intercon.source = dai->driver->capture.stream_name;
 			dev_dbg(dai->dev, "%s src %s sink %s\n",
 				   __func__, intercon.source, intercon.sink);
