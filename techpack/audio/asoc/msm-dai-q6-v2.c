@@ -2814,13 +2814,18 @@ static struct snd_soc_dai_ops msm_dai_q6_ops = {
 	.set_channel_map = msm_dai_q6_set_channel_map,
 };
 
+static int msm_dai_q6_spk_mute_stream(struct snd_soc_dai *dai, int mute, int stream)
+{
+	return msm_dai_q6_spk_digital_mute(dai, mute);
+}
+
 static struct snd_soc_dai_ops msm_dai_slimbus_0_rx_ops = {
 	.prepare	= msm_dai_q6_prepare,
 	.hw_params	= msm_dai_q6_hw_params,
 	.shutdown	= msm_dai_q6_shutdown,
 	.set_fmt	= msm_dai_q6_set_fmt,
 	.set_channel_map = msm_dai_q6_set_channel_map,
-	.digital_mute = msm_dai_q6_spk_digital_mute,
+	.mute_stream = msm_dai_q6_spk_mute_stream,
 };
 
 static int msm_dai_q6_cal_info_put(struct snd_kcontrol *kcontrol,

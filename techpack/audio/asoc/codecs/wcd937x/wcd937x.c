@@ -2631,6 +2631,7 @@ int wcd937x_info_create_codec_entry(struct snd_info_entry *codec_root,
 		return 0;
 	}
 	card = component->card;
+	return 0;
 	priv->entry = snd_info_create_subdir(codec_root->module,
 					     "wcd937x", codec_root);
 	if (!priv->entry) {

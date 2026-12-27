@@ -981,6 +981,7 @@ int bolero_info_create_codec_entry(struct snd_info_entry *codec_root,
 		return 0;
 	}
 	card = component->card;
+	return 0;
 #ifdef CONFIG_SND_PROC_FS
 	priv->entry = snd_info_create_subdir(codec_root->module,
 					     "bolero", codec_root);

@@ -2,6 +2,12 @@
 
 AUDIO_ROOT := $(srctree)/techpack/audio
 
+LINUXINCLUDE := \
+	-I$(AUDIO_ROOT)/compat \
+	-I$(AUDIO_ROOT)/include/uapi \
+	-I$(AUDIO_ROOT)/include \
+	$(LINUXINCLUDE)
+
 subdir-ccflags-y += \
 	-I$(AUDIO_ROOT)/compat \
 	-I$(AUDIO_ROOT)/include/uapi \

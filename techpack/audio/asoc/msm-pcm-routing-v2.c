@@ -31760,10 +31760,16 @@ static int _g61_msm_routing_pcm_ops_pcm_construct(struct snd_soc_component *c, s
 	return msm_routing_pcm_new(rtd);
 }
 
+static void _g61_msm_routing_pcm_destruct(struct snd_soc_component *c,
+					  struct snd_pcm *pcm)
+{
+	msm_routing_pcm_free(pcm);
+}
+
 static struct snd_soc_component_driver msm_soc_routing_component = {
 	.name		= DRV_NAME,
 	.probe		= msm_routing_probe,
-	.pcm_free	= msm_routing_pcm_free,
+	.pcm_destruct	= _g61_msm_routing_pcm_destruct,
 	.hw_params	= _g61_msm_routing_pcm_ops_hw_params,
 	.close	= _g61_msm_routing_pcm_ops_close,
 	.prepare	= _g61_msm_routing_pcm_ops_prepare,

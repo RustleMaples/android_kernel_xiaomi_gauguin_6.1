@@ -2922,7 +2922,6 @@ static int _g61_msm_pcm_ops_pcm_construct(struct snd_soc_component *c, struct sn
 
 static struct snd_soc_component_driver msm_soc_component = {
 	.name		= DRV_NAME,
-	.delay_blk      = msm_pcm_delay_blk,
 	.open	= _g61_msm_pcm_ops_open,
 	.copy_user	= _g61_msm_pcm_ops_copy_user,
 	.hw_params	= _g61_msm_pcm_ops_hw_params,

@@ -35,7 +35,22 @@ struct audio_compat_timeval {
 #endif
 
 #ifndef SND_JACK_UNSUPPORTED
+#define SND_JACK_OC_HPHL 0x0040
+#define SND_JACK_OC_HPHR 0x0080
 #define SND_JACK_UNSUPPORTED 0x0100
+#endif
+
+struct swr_device;
+struct regmap;
+struct regmap_config;
+struct lock_class_key;
+struct regmap *__devm_regmap_init_swr(struct swr_device *dev,
+				      const struct regmap_config *config,
+				      struct lock_class_key *lock_key,
+				      const char *lock_name);
+#ifndef devm_regmap_init_swr
+#define devm_regmap_init_swr(swr, config) \
+	__regmap_lockdep_wrapper(__devm_regmap_init_swr, #config, swr, config)
 #endif
 
 #ifndef SNDRV_HWDEP_IFACE_AUDIO_BE

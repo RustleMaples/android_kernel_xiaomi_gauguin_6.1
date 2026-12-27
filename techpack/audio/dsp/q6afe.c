@@ -1148,8 +1148,8 @@ static int32_t afe_callback(struct apr_client_data *data, void *priv)
 		atomic_set(&this_afe.clk_state, 0);
 		atomic_set(&this_afe.clk_status, 0);
 		wake_up(&this_afe.lpass_core_hw_wait);
-	} else if (data->opcode == ULTRASOUND_OPCODE) {
 #ifdef CONFIG_ELLIPTIC_ULTRASOUND
+	} else if (data->opcode == ULTRASOUND_OPCODE) {
 		if (NULL != data->payload)
 			elliptic_process_apr_payload(data->payload);
 		else
@@ -2808,6 +2808,7 @@ static void afe_send_cal_spv4_tx(int port_id)
 
 }
 
+#ifdef CONFIG_ELLIPTIC_ULTRASOUND
 afe_ultrasound_state_t elus_afe = {
 	.ptr_apr= &this_afe.apr,
 	.ptr_status= &this_afe.status,
@@ -2817,6 +2818,7 @@ afe_ultrasound_state_t elus_afe = {
 	.timeout_ms= TIMEOUT_MS,
 };
 EXPORT_SYMBOL(elus_afe);
+#endif
 
 static void afe_send_cal_spkr_prot_tx(int port_id)
 {
