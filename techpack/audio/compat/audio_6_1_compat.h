@@ -26,7 +26,7 @@ struct audio_compat_timeval {
 #define SOUNDWIRE_MODULE_PREFIX "swr:"
 struct swr_device_id {
 	char name[SOUNDWIRE_NAME_SIZE];
-	kernel_ulong_t driver_data;
+	unsigned long driver_data;
 };
 #endif
 
