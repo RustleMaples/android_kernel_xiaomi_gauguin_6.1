@@ -2,3 +2,5 @@
 
 source "drivers/media/platform/msm/npu/Kconfig"
 source "drivers/media/platform/msm/vidc/Kconfig"
+
+source "techpack/camera/Kconfig"

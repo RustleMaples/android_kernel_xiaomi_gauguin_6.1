@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config SPECTRA_CAMERA
+	bool "QTI Spectra Camera driver (Lagoon/SM7225 4.19 port)"
+	depends on ARCH_QCOM && VIDEO_DEV && MEDIA_SUPPORT
+	help
+	  Enable QTI Spectra camera kernel driver stack ported from the
+	  SM7225/gauguin 4.19 tree for HyperOS vendor HAL compatibility.
+
+config SPECTRA_CAMERA_KONA
+	bool "QTI Spectra Camera Kona/Lito/Lagoon architecture"
+	depends on SPECTRA_CAMERA
+	default y
+	help
+	  Enable Kona/Lito/Lagoon Spectra camera hardware support.
