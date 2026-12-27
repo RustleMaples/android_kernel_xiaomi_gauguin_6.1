@@ -170,9 +170,17 @@ static void sde_hw_lm_setup_color3(struct sde_hw_mixer *ctx,
 	/* read the existing op_mode configuration */
 	op_mode = SDE_REG_READ(c, LM_OP_MODE);
 
-	op_mode = (op_mode & (BIT(31) | BIT(30))) | mixer_op_mode;
+	if (READ_ONCE(j17_hwc_mode) == 11)
+		op_mode = (op_mode & BIT(31)) | mixer_op_mode;
+	else
+		op_mode = (op_mode & (BIT(31) | BIT(30))) | mixer_op_mode;
 
 	SDE_REG_WRITE(c, LM_OP_MODE, op_mode);
+	if (READ_ONCE(j17_hwc_mode) == 9)
+		pr_info_ratelimited("j17-lm: mop_wr=0x%x mop_rd=0x%x bc0=0x%x bc1=0x%x\n",
+			op_mode, SDE_REG_READ(c, LM_OP_MODE),
+			SDE_REG_READ(c, LM_BORDER_COLOR_0),
+			SDE_REG_READ(c, LM_BORDER_COLOR_1));
 }
 
 static void sde_hw_lm_gc(struct sde_hw_mixer *mixer,

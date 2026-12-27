@@ -822,7 +822,7 @@ static void _sde_crtc_setup_blend_cfg(struct sde_crtc_mixer *mixer,
 
 	{
 		int jm = READ_ONCE(j17_hwc_mode);
-		if (jm == 3 && pstate->stage == SDE_STAGE_0)
+		if ((jm == 3 || jm == 10) && pstate->stage == SDE_STAGE_0)
 			blend_op = SDE_BLEND_FG_ALPHA_FG_CONST | SDE_BLEND_BG_ALPHA_BG_CONST;
 		else if (jm == 6 && pstate->stage >= SDE_STAGE_1) {
 			blend_op = SDE_BLEND_FG_ALPHA_FG_CONST | SDE_BLEND_BG_ALPHA_BG_CONST;
@@ -1967,7 +1967,8 @@ static void _sde_crtc_blend_setup_mixer(struct drm_crtc *crtc,
 
 		if (blend_type != SDE_DRM_BLEND_OP_SKIP) {
 			if (pstate->stage == SDE_STAGE_BASE &&
-					format->alpha_enable)
+					format->alpha_enable &&
+					READ_ONCE(j17_hwc_mode) != 10)
 				bg_alpha_enable = true;
 
 			if (pstate->stage == SDE_STAGE_BASE && fb)

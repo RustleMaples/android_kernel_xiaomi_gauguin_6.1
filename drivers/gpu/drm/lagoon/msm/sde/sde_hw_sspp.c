@@ -405,7 +405,8 @@ static void sde_hw_sspp_setup_format(struct sde_hw_pipe *ctx,
 	if (flags & SDE_SSPP_ROT_90)
 		src_format |= BIT(11); /* ROT90 */
 
-	if (fmt->alpha_enable && fmt->fetch_planes == SDE_PLANE_INTERLEAVED)
+	if (fmt->alpha_enable && fmt->fetch_planes == SDE_PLANE_INTERLEAVED &&
+	    !(READ_ONCE(j17_hwc_mode) == 10 && ctx->idx == 7))
 		src_format |= BIT(8); /* SRCC3_EN */
 
 	if (flags & SDE_SSPP_SOLID_FILL)
@@ -458,6 +459,11 @@ static void sde_hw_sspp_setup_format(struct sde_hw_pipe *ctx,
 	SDE_REG_WRITE(c, format_off + idx, src_format);
 	SDE_REG_WRITE(c, unpack_pat_off + idx, unpack);
 	SDE_REG_WRITE(c, op_mode_off + idx, opmode);
+	if (READ_ONCE(j17_hwc_mode) == 9)
+		pr_info_ratelimited("j17-sspp: pipe=%d sfmt=0x%x ccol=0x%x ubwc=0x%x\n",
+			ctx->idx, src_format,
+			SDE_REG_READ(c, SSPP_SRC_CONSTANT_COLOR + idx),
+			SDE_REG_READ(c, SSPP_UBWC_STATIC_CTRL + idx));
 	if (READ_ONCE(j17_hwc_mode) == 5)
 		pr_info_ratelimited("j17-reg: SSPP pipe=%d fmt=%4.4s sfmt=0x%x unp=0x%x opm=0x%x ca=%d\n",
 			ctx->idx, (char *)&fmt->base.pixel_format, src_format, unpack, opmode, const_alpha_en);
