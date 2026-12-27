@@ -1,36 +1,33 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <dt-bindings/clock/qcom,camcc-lagoon.h>
 
-&soc {
-	led_flash_triple_rear: qcom,camera-flash@0 {
+/ {
+	led_flash_triple_rear: qcom,camera-flash-0 {
 		cell-index = <0>;
-		reg = <0x0 0x00>;
 		compatible = "qcom,camera-flash";
 		/* 		flash-source = <&pm6150l_flash0 &pm6150l_flash1>; */
 		/* 		torch-source = <&pm6150l_torch0 &pm6150l_torch1>; */
 		/* 		switch-source = <&pm6150l_switch2>; */
 	};
 
-	led_flash_triple_rear_aux: qcom,camera-flash@5 {
+	led_flash_triple_rear_aux: qcom,camera-flash-5 {
 		cell-index = <5>;
-		reg = <0x05 0x00>;
 		compatible = "qcom,camera-flash";
 		/* 		flash-source = <&pm6150l_flash0 &pm6150l_flash1>; */
 		/* 		torch-source = <&pm6150l_torch0 &pm6150l_torch1>; */
 		/* 		switch-source = <&pm6150l_switch2>; */
 	};
 
-	led_flash_triple_rear_aux2: qcom,camera-flash@6 {
+	led_flash_triple_rear_aux2: qcom,camera-flash-6 {
 		cell-index = <6>;
-		reg = <0x06 0x00>;
 		compatible = "qcom,camera-flash";
 		/* 		flash-source = <&pm6150l_flash0 &pm6150l_flash1>; */
 		/* 		torch-source = <&pm6150l_torch0 &pm6150l_torch1>; */
 		/* 		switch-source = <&pm6150l_switch2>; */
 	};
-	wide_ldo_avdd2_regulator: gpio-regulator@0 { //AVDD2 1.8V
+
+	wide_ldo_avdd2_regulator: wide-ldo-avdd2-regulator { //AVDD2 1.8V
 		compatible = "regulator-fixed";
-		reg = <0x00 0x00>;
 		regulator-name = "wide_ldo_avdd2_regulator";
 		regulator-min-microvolt = <1800000>;
 		regulator-max-microvolt = <1800000>;
@@ -39,9 +36,9 @@
 		gpio = <&tlmm 52 0>;
 		vin-supply = <&vreg_s2a>;//64M
 	};
-	wide_ldo_dvdd_regulator: gpio-regulator@1 { //DVDD 1.1V
+
+	wide_ldo_dvdd_regulator: wide-ldo-dvdd-regulator { //DVDD 1.1V
 		compatible = "regulator-fixed";
-		reg = <0x01 0x00>;
 		regulator-name = "wide_ldo_dvdd_regulator";
 		regulator-min-microvolt = <1150000>;
 		regulator-max-microvolt = <1150000>;
@@ -51,9 +48,8 @@
 		vin-supply = <&vreg_bob>;//64M
 	};
 
-	depth_ldo_avdd_regulator: gpio-regulator@2 { //depth AVDD 2.8V
+	depth_ldo_avdd_regulator: depth-ldo-avdd-regulator { //depth AVDD 2.8V
 		compatible = "regulator-fixed";
-		reg = <0x02 0x00>;
 		regulator-name = "depth_ldo_avdd_regulator";
 		regulator-min-microvolt = <2800000>;
 		regulator-max-microvolt = <2800000>;
@@ -62,7 +58,9 @@
 		gpio = <&tlmm 51 0>;
 		vin-supply = <&vreg_bob>;
 	};
+};
 
+&soc {
 	qcom,cam-res-mgr {
 		compatible = "qcom,cam-res-mgr";
 		status = "ok";

@@ -1348,14 +1348,20 @@ int cam_soc_util_get_dt_properties(struct cam_hw_soc_info *soc_info)
 			soc_info->dev_name);
 		rc = 0;
 	} else {
-		soc_info->irq_line =
-			platform_get_resource_byname(soc_info->pdev,
-			IORESOURCE_IRQ, soc_info->irq_name);
-		if (!soc_info->irq_line) {
-			CAM_ERR(CAM_UTIL, "no irq resource");
-			rc = -ENODEV;
+		int irq = platform_get_irq_byname(soc_info->pdev,
+			soc_info->irq_name);
+		if (irq < 0) {
+			CAM_ERR(CAM_UTIL, "no irq resource for %s: %d",
+				soc_info->irq_name, irq);
+			rc = irq;
 			return rc;
 		}
+		memset(&soc_info->irq_res, 0, sizeof(soc_info->irq_res));
+		soc_info->irq_res.start = irq;
+		soc_info->irq_res.end = irq;
+		soc_info->irq_res.flags = IORESOURCE_IRQ;
+		soc_info->irq_res.name = soc_info->irq_name;
+		soc_info->irq_line = &soc_info->irq_res;
 	}
 
 	rc = of_property_read_string_index(of_node, "compatible", 0,
@@ -1846,6 +1852,9 @@ int cam_soc_util_disable_platform_resource(struct cam_hw_soc_info *soc_info,
 		cam_soc_util_clk_disable_default(soc_info);
 
 	cam_soc_util_regulator_disable_default(soc_info);
+
+	if (soc_info->dev && soc_info->dev->pm_domain)
+		pm_runtime_put_sync(soc_info->dev);
 
 	if (soc_info->pinctrl_info.pinctrl &&
 		soc_info->pinctrl_info.gpio_state_suspend)
