@@ -1327,7 +1327,8 @@
 				qcom,cdc-vdd-buck-current = <650000>;
 
 				cdc-vdd-mic-bias-supply = <&vreg_bob>;
-				qcom,cdc-vdd-mic-bias-voltage = <3296000 3296000>;
+				/* 6.1 pmic5_bob step is 32mV from 3.0V (3288/3320mV), not 3296mV exact */
+				qcom,cdc-vdd-mic-bias-voltage = <3296000 3320000>;
 				qcom,cdc-vdd-mic-bias-current = <30000>;
 
 				qcom,cdc-micbias1-mv = <2750>;
