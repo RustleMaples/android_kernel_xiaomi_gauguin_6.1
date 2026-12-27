@@ -9,6 +9,7 @@
 #include "sde_hw_catalog.h"
 #include "sde_hw_lm.h"
 #include "sde_hw_sspp.h"
+extern int j17_hwc_mode;
 #include "sde_hw_color_processing.h"
 #include "sde_dbg.h"
 #include "sde_kms.h"
@@ -339,7 +340,7 @@ static void sde_hw_sspp_setup_ubwc(struct sde_hw_pipe *ctx, struct sde_hw_blk_re
 			(ctx->mdp->highest_bank_bit << 4));
 	} else if (IS_UBWC_20_SUPPORTED(ctx->catalog->ubwc_rev)) {
 		u32 uval;
-		alpha_en_mask = const_alpha_en ? BIT(31) : 0;
+		alpha_en_mask = (const_alpha_en && READ_ONCE(j17_hwc_mode) != 1) ? BIT(31) : 0;
 		uval = alpha_en_mask | (ctx->mdp->ubwc_swizzle) |
 			(ctx->mdp->highest_bank_bit << 4);
 		SDE_REG_WRITE(c, ubwc_ctrl_off, uval);
@@ -457,6 +458,9 @@ static void sde_hw_sspp_setup_format(struct sde_hw_pipe *ctx,
 	SDE_REG_WRITE(c, format_off + idx, src_format);
 	SDE_REG_WRITE(c, unpack_pat_off + idx, unpack);
 	SDE_REG_WRITE(c, op_mode_off + idx, opmode);
+	if (READ_ONCE(j17_hwc_mode) == 5)
+		pr_info_ratelimited("j17-reg: SSPP pipe=%d fmt=%4.4s sfmt=0x%x unp=0x%x opm=0x%x ca=%d\n",
+			ctx->idx, (char *)&fmt->base.pixel_format, src_format, unpack, opmode, const_alpha_en);
 
 	/* clear previous UBWC error */
 	SDE_REG_WRITE(c, SSPP_UBWC_ERROR_STATUS + idx, BIT(31));

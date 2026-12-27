@@ -38,6 +38,7 @@
 #include "sde_crtc.h"
 #include "sde_vbif.h"
 #include "sde_plane.h"
+extern int j17_hwc_mode;
 #include "sde_color_processing.h"
 
 #define SDE_DEBUG_PLANE(pl, fmt, ...) SDE_DEBUG("plane%d " fmt,\
@@ -3356,8 +3357,11 @@ static void _sde_plane_update_format_and_rects(struct sde_plane *psde,
 		if (fmt->alpha_enable)
 			pma_mode = (uint32_t) sde_plane_get_property(
 				pstate, PLANE_PROP_INVERSE_PMA);
+		if (READ_ONCE(j17_hwc_mode) == 5 && pma_mode)
+			pr_info_ratelimited("j17-reg: PMA pipe=%d mode=%u\n", psde->pipe_hw->idx, pma_mode);
 		psde->pipe_hw->ops.setup_inverse_pma(psde->pipe_hw,
-			pstate->multirect_index, pma_mode);
+			pstate->multirect_index,
+			READ_ONCE(j17_hwc_mode) == 2 ? 0 : pma_mode);
 	}
 
 	if (psde->pipe_hw->ops.setup_dgm_csc)
