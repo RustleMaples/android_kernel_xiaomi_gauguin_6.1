@@ -234,7 +234,7 @@ jobs:
           ! fdtget "$dtb" /chosen/framebuffer@a0000000 compatible >/dev/null 2>&1
           grep -qx CONFIG_DRM_LAGOON=y out/.config
           grep -qx CONFIG_FB_SIMPLE=y out/.config
-          make -j$(nproc) "${MAKE_ARGS[@]}" Image
+          make -k -j$(nproc) "${MAKE_ARGS[@]}" Image
           grep -w msm_drm_register out/System.map
           grep -aFq 'qcom,kgsl-3d0' out/arch/arm64/boot/Image
           grep -aFq 'gpu_model' out/arch/arm64/boot/Image
