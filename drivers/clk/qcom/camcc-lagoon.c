@@ -16,6 +16,7 @@
 #include "clk-branch.h"
 #include "clk-rcg.h"
 #include "common.h"
+#include "gdsc.h"
 #include "clk-regmap.h"
 
 
@@ -1825,12 +1826,82 @@ static struct clk_hw *cam_cc_lagoon_hws[] = {
 	[CAM_CC_PLL2_OUT_EARLY] = &cam_cc_pll2_out_early.hw,
 };
 
+static struct gdsc cam_cc_titan_top_gdsc = {
+	.gdscr = 0x14004,
+	.pd = {
+		.name = "cam_cc_titan_top_gdsc",
+	},
+	.pwrsts = PWRSTS_OFF_ON,
+	.flags = RETAIN_FF_ENABLE,
+};
+
+static struct gdsc cam_cc_bps_gdsc = {
+	.gdscr = 0x6004,
+	.pd = {
+		.name = "cam_cc_bps_gdsc",
+	},
+	.pwrsts = PWRSTS_OFF_ON,
+	.parent = &cam_cc_titan_top_gdsc.pd,
+	.flags = HW_CTRL | RETAIN_FF_ENABLE,
+};
+
+static struct gdsc cam_cc_ife_0_gdsc = {
+	.gdscr = 0x9004,
+	.pd = {
+		.name = "cam_cc_ife_0_gdsc",
+	},
+	.pwrsts = PWRSTS_OFF_ON,
+	.parent = &cam_cc_titan_top_gdsc.pd,
+	.flags = RETAIN_FF_ENABLE,
+};
+
+static struct gdsc cam_cc_ife_1_gdsc = {
+	.gdscr = 0xa004,
+	.pd = {
+		.name = "cam_cc_ife_1_gdsc",
+	},
+	.pwrsts = PWRSTS_OFF_ON,
+	.parent = &cam_cc_titan_top_gdsc.pd,
+	.flags = RETAIN_FF_ENABLE,
+};
+
+static struct gdsc cam_cc_ife_2_gdsc = {
+	.gdscr = 0xb004,
+	.pd = {
+		.name = "cam_cc_ife_2_gdsc",
+	},
+	.pwrsts = PWRSTS_OFF_ON,
+	.parent = &cam_cc_titan_top_gdsc.pd,
+	.flags = RETAIN_FF_ENABLE,
+};
+
+static struct gdsc cam_cc_ipe_0_gdsc = {
+	.gdscr = 0x7004,
+	.pd = {
+		.name = "cam_cc_ipe_0_gdsc",
+	},
+	.pwrsts = PWRSTS_OFF_ON,
+	.parent = &cam_cc_titan_top_gdsc.pd,
+	.flags = HW_CTRL | RETAIN_FF_ENABLE,
+};
+
+static struct gdsc *cam_cc_lagoon_gdscs[] = {
+	[BPS_GDSC] = &cam_cc_bps_gdsc,
+	[IFE_0_GDSC] = &cam_cc_ife_0_gdsc,
+	[IFE_1_GDSC] = &cam_cc_ife_1_gdsc,
+	[IFE_2_GDSC] = &cam_cc_ife_2_gdsc,
+	[IPE_0_GDSC] = &cam_cc_ipe_0_gdsc,
+	[TITAN_TOP_GDSC] = &cam_cc_titan_top_gdsc,
+};
+
 static const struct qcom_cc_desc cam_cc_lagoon_desc = {
 	.config = &cam_cc_lagoon_regmap_config,
 	.clks = cam_cc_lagoon_clocks,
 	.num_clks = ARRAY_SIZE(cam_cc_lagoon_clocks),
 	.clk_hws = cam_cc_lagoon_hws,
 	.num_clk_hws = ARRAY_SIZE(cam_cc_lagoon_hws),
+	.gdscs = cam_cc_lagoon_gdscs,
+	.num_gdscs = ARRAY_SIZE(cam_cc_lagoon_gdscs),
 };
 
 static const struct of_device_id cam_cc_lagoon_match_table[] = {

@@ -3427,11 +3427,7 @@ static int cam_smmu_setup_cb(struct cam_context_bank_info *cb,
 			goto end;
 		}
 
-		iommu_dma_enable_best_fit_algo(dev);
-
-		if (cb->discard_iova_start)
-			iommu_dma_reserve_iova(dev, cb->discard_iova_start,
-				cb->discard_iova_len);
+		/* iommu_dma_enable_best_fit_algo / reserve_iova removed in 6.1 */
 
 		cb->state = CAM_SMMU_ATTACH;
 	} else {

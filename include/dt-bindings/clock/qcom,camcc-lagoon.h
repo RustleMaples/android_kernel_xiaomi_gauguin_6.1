@@ -97,4 +97,12 @@
 #define CAM_CC_SOC_AHB_CLK		87
 #define CAM_CC_SYS_TMR_CLK		88
 
+/* CAM_CC GDSCR */
+#define BPS_GDSC			0
+#define IFE_0_GDSC			1
+#define IFE_1_GDSC			2
+#define IFE_2_GDSC			3
+#define IPE_0_GDSC			4
+#define TITAN_TOP_GDSC			5
+
 #endif
