@@ -1153,6 +1153,7 @@ void wcd937x_mbhc_deinit(struct snd_soc_component *component)
 	if (wcd937x_mbhc) {
 		wcd_mbhc_deinit(&wcd937x_mbhc->wcd_mbhc);
 		devm_kfree(component->dev, wcd937x_mbhc);
+		wcd937x->mbhc = NULL;
 	}
 }
 EXPORT_SYMBOL(wcd937x_mbhc_deinit);

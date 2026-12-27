@@ -2751,7 +2751,7 @@ static int wcd937x_soc_codec_probe(struct snd_soc_component *component)
 
 	ret = wcd937x_mbhc_init(&wcd937x->mbhc, component, wcd937x->fw_data);
 	if (ret) {
-		pr_err("%s: mbhc initialization failed\n", __func__);
+		pr_err("GAUGUIN_AUD: wcd937x_mbhc_init failed ret=%d\n", ret);
 		goto err_hwdep;
 	}
 	snd_soc_dapm_ignore_suspend(dapm, "AMIC1");
@@ -2830,6 +2830,7 @@ static void wcd937x_soc_codec_remove(struct snd_soc_component *component)
 		wcd937x->register_notifier(wcd937x->handle,
 						&wcd937x->nblock,
 						false);
+	wcd937x_mbhc_deinit(component);
 	return;
 }
 
