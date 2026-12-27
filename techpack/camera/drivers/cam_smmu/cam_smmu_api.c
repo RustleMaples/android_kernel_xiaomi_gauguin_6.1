@@ -3835,23 +3835,15 @@ static int cam_smmu_create_debug_fs(void)
 		return -ENOMEM;
 	}
 
-	if (!debugfs_create_bool("cb_dump_enable",
+	debugfs_create_bool("cb_dump_enable",
 		0644,
 		iommu_cb_set.dentry,
-		&iommu_cb_set.cb_dump_enable)) {
-		CAM_ERR(CAM_SMMU,
-			"failed to create dump_enable_debug");
-		goto err;
-	}
+		&iommu_cb_set.cb_dump_enable);
 
-	if (!debugfs_create_bool("map_profile_enable",
+	debugfs_create_bool("map_profile_enable",
 		0644,
 		iommu_cb_set.dentry,
-		&iommu_cb_set.map_profile_enable)) {
-		CAM_ERR(CAM_SMMU,
-			"failed to create map_profile_enable");
-		goto err;
-	}
+		&iommu_cb_set.map_profile_enable);
 
 	return 0;
 err:

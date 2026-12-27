@@ -8,6 +8,9 @@
 #include <linux/types.h>
 #include <linux/mutex.h>
 #include <linux/msm_ion.h>
+#ifndef ION_FLAG_CACHED
+#define ION_FLAG_CACHED 1
+#endif
 #include <linux/slab.h>
 #include <linux/dma-heap.h>
 #include <linux/iosys-map.h>
@@ -130,14 +133,10 @@ static int cam_mem_mgr_create_debug_fs(void)
 		return -ENOMEM;
 	}
 
-	if (!debugfs_create_bool("alloc_profile_enable",
+	debugfs_create_bool("alloc_profile_enable",
 		0644,
 		tbl.dentry,
-		&tbl.alloc_profile_enable)) {
-		CAM_ERR(CAM_MEM,
-			"failed to create alloc_profile_enable");
-		goto err;
-	}
+		&tbl.alloc_profile_enable);
 
 	return 0;
 err:

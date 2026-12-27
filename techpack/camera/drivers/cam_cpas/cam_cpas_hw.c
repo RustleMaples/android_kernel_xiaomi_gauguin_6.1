@@ -2003,15 +2003,10 @@ static int cam_cpas_util_create_debugfs(
 	if (!cpas_core->dentry)
 		return -ENOMEM;
 
-	if (!debugfs_create_bool("ahb_bus_scaling_disable",
+	debugfs_create_bool("ahb_bus_scaling_disable",
 		0644,
 		cpas_core->dentry,
-		&cpas_core->ahb_bus_scaling_disable)) {
-		CAM_ERR(CAM_CPAS,
-			"failed to create ahb_bus_scaling_disable entry");
-		rc = -ENOMEM;
-		goto err;
-	}
+		&cpas_core->ahb_bus_scaling_disable);
 
 	return 0;
 

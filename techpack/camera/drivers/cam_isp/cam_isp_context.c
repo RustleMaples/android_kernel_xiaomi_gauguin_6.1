@@ -5893,13 +5893,10 @@ static int cam_isp_context_debug_register(void)
 		return -ENOMEM;
 	}
 
-	if (!debugfs_create_u32("enable_state_monitor_dump",
+	debugfs_create_u32("enable_state_monitor_dump",
 		0644,
 		isp_ctx_debug.dentry,
-		&isp_ctx_debug.enable_state_monitor_dump)) {
-		CAM_ERR(CAM_ISP, "failed to create enable_state_monitor_dump");
-		goto err;
-	}
+		&isp_ctx_debug.enable_state_monitor_dump);
 
 	return 0;
 
