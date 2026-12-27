@@ -734,14 +734,13 @@
 	qcom,cpas-cdm0@ac48000 {
 		cell-index = <0>;
 		compatible = "qcom,cam170-cpas-cdm0";
+		power-domains = <&camcc TITAN_TOP_GDSC>;
 		label = "cpas-cdm";
 		reg = <0 0xac48000 0 0x1000>;
 		reg-names = "cpas-cdm";
 		reg-cam-base = <0x48000>;
 		interrupts = <GIC_SPI 469 IRQ_TYPE_EDGE_RISING>;
 		interrupt-names = "cpas-cdm";
-		regulator-names = "camss";
-		camss-supply = <&cam_cc_titan_top_gdsc>;
 		clock-names =
 			"cam_cc_soc_ahb_clk",
 			"cam_cc_cpas_ahb_clk",
@@ -765,14 +764,12 @@
 	cam_csid0: qcom,csid0@acb3000 {
 		cell-index = <0>;
 		compatible = "qcom,csid170_200";
+		power-domains = <&camcc IFE_0_GDSC>;
 		reg-names = "csid";
 		reg = <0 0xacb3000 0 0x1000>;
 		reg-cam-base = <0xb3000>;
 		interrupt-names = "csid0";
 		interrupts = <GIC_SPI 464 IRQ_TYPE_EDGE_RISING>;
-		regulator-names = "camss", "ife0";
-		camss-supply = <&cam_cc_titan_top_gdsc>;
-		ife0-supply = <&cam_cc_ife_0_gdsc>;
 		clock-names =
 			"ife_csid_clk_src",
 			"ife_csid_clk",
@@ -802,14 +799,12 @@
 	cam_vfe0: qcom,vfe0@acaf000 {
 		cell-index = <0>;
 		compatible = "qcom,vfe170_150";
+		power-domains = <&camcc IFE_0_GDSC>;
 		reg-names = "ife";
 		reg = <0 0xacaf000 0 0x4000>;
 		reg-cam-base = <0xaf000>;
 		interrupt-names = "ife0";
 		interrupts = <GIC_SPI 465 IRQ_TYPE_EDGE_RISING>;
-		regulator-names = "camss", "ife0";
-		camss-supply = <&cam_cc_titan_top_gdsc>;
-		ife0-supply = <&cam_cc_ife_0_gdsc>;
 		clock-names =
 			"ife_clk_src",
 			"ife_clk",
@@ -834,14 +829,12 @@
 	cam_csid1: qcom,csid1@acba000 {
 		cell-index = <1>;
 		compatible = "qcom,csid170_200";
+		power-domains = <&camcc IFE_1_GDSC>;
 		reg-names = "csid";
 		reg = <0 0xacba000 0 0x1000>;
 		reg-cam-base = <0xba000>;
 		interrupt-names = "csid1";
 		interrupts = <GIC_SPI 466 IRQ_TYPE_EDGE_RISING>;
-		regulator-names = "camss", "ife1";
-		camss-supply = <&cam_cc_titan_top_gdsc>;
-		ife1-supply = <&cam_cc_ife_1_gdsc>;
 		clock-names =
 			"ife_csid_clk_src",
 			"ife_csid_clk",
@@ -871,14 +864,12 @@
 	cam_vfe1: qcom,vfe1@acb6000 {
 		cell-index = <1>;
 		compatible = "qcom,vfe170_150";
+		power-domains = <&camcc IFE_1_GDSC>;
 		reg-names = "ife";
 		reg = <0 0xacb6000 0 0x4000>;
 		reg-cam-base = <0xb6000>;
 		interrupt-names = "ife1";
 		interrupts = <GIC_SPI 467 IRQ_TYPE_EDGE_RISING>;
-		regulator-names = "camss", "ife1";
-		camss-supply = <&cam_cc_titan_top_gdsc>;
-		ife1-supply = <&cam_cc_ife_1_gdsc>;
 		clock-names =
 			"ife_clk_src",
 			"ife_clk",
@@ -903,14 +894,12 @@
 	cam_csid2: qcom,csid2@acc1000 {
 		cell-index = <2>;
 		compatible = "qcom,csid170_200";
+		power-domains = <&camcc IFE_2_GDSC>;
 		reg-names = "csid2";
 		reg = <0 0xacc1000 0 0x1000>;
 		reg-cam-base = <0xc1000>;
 		interrupt-names = "csid";
 		interrupts = <GIC_SPI 717 IRQ_TYPE_EDGE_RISING>;
-		regulator-names = "camss", "ife2";
-		camss-supply = <&cam_cc_titan_top_gdsc>;
-		ife2-supply = <&cam_cc_ife_2_gdsc>;
 		clock-names =
 			"ife_csid_clk_src",
 			"ife_csid_clk",
@@ -940,14 +929,12 @@
 	cam_vfe2: qcom,vfe2@acbd000 {
 		cell-index = <2>;
 		compatible = "qcom,vfe170_150";
+		power-domains = <&camcc IFE_2_GDSC>;
 		reg-names = "ife2";
 		reg = <0 0xacbd000 0 0x4000>;
 		reg-cam-base = <0xbd000>;
 		interrupt-names = "ife";
 		interrupts = <GIC_SPI 718 IRQ_TYPE_EDGE_RISING>;
-		regulator-names = "camss", "ife2";
-		camss-supply = <&cam_cc_titan_top_gdsc>;
-		ife2-supply = <&cam_cc_ife_2_gdsc>;
 		clock-names =
 			"ife_clk_src",
 			"ife_clk",
@@ -973,13 +960,12 @@
 	cam_csid_lite: qcom,csid-lite@acc8000 {
 		cell-index = <3>;
 		compatible = "qcom,csid-lite170";
+		power-domains = <&camcc TITAN_TOP_GDSC>;
 		reg-names = "csid-lite";
 		reg = <0 0xacc8000 0 0x1000>;
 		reg-cam-base = <0xc8000>;
 		interrupt-names = "csid-lite";
 		interrupts = <GIC_SPI 473 IRQ_TYPE_EDGE_RISING>;
-		regulator-names = "camss";
-		camss-supply = <&cam_cc_titan_top_gdsc>;
 		clock-names =
 			"ife_csid_clk_src",
 			"ife_csid_clk",
@@ -1007,13 +993,12 @@
 	cam_vfe_lite: qcom,vfe-lite@acc4000 {
 		cell-index = <3>;
 		compatible = "qcom,vfe-lite170";
+		power-domains = <&camcc TITAN_TOP_GDSC>;
 		reg-names = "ife-lite";
 		reg = <0 0xacc4000 0 0x4000>;
 		reg-cam-base = <0xc4000>;
 		interrupt-names = "ife-lite";
 		interrupts = <GIC_SPI 472 IRQ_TYPE_EDGE_RISING>;
-		regulator-names = "camss";
-		camss-supply = <&cam_cc_titan_top_gdsc>;
 		clock-names =
 			"ife_clk_src",
 			"ife_clk";
@@ -1045,6 +1030,7 @@
 	cam_a5: qcom,a5@ac00000 {
 		cell-index = <0>;
 		compatible = "qcom,cam-a5";
+		power-domains = <&camcc TITAN_TOP_GDSC>;
 		reg = <0 0xac00000 0 0x6000>,
 			<0 0xac10000 0 0x8000>,
 			<0 0xac18000 0 0x3000>;
@@ -1052,8 +1038,6 @@
 		reg-cam-base = <0x00000 0x10000 0x18000>;
 		interrupts = <GIC_SPI 463 IRQ_TYPE_EDGE_RISING>;
 		interrupt-names = "a5";
-		regulator-names = "camss-vdd";
-		camss-vdd-supply = <&cam_cc_titan_top_gdsc>;
 		clock-names =
 			"soc_fast_ahb",
 			"soc_ahb_clk",
@@ -1082,11 +1066,10 @@
 	cam_ipe0: qcom,ipe0 {
 		cell-index = <0>;
 		compatible = "qcom,cam-ipe";
+		power-domains = <&camcc IPE_0_GDSC>;
 		reg = <0 0xac87000 0 0xa000>;
 		reg-names = "ipe0_top";
 		reg-cam-base = <0x87000>;
-		regulator-names = "ipe0-vdd";
-		ipe0-vdd-supply = <&cam_cc_ipe_0_gdsc>;
 		clock-names =
 			"ipe_0_ahb_clk",
 			"ipe_0_areg_clk",
@@ -1114,11 +1097,10 @@
 	cam_bps: qcom,bps {
 		cell-index = <0>;
 		compatible = "qcom,cam-bps";
+		power-domains = <&camcc BPS_GDSC>;
 		reg = <0 0xac6f000 0 0x8000>;
 		reg-names = "bps_top";
 		reg-cam-base = <0x6f000>;
-		regulator-names = "bps-vdd";
-		bps-vdd-supply = <&cam_cc_bps_gdsc>;
 		clock-names = "bps_ahb_clk",
 			"bps_areg_clk",
 			"bps_axi_clk",
@@ -1155,13 +1137,12 @@
 	cam_jpeg_enc: qcom,jpegenc@ac4e000 {
 		cell-index = <0>;
 		compatible = "qcom,cam_jpeg_enc";
+		power-domains = <&camcc TITAN_TOP_GDSC>;
 		reg-names = "jpege_hw";
 		reg = <0 0xac4e000 0 0x4000>;
 		reg-cam-base = <0x4e000>;
 		interrupt-names = "jpeg";
 		interrupts = <GIC_SPI 474 IRQ_TYPE_EDGE_RISING>;
-		regulator-names = "camss-vdd";
-		camss-vdd-supply = <&cam_cc_titan_top_gdsc>;
 		clock-names =
 			"jpegenc_clk_src",
 			"jpegenc_clk";
@@ -1179,13 +1160,12 @@
 	cam_jpeg_dma: qcom,jpegdma@0xac52000 {
 		cell-index = <0>;
 		compatible = "qcom,cam_jpeg_dma";
+		power-domains = <&camcc TITAN_TOP_GDSC>;
 		reg-names = "jpegdma_hw";
 		reg = <0 0xac52000 0 0x4000>;
 		reg-cam-base = <0x52000>;
 		interrupt-names = "jpegdma";
 		interrupts = <GIC_SPI 475 IRQ_TYPE_EDGE_RISING>;
-		regulator-names = "camss-vdd";
-		camss-vdd-supply = <&cam_cc_titan_top_gdsc>;
 		clock-names =
 			"jpegdma_clk_src",
 			"jpegdma_clk";
@@ -1209,13 +1189,12 @@
 	cam_lrme: qcom,lrme@ac6b000 {
 		cell-index = <0>;
 		compatible = "qcom,lrme";
+		power-domains = <&camcc TITAN_TOP_GDSC>;
 		reg-names = "lrme";
 		reg = <0 0xac6b000 0 0xa00>;
 		reg-cam-base = <0x6b000>;
 		interrupt-names = "lrme";
 		interrupts = <GIC_SPI 476 IRQ_TYPE_EDGE_RISING>;
-		regulator-names = "camss";
-		camss-supply = <&cam_cc_titan_top_gdsc>;
 		clock-names =
 			"lrme_clk_src",
 			"lrme_clk";
@@ -1237,6 +1216,7 @@
 	qcom,cam-cpas@ac40000 {
 		cell-index = <0>;
 		compatible = "qcom,cam-cpas";
+		power-domains = <&camcc TITAN_TOP_GDSC>;
 		label = "cpas";
 		arch-compat = "cpas_top";
 		status = "ok";
@@ -1249,8 +1229,6 @@
 		interrupts = <GIC_SPI 459 IRQ_TYPE_EDGE_RISING>;
 		qcom,cpas-hw-ver = <0x170200>; /* Titan v170 v2.0.0 */
 		camnoc-axi-min-ib-bw = <3000000000>;
-		regulator-names = "camss-vdd";
-		camss-vdd-supply = <&cam_cc_titan_top_gdsc>;
 		clock-names =
 			"gcc_ahb_clk",
 			"gcc_axi_clk",
