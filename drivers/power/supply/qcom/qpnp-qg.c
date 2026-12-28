@@ -713,6 +713,13 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 	chip->batt_soc = new_soc;
 	chip->sys_soc = new_soc * 100;
 	chip->cc_soc = new_soc * 100;
+	/* Snap maint_soc immediately on large divergence (otherwise 2 min/1%) */
+	if (chip->maint_soc <= 0 || abs(new_soc - chip->maint_soc) >= 15)
+		chip->maint_soc = new_soc;
+	else if (new_soc > chip->maint_soc)
+		chip->maint_soc = min(new_soc, chip->maint_soc + 1);
+	else if (new_soc < chip->maint_soc)
+		chip->maint_soc = max(new_soc, chip->maint_soc - 1);
 	chip->sdam_data[SDAM_SOC] = new_soc;
 	chip->sdam_data[SDAM_OCV_UV] = ocv_est_uv;
 	chip->sdam_data[SDAM_RBAT_MOHM] = rbat_mohm;
