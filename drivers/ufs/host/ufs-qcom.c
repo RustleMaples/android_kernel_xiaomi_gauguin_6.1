@@ -983,6 +983,12 @@ static void ufs_qcom_force_mem_config(struct ufs_hba *hba)
 		if (!strcmp(clki->name, "ref_clk"))
 			continue;
 
+		if (host->disable_lpm) {
+			qcom_clk_set_flags(clki->clk, CLKFLAG_RETAIN_MEM);
+			qcom_clk_set_flags(clki->clk, CLKFLAG_RETAIN_PERIPH);
+			continue;
+		}
+
 		if (!strcmp(clki->name, "core_clk_ice") ||
 		    !strcmp(clki->name, "core_clk_ice_hw_ctl") ||
 		    (host->hw_ver.major > 0x05 &&
@@ -3879,23 +3885,28 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 		}
 	}
 
-	list_for_each_entry(clki, &hba->clk_list_head, list) {
-		if (!strcmp(clki->name, "core_clk_unipro")) {
-			clki->keep_link_active = true;
-			host->core_unipro_clki = clki;
-		} else if (!strcmp(clki->name, "ref_clk"))
-			host->ref_clki = clki;
-	}
-
-	err = ufs_qcom_init_lane_clks(host);
-	if (err)
-		goto out_disable_parent_vreg;
-
 	ufs_qcom_parse_pm_levels(hba);
 	ufs_qcom_parse_g4_workaround_flag(host);
 	ufs_qcom_parse_lpm(host);
 	if (host->disable_lpm)
 		pm_runtime_forbid(host->hba->dev);
+
+	list_for_each_entry(clki, &hba->clk_list_head, list) {
+		if (!strcmp(clki->name, "core_clk_unipro")) {
+			clki->keep_link_active = true;
+			host->core_unipro_clki = clki;
+		} else if (!strcmp(clki->name, "ref_clk")) {
+			host->ref_clki = clki;
+			if (host->disable_lpm)
+				clki->keep_link_active = true;
+		} else if (host->disable_lpm) {
+			clki->keep_link_active = true;
+		}
+	}
+
+	err = ufs_qcom_init_lane_clks(host);
+	if (err)
+		goto out_disable_parent_vreg;
 
 	ufs_qcom_parse_wb(host);
 	ufs_qcom_parse_pbl_rst_workaround_flag(host);

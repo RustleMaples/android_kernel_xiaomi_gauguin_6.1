@@ -1602,6 +1602,38 @@
 	qcom,vddp-ref-clk-min-uV = <1152000>;
 	qcom,vddp-ref-clk-max-uV = <1200000>;
 	qcom,disable-lpm;
+	/* Override sm6350.dtsi clock-names/freq-table-hz to match lagoon 4.19:
+	 * core_clk_ice must be named core_clk_ice (for CLKFLAG_RETAIN_MEM) at
+	 * 75-300 MHz, and ref_clk (RPMH_QLINK_CLK / qphy.lvl ARC vote) must
+	 * use <0 0> instead of voting 300 MHz. */
+	clock-names = "core_clk",
+		      "bus_aggr_clk",
+		      "iface_clk",
+		      "core_clk_unipro",
+		      "core_clk_ice",
+		      "ref_clk",
+		      "tx_lane0_sync_clk",
+		      "rx_lane0_sync_clk",
+		      "rx_lane1_sync_clk";
+	clocks = <&gcc GCC_UFS_PHY_AXI_CLK>,
+		 <&gcc GCC_AGGRE_UFS_PHY_AXI_CLK>,
+		 <&gcc GCC_UFS_PHY_AHB_CLK>,
+		 <&gcc GCC_UFS_PHY_UNIPRO_CORE_CLK>,
+		 <&gcc GCC_UFS_PHY_ICE_CORE_CLK>,
+		 <&rpmhcc RPMH_QLINK_CLK>,
+		 <&gcc GCC_UFS_PHY_TX_SYMBOL_0_CLK>,
+		 <&gcc GCC_UFS_PHY_RX_SYMBOL_0_CLK>,
+		 <&gcc GCC_UFS_PHY_RX_SYMBOL_1_CLK>;
+	freq-table-hz =
+		<50000000 200000000>,
+		<0 0>,
+		<0 0>,
+		<37500000 150000000>,
+		<75000000 300000000>,
+		<0 0>,
+		<0 0>,
+		<0 0>,
+		<0 0>;
 	/* Keep both UFS device and UIC link ACTIVE across s2idle:
 	 * lvl 3 (hibern8) causes PA/BER panic, and lvl 2 (SLEEP + ACTIVE)
 	 * fails START_STOP resume with OCS invalid + Controller enable failed
