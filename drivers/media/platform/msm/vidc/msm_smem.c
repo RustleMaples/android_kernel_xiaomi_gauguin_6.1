@@ -227,7 +227,10 @@ int msm_smem_map_dma_buf(struct msm_vidc_inst *inst, struct msm_smem *smem)
 		s_vpr_e(inst->sid, "Failed to get dma buf flags: %d\n", rc);
 		goto exit;
 	}
-	if (ion_flags & ION_FLAG_CACHED)
+	/* 6.1 dma-buf heaps (qcom_sg_ops) omit .get_flags() so dma_buf_get_flags()
+	 * returns 0 with ion_flags=0; treat them as cached and rely on
+	 * qcom_sg_dma_buf_*_cpu_access_partial() to skip uncached/secure buffers. */
+	if ((ion_flags & ION_FLAG_CACHED) || !dbuf->ops->get_flags)
 		smem->flags |= SMEM_CACHED;
 
 	if (ion_flags & ION_FLAG_SECURE)
@@ -548,7 +551,7 @@ int msm_smem_cache_operations(struct dma_buf *dbuf,
 		s_vpr_e(sid, "%s: dma_buf_get_flags failed, err %d\n",
 			__func__, rc);
 		return rc;
-	} else if (!(flags & ION_FLAG_CACHED)) {
+	} else if (dbuf->ops->get_flags && !(flags & ION_FLAG_CACHED)) {
 		return rc;
 	}
 
