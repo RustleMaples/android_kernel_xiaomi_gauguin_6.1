@@ -33,6 +33,7 @@
 #include <linux/sched/isolation.h>
 #include <linux/sched/loadavg.h>
 #include <linux/sched/mm.h>
+#include <linux/mi_metis.h>
 #include <linux/sched/nohz.h>
 #include <linux/sched/rseq_api.h>
 #include <linux/sched/rt.h>
@@ -1521,6 +1522,20 @@ uclamp_eff_get(struct task_struct *p, enum uclamp_id clamp_id)
 {
 	struct uclamp_se uc_req = uclamp_tg_restrict(p, clamp_id);
 	struct uclamp_se uc_max = uclamp_default[clamp_id];
+
+#ifdef CONFIG_MI_METIS
+	if (clamp_id == UCLAMP_MIN) {
+		int vip_lvl = mi_metis_task_level(p);
+
+		if (unlikely(vip_lvl > 0)) {
+			unsigned int vip_min = (vip_lvl >= 2) ?
+				METIS_BIG_UCLAMP_MIN : METIS_VIP_UCLAMP_MIN;
+
+			if (vip_min > uc_req.value)
+				uclamp_se_set(&uc_req, vip_min, false);
+		}
+	}
+#endif
 	struct uclamp_se uc_eff;
 	int ret = 0;
 
@@ -4536,6 +4551,10 @@ EXPORT_SYMBOL(wake_up_state);
 static void __sched_fork(unsigned long clone_flags, struct task_struct *p)
 {
 	p->on_rq			= 0;
+#ifdef CONFIG_MI_METIS
+	p->metis_vip_flags		= 0;
+	p->metis_boost_expire		= 0;
+#endif
 
 	p->se.on_rq			= 0;
 	p->se.exec_start		= 0;

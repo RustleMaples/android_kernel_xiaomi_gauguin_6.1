@@ -1520,6 +1520,11 @@ struct task_struct {
 	ANDROID_VENDOR_DATA_ARRAY(1, 64);
 	ANDROID_OEM_DATA_ARRAY(1, 6);
 
+#ifdef CONFIG_MI_METIS
+	unsigned long			metis_vip_flags;
+	u64				metis_boost_expire;
+#endif
+
 #ifdef CONFIG_KRETPROBES
 	struct llist_head               kretprobe_instances;
 #endif

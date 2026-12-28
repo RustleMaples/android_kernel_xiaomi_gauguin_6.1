@@ -80,6 +80,9 @@
 #ifdef CONFIG_MILLET
 #include <linux/millet.h>
 #endif
+#ifdef CONFIG_MI_METIS
+#include <linux/mi_metis.h>
+#endif
 
 static HLIST_HEAD(binder_deferred_list);
 static DEFINE_MUTEX(binder_deferred_lock);
@@ -816,6 +819,10 @@ static void binder_set_priority(struct binder_thread *thread,
 static void binder_restore_priority(struct binder_thread *thread,
 				    const struct binder_priority *desired)
 {
+#ifdef CONFIG_MI_METIS
+	if (thread->task)
+		mi_metis_clear_binder_vip(thread->task);
+#endif
 	binder_do_set_priority(thread, desired, /* verify = */ false);
 }
 
@@ -878,6 +885,20 @@ static void binder_transaction_priority(struct binder_thread *thread,
 	spin_unlock(&thread->prio_lock);
 
 	binder_set_priority(thread, &desired);
+#ifdef CONFIG_MI_METIS
+	if (!(t->flags & TF_ONE_WAY) && mi_metis_vip_link_on()) {
+		struct binder_thread *from;
+		struct task_struct *from_task = NULL;
+
+		spin_lock(&t->lock);
+		from = t->from;
+		if (from)
+			from_task = from->task;
+		spin_unlock(&t->lock);
+		if (from_task && mi_metis_task_level(from_task) > 0)
+			mi_metis_set_binder_vip(task);
+	}
+#endif
 	trace_android_vh_binder_set_priority(t, task);
 }
 
