@@ -1248,6 +1248,10 @@
 		restrict-access;
 	};
 
+	qcom,secure-buffer {
+		compatible = "qcom,secure-buffer";
+	};
+
 	qcom,msm_fastrpc {
 		compatible = "qcom,msm-fastrpc-compute";
 		qcom,adsp-remoteheap-vmid = <22 37>;
