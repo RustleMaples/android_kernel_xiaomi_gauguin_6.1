@@ -250,8 +250,7 @@ static int request_vreg_gpio(struct fpc1020_data *fpc1020, bool enable)
 
 		fpc1020->irq_requested = true;
 		fpc1020->gpios_requested = true;
-		enable_irq_wake(gpio_to_irq(fpc1020->irq_gpio));
-		dev_info(dev, "fpc requested irq %d (wake enabled)\n",
+		dev_info(dev, "fpc requested irq %d\n",
 			 gpio_to_irq(fpc1020->irq_gpio));
 	} else if (!enable && fpc1020->gpios_requested) {
 		if (fpc1020->irq_requested) {
@@ -904,8 +903,7 @@ static int fpc1020_probe(struct platform_device *pdev)
 
 	//rc = hw_reset(fpc1020);
 
-	/* Enable wakeup source so screen-off/Doze touches hold ttw_wl and wake fast. */
-	atomic_set(&fpc1020->wakeup_enabled, 1);
+	/* PDC/TLMM wakeup handled via enable_irq_wake on Linux 6.1 */
 
 	dev_info(dev, "%s: ok\n", __func__);
 

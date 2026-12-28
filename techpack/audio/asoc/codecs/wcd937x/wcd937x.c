@@ -334,6 +334,10 @@ static int wcd937x_tx_connect_port(struct snd_soc_component *component,
 	else
 		ret = swr_disconnect_port(wcd937x->tx_swr_dev, &port_id,
 					num_port, &ch_mask, &port_type);
+	dev_info(component->dev,
+		 "%s: slv_pt=%u en=%u port=%u ch_mask=0x%x ch_rate=%u num_ch=%u pt=%u ret=%d\n",
+		 __func__, slv_port_type, enable, port_id, ch_mask, ch_rate,
+		 num_ch, port_type, ret);
 	return ret;
 
 }
