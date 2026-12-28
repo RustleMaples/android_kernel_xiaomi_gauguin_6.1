@@ -128,6 +128,9 @@
 		qcom,sde-csc-type = "csc-10bit";
 		qcom,sde-qseed-type = "qseedv3lite";
 		qcom,sde-sspp-qseed-off = <0xa00>;
+		qcom,sde-sspp-linewidth = <2160>;
+		qcom,sde-vig-sspp-linewidth = <4096>;
+		qcom,sde-scaling-linewidth = <2560>;
 		qcom,sde-mixer-linewidth = <2560>;
 		qcom,sde-wb-linewidth = <1920>;
 		qcom,sde-mixer-blendstages = <0x7>;

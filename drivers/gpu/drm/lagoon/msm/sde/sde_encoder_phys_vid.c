@@ -1399,7 +1399,7 @@ static int sde_encoder_phys_vid_wait_for_active(
 	struct drm_display_mode mode;
 	struct sde_encoder_phys_vid *vid_enc;
 	u32 ln_cnt, min_ln_cnt, active_lns_cnt;
-	u32 retry = MAX_POLL_CNT;
+	u32 retry = MAX_POLL_CNT * 3; /* cover VFP-DFPS 60Hz blanking (~8.3ms) */
 
 	vid_enc =  to_sde_encoder_phys_vid(phys_enc);
 
@@ -1426,11 +1426,17 @@ static int sde_encoder_phys_vid_wait_for_active(
 			return 0;
 		}
 
-		SDE_ERROR_VIDENC(vid_enc, "line count is less. line_cnt = %d\n", ln_cnt);
-		udelay(POLL_TIME_USEC_FOR_LN_CNT);
+		SDE_DEBUG_VIDENC(vid_enc, "line count is less. line_cnt = %d\n", ln_cnt);
+		if (preemptible())
+			usleep_range(POLL_TIME_USEC_FOR_LN_CNT,
+				     POLL_TIME_USEC_FOR_LN_CNT + 100);
+		else
+			udelay(POLL_TIME_USEC_FOR_LN_CNT);
 		retry--;
 	}
 
+	SDE_ERROR_VIDENC(vid_enc, "wait_for_active timeout. line_cnt=%d min=%d active=%d vtotal=%d\n",
+			 ln_cnt, min_ln_cnt, active_lns_cnt, mode.vtotal);
 	return -EINVAL;
 }
 
