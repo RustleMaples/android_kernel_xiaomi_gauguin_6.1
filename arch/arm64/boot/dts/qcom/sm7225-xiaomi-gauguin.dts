@@ -803,6 +803,25 @@
 				reg = <0xb100 0x100>;
 			};
 		};
+
+		pm7250b_gpios: gpios@c000 {
+			compatible = "qcom,pm7250b-gpio", "qcom,spmi-gpio";
+			reg = <0xc000>;
+			gpio-controller;
+			gpio-ranges = <&pm7250b_gpios 0 0 12>;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+
+			smb_stat_default: smb-stat-state {
+				pins = "gpio6";
+				function = PMIC_GPIO_FUNC_NORMAL;
+				input-enable;
+				bias-pull-up;
+				qcom,pull-up-strength = <PMIC_GPIO_PULL_UP_30>;
+				power-source = <0>;
+			};
+		};
 	};
 };
 
@@ -2127,6 +2146,8 @@
 		interrupt-parent = <&spmi_bus>;
 		interrupts = <0x2 0xc5 0x0 IRQ_TYPE_LEVEL_LOW>;
 		interrupt-names = "smb1396";
+		pinctrl-names = "default";
+		pinctrl-0 = <&smb_stat_default>;
 		qcom,periph-map = <0x6 0x26 0x27>;
 		qcom,enable-toggle-stat;
 		status = "okay";

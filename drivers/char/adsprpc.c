@@ -3559,8 +3559,13 @@ static int fastrpc_mmap_remove_pdr(struct fastrpc_file *fl)
 	if (err)
 		goto bail;
 	if (!me->channel[cid].spd[session].ispdup) {
-		err = -ENOTCONN;
-		goto bail;
+		if (!me->channel[cid].spd[session].pdrhandle &&
+		    me->channel[cid].subsystemstate == SUBSYSTEM_UP) {
+			me->channel[cid].spd[session].ispdup = 1;
+		} else {
+			err = -ENOTCONN;
+			goto bail;
+		}
 	}
 	if (me->channel[cid].spd[session].pdrcount !=
 		me->channel[cid].spd[session].prevpdrcount) {
