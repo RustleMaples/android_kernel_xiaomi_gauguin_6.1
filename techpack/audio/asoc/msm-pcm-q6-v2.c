@@ -2797,16 +2797,14 @@ static int msm_pcm_add_controls(struct snd_soc_pcm_runtime *rtd)
 {
 	int ret = 0;
 
-	pr_info("GAUGUIN_AUD: q6_add_ctls step=chmap\n");
+	pr_debug("%s\n", __func__);
 	ret = msm_pcm_add_chmap_controls(rtd);
 	if (ret)
 		pr_err("%s: pcm add controls failed:%d\n", __func__, ret);
-	pr_info("GAUGUIN_AUD: q6_add_ctls step=app_type\n");
 	ret = msm_pcm_add_app_type_controls(rtd);
 	if (ret)
 		pr_err("%s: pcm add app type controls failed:%d\n",
 			__func__, ret);
-	pr_info("GAUGUIN_AUD: q6_add_ctls step=chmixer\n");
 	ret = msm_pcm_add_channel_mixer_controls(rtd);
 	if (ret)
 		pr_err("%s: pcm add channel mixer controls failed:%d\n",
@@ -2819,50 +2817,38 @@ static int msm_asoc_pcm_new(struct snd_soc_pcm_runtime *rtd)
 	struct snd_card *card = rtd->card->snd_card;
 	int ret = 0;
 
-	pr_info("GAUGUIN_AUD: q6_pcm_new enter link=%s id=%d dev=%d\n",
-		rtd->dai_link ? rtd->dai_link->name : "NULL",
-		rtd->dai_link ? rtd->dai_link->id : -1,
-		rtd->pcm ? rtd->pcm->device : -1);
-
 	if (!card->dev->coherent_dma_mask)
 		card->dev->coherent_dma_mask = DMA_BIT_MASK(32);
 
-	pr_info("GAUGUIN_AUD: q6_pcm_new step=controls\n");
 	ret = msm_pcm_add_controls(rtd);
 	if (ret) {
 		pr_err("%s, kctl add failed:%d\n", __func__, ret);
 		return ret;
 	}
 
-	pr_info("GAUGUIN_AUD: q6_pcm_new step=vol_pb\n");
 	ret = msm_pcm_add_volume_control(rtd, SNDRV_PCM_STREAM_PLAYBACK);
 	if (ret)
 		pr_err("%s: Could not add pcm Volume Control %d\n",
 			__func__, ret);
-	pr_info("GAUGUIN_AUD: q6_pcm_new step=vol_cap\n");
 	ret = msm_pcm_add_volume_control(rtd, SNDRV_PCM_STREAM_CAPTURE);
 	if (ret)
 		pr_err("%s: Could not add pcm Volume Control %d\n",
 			__func__, ret);
-	pr_info("GAUGUIN_AUD: q6_pcm_new step=compress\n");
 	ret = msm_pcm_add_compress_control(rtd);
 	if (ret)
 		pr_err("%s: Could not add pcm Compress Control %d\n",
 			__func__, ret);
 
-	pr_info("GAUGUIN_AUD: q6_pcm_new step=adsp_cmd\n");
 	ret = msm_pcm_add_audio_adsp_stream_cmd_control(rtd);
 	if (ret)
 		pr_err("%s: Could not add pcm ADSP Stream Cmd Control\n",
 			__func__);
 
-	pr_info("GAUGUIN_AUD: q6_pcm_new step=adsp_cb\n");
 	ret = msm_pcm_add_audio_adsp_stream_callback_control(rtd);
 	if (ret)
 		pr_err("%s: Could not add pcm ADSP Stream Callback Control\n",
 			__func__);
 
-	pr_info("GAUGUIN_AUD: q6_pcm_new done ret=%d\n", ret);
 	return ret;
 }
 

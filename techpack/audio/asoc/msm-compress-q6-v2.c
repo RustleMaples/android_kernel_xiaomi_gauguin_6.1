@@ -5470,10 +5470,6 @@ static int msm_compr_new(struct snd_soc_pcm_runtime *rtd)
 {
 	int rc;
 
-	pr_info("GAUGUIN_AUD: compr_new enter link=%s dev=%d\n",
-		rtd->dai_link ? rtd->dai_link->name : "NULL",
-		rtd->pcm ? rtd->pcm->device : -1);
-
 	rc = msm_compr_add_volume_control(rtd);
 	if (rc)
 		pr_err("%s: Could not add Compr Volume Control\n", __func__);

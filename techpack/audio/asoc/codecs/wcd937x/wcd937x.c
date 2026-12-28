@@ -1832,8 +1832,8 @@ static int __wcd937x_codec_enable_micbias(struct snd_soc_dapm_widget *w,
 			snd_soc_dapm_to_component(w->dapm);
 	int micb_num;
 
-	dev_info(component->dev, "GAUGUIN_AUD: wcd937x micb_pullup wname=%s event=%d\n",
-		 w->name, event);
+	dev_dbg(component->dev, "%s: wname: %s, event: %d\n",
+		__func__, w->name, event);
 
 	if (strnstr(w->name, "MIC BIAS1", sizeof("MIC BIAS1")))
 		micb_num = MIC_BIAS_1;
@@ -1876,8 +1876,8 @@ static int __wcd937x_codec_enable_micbias_pullup(struct snd_soc_dapm_widget *w,
 			snd_soc_dapm_to_component(w->dapm);
 	int micb_num;
 
-	dev_info(component->dev, "GAUGUIN_AUD: wcd937x micb_pullup wname=%s event=%d\n",
-		 w->name, event);
+	dev_dbg(component->dev, "%s: wname: %s, event: %d\n",
+		__func__, w->name, event);
 
 	if (strnstr(w->name, "VA MIC BIAS1", sizeof("VA MIC BIAS1")))
 		micb_num = MIC_BIAS_1;
@@ -2751,7 +2751,7 @@ static int wcd937x_soc_codec_probe(struct snd_soc_component *component)
 
 	ret = wcd937x_mbhc_init(&wcd937x->mbhc, component, wcd937x->fw_data);
 	if (ret) {
-		pr_err("GAUGUIN_AUD: wcd937x_mbhc_init failed ret=%d\n", ret);
+		pr_err("%s: mbhc initialization failed\n", __func__);
 		goto err_hwdep;
 	}
 	snd_soc_dapm_ignore_suspend(dapm, "AMIC1");

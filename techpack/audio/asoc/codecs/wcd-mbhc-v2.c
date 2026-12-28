@@ -1838,7 +1838,7 @@ int wcd_mbhc_init(struct wcd_mbhc *mbhc, struct snd_soc_component *component,
 					    "Headset Jack", WCD_MBHC_JACK_MASK,
 					    &mbhc->headset_jack, NULL, 0);
 		if (ret) {
-			pr_err("GAUGUIN_AUD: Failed to create Headset Jack ret=%d\n", ret);
+			pr_err("Failed to create Headset Jack ret=%d\n", ret);
 			return ret;
 		}
 
@@ -1847,7 +1847,7 @@ int wcd_mbhc_init(struct wcd_mbhc *mbhc, struct snd_soc_component *component,
 					    WCD_MBHC_JACK_BUTTON_MASK,
 					    &mbhc->button_jack, NULL, 0);
 		if (ret) {
-			pr_err("GAUGUIN_AUD: Failed to create Button Jack ret=%d\n", ret);
+			pr_err("Failed to create Button Jack ret=%d\n", ret);
 			return ret;
 		}
 
@@ -1909,7 +1909,7 @@ int wcd_mbhc_init(struct wcd_mbhc *mbhc, struct snd_soc_component *component,
 				wcd_mbhc_mech_plug_detect_irq,
 				"mbhc sw intr", mbhc);
 	if (ret) {
-		pr_err("GAUGUIN_AUD: %s Failed to request irq %d, ret = %d\n", __func__,
+		pr_err("%s Failed to request irq %d, ret = %d\n", __func__,
 		       mbhc->intr_ids->mbhc_sw_intr, ret);
 		goto err_mbhc_sw_irq;
 	}
@@ -1919,7 +1919,7 @@ int wcd_mbhc_init(struct wcd_mbhc *mbhc, struct snd_soc_component *component,
 					 wcd_mbhc_btn_press_handler,
 					 "Button Press detect", mbhc);
 	if (ret) {
-		pr_err("GAUGUIN_AUD: %s Failed to request btn_press irq %d ret=%d\n", __func__,
+		pr_err("%s Failed to request btn_press irq %d ret=%d\n", __func__,
 		       mbhc->intr_ids->mbhc_btn_press_intr, ret);
 		goto err_btn_press_irq;
 	}
@@ -1929,7 +1929,7 @@ int wcd_mbhc_init(struct wcd_mbhc *mbhc, struct snd_soc_component *component,
 					 wcd_mbhc_release_handler,
 					 "Button Release detect", mbhc);
 	if (ret) {
-		pr_err("GAUGUIN_AUD: %s Failed to request btn_release irq %d ret=%d\n", __func__,
+		pr_err("%s Failed to request btn_release irq %d ret=%d\n", __func__,
 			mbhc->intr_ids->mbhc_btn_release_intr, ret);
 		goto err_btn_release_irq;
 	}
@@ -1939,7 +1939,7 @@ int wcd_mbhc_init(struct wcd_mbhc *mbhc, struct snd_soc_component *component,
 					 mbhc->mbhc_fn->wcd_mbhc_hs_ins_irq,
 					 "Elect Insert", mbhc);
 	if (ret) {
-		pr_err("GAUGUIN_AUD: %s Failed to request hs_ins irq %d ret=%d\n", __func__,
+		pr_err("%s Failed to request hs_ins irq %d ret=%d\n", __func__,
 		       mbhc->intr_ids->mbhc_hs_ins_intr, ret);
 		goto err_mbhc_hs_ins_irq;
 	}
@@ -1952,7 +1952,7 @@ int wcd_mbhc_init(struct wcd_mbhc *mbhc, struct snd_soc_component *component,
 					 mbhc->mbhc_fn->wcd_mbhc_hs_rem_irq,
 					 "Elect Remove", mbhc);
 	if (ret) {
-		pr_err("GAUGUIN_AUD: %s Failed to request hs_rem irq %d ret=%d\n", __func__,
+		pr_err("%s Failed to request hs_rem irq %d ret=%d\n", __func__,
 		       mbhc->intr_ids->mbhc_hs_rem_intr, ret);
 		goto err_mbhc_hs_rem_irq;
 	}
@@ -1965,7 +1965,7 @@ int wcd_mbhc_init(struct wcd_mbhc *mbhc, struct snd_soc_component *component,
 				wcd_mbhc_hphl_ocp_irq, "HPH_L OCP detect",
 				mbhc);
 	if (ret) {
-		pr_err("GAUGUIN_AUD: %s Failed to request hphl_ocp irq %d ret=%d\n", __func__,
+		pr_err("%s Failed to request hphl_ocp irq %d ret=%d\n", __func__,
 		       mbhc->intr_ids->hph_left_ocp, ret);
 		goto err_hphl_ocp_irq;
 	}
@@ -1975,7 +1975,7 @@ int wcd_mbhc_init(struct wcd_mbhc *mbhc, struct snd_soc_component *component,
 				wcd_mbhc_hphr_ocp_irq, "HPH_R OCP detect",
 				mbhc);
 	if (ret) {
-		pr_err("GAUGUIN_AUD: %s Failed to request hphr_ocp irq %d ret=%d\n", __func__,
+		pr_err("%s Failed to request hphr_ocp irq %d ret=%d\n", __func__,
 		       mbhc->intr_ids->hph_right_ocp, ret);
 		goto err_hphr_ocp_irq;
 	}

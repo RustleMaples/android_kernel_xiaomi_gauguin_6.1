@@ -1311,8 +1311,6 @@ static int va_macro_enable_micbias(struct snd_soc_dapm_widget *w,
 			"%s:regulator not provided in dtsi\n", __func__);
 		return -EINVAL;
 	}
-	dev_info(va_dev, "GAUGUIN_AUD: va_macro_enable_micbias wname=%s event=%d\n",
-		 w->name, event);
 	switch (event) {
 	case SND_SOC_DAPM_PRE_PMU:
 		if (va_priv->micb_users++ > 0)

@@ -3308,10 +3308,6 @@ static int msm_asoc_lsm_new(struct snd_soc_pcm_runtime *rtd)
 	struct snd_card *card = rtd->card->snd_card;
 	int ret = 0;
 
-	pr_info("GAUGUIN_AUD: lsm_new enter link=%s dev=%d\n",
-		rtd->dai_link ? rtd->dai_link->name : "NULL",
-		rtd->pcm ? rtd->pcm->device : -1);
-
 	if (!card->dev->coherent_dma_mask)
 		card->dev->coherent_dma_mask = DMA_BIT_MASK(32);
 
@@ -3319,7 +3315,6 @@ static int msm_asoc_lsm_new(struct snd_soc_pcm_runtime *rtd)
 	if (ret)
 		pr_err("%s, kctl add failed:%d\n", __func__, ret);
 
-	pr_info("GAUGUIN_AUD: lsm_new done ret=%d\n", ret);
 	return ret;
 }
 

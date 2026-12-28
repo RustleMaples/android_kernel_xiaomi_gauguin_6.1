@@ -3005,10 +3005,8 @@ static int cs35l41_component_probe(struct snd_soc_component *component)
 
 	component->regmap = cs35l41->regmap;
 
-	dev_info(cs35l41->dev, "GAUGUIN_AUD: cs35l41_component_probe enter\n");
 	cs35l41_set_pdata(cs35l41);
 	ret = regmap_read(cs35l41->regmap, CS35L41_DEVID_OTP, &devid_otp);
-	dev_info(cs35l41->dev, "GAUGUIN_AUD: cs35l41 DEVID_OTP=0x%x ret=%d\n", devid_otp, ret);
 	if (ret < 0) {
 		dev_err(cs35l41->dev, "Read DEVID OTP failed\n");
 		ret = -EINVAL;
@@ -3721,10 +3719,8 @@ static int cs35l41_restore(struct cs35l41_private *cs35l41)
 	dev_dbg(cs35l41->dev, "Restored CS35L41 (%x), Revision: %02X\n",
 		regid, reg_revid);
 
-	dev_info(cs35l41->dev, "GAUGUIN_AUD: cs35l41_component_probe enter\n");
 	cs35l41_set_pdata(cs35l41);
 	ret = regmap_read(cs35l41->regmap, CS35L41_DEVID_OTP, &devid_otp);
-	dev_info(cs35l41->dev, "GAUGUIN_AUD: cs35l41 DEVID_OTP=0x%x ret=%d\n", devid_otp, ret);
 	if (ret < 0) {
 		dev_err(cs35l41->dev, "Read DEVID OTP failed\n");
 		return -EINVAL;

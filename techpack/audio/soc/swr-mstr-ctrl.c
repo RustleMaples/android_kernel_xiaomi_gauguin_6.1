@@ -1480,8 +1480,10 @@ static int swrm_slvdev_datapath_control(struct swr_master *master, bool enable)
 		if (!swrm_is_port_en(master)) {
 			dev_dbg(&master->dev, "%s: pm_runtime auto suspend triggered\n",
 				__func__);
-			pm_runtime_mark_last_busy(swrm->dev);
-			pm_runtime_put_autosuspend(swrm->dev);
+			if (atomic_read(&swrm->dev->power.usage_count) > 0) {
+				pm_runtime_mark_last_busy(swrm->dev);
+				pm_runtime_put_autosuspend(swrm->dev);
+			}
 		}
 		goto exit;
 	}
@@ -1577,8 +1579,10 @@ static int swrm_slvdev_datapath_control(struct swr_master *master, bool enable)
 	if (!swrm_is_port_en(master)) {
 		dev_dbg(&master->dev, "%s: pm_runtime auto suspend triggered\n",
 			__func__);
-		pm_runtime_mark_last_busy(swrm->dev);
-		pm_runtime_put_autosuspend(swrm->dev);
+		if (atomic_read(&swrm->dev->power.usage_count) > 0) {
+			pm_runtime_mark_last_busy(swrm->dev);
+			pm_runtime_put_autosuspend(swrm->dev);
+		}
 	}
 exit:
 	mutex_unlock(&swrm->mlock);

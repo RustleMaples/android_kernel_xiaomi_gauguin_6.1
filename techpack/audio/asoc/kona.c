@@ -5789,7 +5789,6 @@ static int msm_int_audrx_init(struct snd_soc_pcm_runtime *rtd)
 			__func__);
 		return ret;
 	}
-	pr_info("GAUGUIN_AUD: msm_int_audrx_init enter\n");
 
 	dapm = snd_soc_component_get_dapm(component);
 
@@ -5888,7 +5887,6 @@ static int msm_int_audrx_init(struct snd_soc_pcm_runtime *rtd)
 		}
 	}
 
-	pr_info("GAUGUIN_AUD: msm_int_audrx_init before port_map is_wcd937x=%d\n", is_wcd937x_used);
 	if (is_wcd937x_used) {
 		bolero_set_port_map(component,
 				    ARRAY_SIZE(sm_port_map_wcd937x),
@@ -5909,10 +5907,8 @@ static int msm_int_audrx_init(struct snd_soc_pcm_runtime *rtd)
 	(void)entry;
 	if (pdata->codec_root)
 		bolero_info_create_codec_entry(pdata->codec_root, component);
-	pr_info("GAUGUIN_AUD: msm_int_audrx_init before wake_irq\n");
 	bolero_register_wake_irq(component, false);
 	codec_reg_done = true;
-	pr_info("GAUGUIN_AUD: msm_int_audrx_init done\n");
 	return 0;
 err:
 	return ret;
@@ -8406,7 +8402,7 @@ static int msm_aux_codec_init(struct snd_soc_component *component)
 	(void)card;
 	(void)entry;
 	pdata = snd_soc_card_get_drvdata(component->card);
-	pr_info("GAUGUIN_AUD: msm_aux_codec_init enter drv=%s\n", component->driver->name);
+	pr_debug("%s: enter drv=%s\n", __func__, component->driver->name);
 	if (!strncmp(component->driver->name, "wcd937x", 7)) {
 		if (pdata->codec_root)
 			wcd937x_info_create_codec_entry(pdata->codec_root, component);
@@ -8439,12 +8435,10 @@ mbhc_cfg_cal:
 	if (!mbhc_calibration)
 		return -ENOMEM;
 	wcd_mbhc_cfg.calibration = mbhc_calibration;
-	pr_info("GAUGUIN_AUD: msm_aux_codec_init before mbhc\n");
 	if (!strncmp(component->driver->name, "wcd937x", 7))
 		ret = wcd937x_mbhc_hs_detect(component, &wcd_mbhc_cfg);
 	else
 		ret = wcd938x_mbhc_hs_detect(component, &wcd_mbhc_cfg);
-	pr_info("GAUGUIN_AUD: msm_aux_codec_init mbhc ret=%d\n", ret);
 	if (ret) {
 		dev_err(component->dev, "%s: mbhc hs detect failed, err:%d\n",
 			__func__, ret);
@@ -8972,22 +8966,6 @@ static void parse_cps_configuration(struct platform_device *pdev,
 	}
 }
 
-static int g61_aud_probe_cnt;
-static int g61_aud_reg_ret = -999;
-static int g61_aud_aux_ret = -999;
-static int g61_aud_pop_ret = -999;
-static const char *g61_aud_stage = "init";
-
-static ssize_t g61_aud_status_show(struct device *dev,
-				   struct device_attribute *attr, char *buf)
-{
-	return scnprintf(buf, PAGE_SIZE,
-			 "probe_cnt=%d stage=%s pop_ret=%d aux_ret=%d reg_ret=%d codec_reg_done=%d\n",
-			 g61_aud_probe_cnt, g61_aud_stage, g61_aud_pop_ret,
-			 g61_aud_aux_ret, g61_aud_reg_ret, codec_reg_done);
-}
-static DEVICE_ATTR_RO(g61_aud_status);
-
 static int msm_asoc_machine_probe(struct platform_device *pdev)
 {
 	struct snd_soc_card *card = NULL;
@@ -8996,10 +8974,6 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
 	int ret = 0;
 	uint index = 0;
 	struct clk *lpass_audio_hw_vote = NULL;
-
-	if (!g61_aud_probe_cnt++)
-		device_create_file(&pdev->dev, &dev_attr_g61_aud_status);
-	g61_aud_stage = "enter";
 
 	if (!pdev->dev.of_node) {
 		dev_err(&pdev->dev, "%s: No platform supplied from device tree\n", __func__);
@@ -9041,27 +9015,16 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
 	}
 
 	ret = msm_populate_dai_link_component_of_node(card);
-	g61_aud_pop_ret = ret;
 	if (ret) {
-		g61_aud_stage = "populate_fail";
 		ret = -EPROBE_DEFER;
 		goto err;
 	}
 
 	ret = msm_init_aux_dev(pdev, card);
-	g61_aud_aux_ret = ret;
-	if (ret) {
-		g61_aud_stage = "aux_fail";
+	if (ret)
 		goto err;
-	}
 
-	g61_aud_stage = "register_card";
-	dev_info(&pdev->dev, "GAUGUIN_AUD: calling devm_snd_soc_register_card(%s, %d links, %d aux)\n",
-		 card->name, card->num_links, card->num_aux_devs);
 	ret = devm_snd_soc_register_card(&pdev->dev, card);
-	g61_aud_reg_ret = ret;
-	g61_aud_stage = "register_done";
-	dev_info(&pdev->dev, "GAUGUIN_AUD: devm_snd_soc_register_card ret=%d\n", ret);
 	if (ret == -EPROBE_DEFER) {
 		if (codec_reg_done)
 			ret = -EINVAL;

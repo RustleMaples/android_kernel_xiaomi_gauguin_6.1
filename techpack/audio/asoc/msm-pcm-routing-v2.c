@@ -31735,14 +31735,7 @@ static int msm_routing_probe(struct snd_soc_component *component)
 
 int msm_routing_pcm_new(struct snd_soc_pcm_runtime *runtime)
 {
-	int ret;
-
-	pr_info("GAUGUIN_AUD: routing_pcm_new enter link=%s dev=%d\n",
-		runtime->dai_link ? runtime->dai_link->name : "NULL",
-		runtime->pcm ? runtime->pcm->device : -1);
-	ret = msm_pcm_routing_hwdep_new(runtime, msm_bedais);
-	pr_info("GAUGUIN_AUD: routing_pcm_new done ret=%d\n", ret);
-	return ret;
+	return msm_pcm_routing_hwdep_new(runtime, msm_bedais);
 }
 
 void msm_routing_pcm_free(struct snd_pcm *pcm)
@@ -31773,9 +31766,24 @@ static void _g61_msm_routing_pcm_destruct(struct snd_soc_component *c,
 	msm_routing_pcm_free(pcm);
 }
 
+/* Virtual routing component has no hardware registers; silence 6.1 -EIO spam. */
+static unsigned int msm_routing_reg_read(struct snd_soc_component *component,
+					 unsigned int reg)
+{
+	return 0;
+}
+
+static int msm_routing_reg_write(struct snd_soc_component *component,
+				 unsigned int reg, unsigned int val)
+{
+	return 0;
+}
+
 static struct snd_soc_component_driver msm_soc_routing_component = {
 	.name		= DRV_NAME,
 	.probe		= msm_routing_probe,
+	.read		= msm_routing_reg_read,
+	.write		= msm_routing_reg_write,
 	.pcm_destruct	= _g61_msm_routing_pcm_destruct,
 	.hw_params	= _g61_msm_routing_pcm_ops_hw_params,
 	.close	= _g61_msm_routing_pcm_ops_close,
