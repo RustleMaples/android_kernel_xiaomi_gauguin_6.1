@@ -849,10 +849,8 @@ int get_gauge_fastcharg_mode(struct step_chg_info *chip)
 	}
 
 	psy_fg = power_supply_get_by_name("bq28z610");
-	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("chip is err or null\n");
-		return rc;
-	}
+	if (IS_ERR_OR_NULL(psy_fg))
+		return 0;
 
 	rc = power_supply_get_property(psy_fg, POWER_SUPPLY_PROP_CURRENT_BOOT, &val);
 	if (rc < 0) {
@@ -875,10 +873,8 @@ int set_gauge_fastcharg_mode(struct step_chg_info *chip, bool enable)
 	}
 
 	psy_fg = power_supply_get_by_name("bq28z610");
-	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("chip is err or null\n");
-		return rc;
-	}
+	if (IS_ERR_OR_NULL(psy_fg))
+		return 0;
 
 	val.intval = !!enable;
 	rc = power_supply_set_property(psy_fg, POWER_SUPPLY_PROP_CURRENT_BOOT, &val);
@@ -950,10 +946,8 @@ static int jeita_get_gauge_cv(struct step_chg_info *chip)
 	}
 
 	psy_fg = power_supply_get_by_name("bq28z610");
-	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("bq28z610 is err or null\n");
-		return rc;
-	}
+	if (IS_ERR_OR_NULL(psy_fg))
+		return min(chip->targer_fv_uv, FFC_FV_MAX_VOLTAGE);
 
 	rc = power_supply_get_property(psy_fg, POWER_SUPPLY_PROP_VOLTAGE_MAX, &val);
 	if (rc < 0) {
@@ -983,10 +977,8 @@ static int jeita_set_gauge_cv(struct step_chg_info *chip, int cv)
 	}
 
 	psy_fg = power_supply_get_by_name("bq28z610");
-	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("bq28z610 is err or null\n");
-		return rc;
-	}
+	if (IS_ERR_OR_NULL(psy_fg))
+		return 0;
 
 	rc = power_supply_set_property(psy_fg, POWER_SUPPLY_PROP_VOLTAGE_MAX, &val);
 	if (rc < 0) {
@@ -1010,10 +1002,8 @@ static int jeita_get_gauge_iterm(struct step_chg_info *chip)
 	}
 
 	psy_fg = power_supply_get_by_name("bq28z610");
-	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("bq28z610 is err or null\n");
-		return rc;
-	}
+	if (IS_ERR_OR_NULL(psy_fg))
+		return ERR_CHG_TERM_CURRENT * (-1000);
 
 	rc = power_supply_get_property(psy_fg, POWER_SUPPLY_PROP_CHARGE_TERM_CURRENT, &val);
 	if (rc < 0) {
@@ -1043,10 +1033,8 @@ static int jeita_set_gauge_iterm(struct step_chg_info *chip, int iterm)
 	}
 
 	psy_fg = power_supply_get_by_name("bq28z610");
-	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("bq28z610 is err or null\n");
-		return rc;
-	}
+	if (IS_ERR_OR_NULL(psy_fg))
+		return 0;
 
 	rc = power_supply_set_property(psy_fg, POWER_SUPPLY_PROP_CHARGE_TERM_CURRENT, &val);
 	if (rc < 0) {
@@ -1071,8 +1059,10 @@ static int jeita_get_gauge_rsoc(struct step_chg_info *chip)
 
 	psy_fg = power_supply_get_by_name("bq28z610");
 	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("bq28z610 is err or null\n");
-		return rc;
+		if (is_batt_available(chip) &&
+		    !power_supply_get_property(chip->batt_psy, POWER_SUPPLY_PROP_CAPACITY, &val))
+			return val.intval;
+		return 0;
 	}
 
 	rc = power_supply_get_property(psy_fg, POWER_SUPPLY_PROP_CAPACITY_ALERT_MAX, &val);
@@ -1096,10 +1086,8 @@ static int jeita_get_gauge_cis(struct step_chg_info *chip)
 	}
 
 	psy_fg = power_supply_get_by_name("bq28z610");
-	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("bq28z610 is err or null\n");
-		return rc;
-	}
+	if (IS_ERR_OR_NULL(psy_fg))
+		return 0;
 
 	rc = power_supply_get_property(psy_fg, POWER_SUPPLY_PROP_TEMP_AMBIENT_ALERT_MIN, &val);
 	if (rc < 0) {
@@ -1123,8 +1111,10 @@ static int jeita_get_gauge_vbat(struct step_chg_info *chip)
 
 	psy_fg = power_supply_get_by_name("bq28z610");
 	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("bq28z610 is err or null\n");
-		return rc;
+		if (is_batt_available(chip) &&
+		    !power_supply_get_property(chip->batt_psy, POWER_SUPPLY_PROP_VOLTAGE_NOW, &val))
+			return val.intval;
+		return 0;
 	}
 
 	rc = power_supply_get_property(psy_fg, POWER_SUPPLY_PROP_VOLTAGE_NOW, &val);
@@ -1149,8 +1139,10 @@ static int jeita_get_gauge_ibat(struct step_chg_info *chip)
 
 	psy_fg = power_supply_get_by_name("bq28z610");
 	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("bq28z610 is err or null\n");
-		return rc;
+		if (is_batt_available(chip) &&
+		    !power_supply_get_property(chip->batt_psy, POWER_SUPPLY_PROP_CURRENT_NOW, &val))
+			return val.intval;
+		return 0;
 	}
 
 	rc = power_supply_get_property(psy_fg, POWER_SUPPLY_PROP_CURRENT_NOW, &val);
@@ -1233,10 +1225,8 @@ int set_fg_full(struct step_chg_info *chip)
 	}
 
 	psy_fg = power_supply_get_by_name("bq28z610");
-	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("chip is err or null\n");
-		return rc;
-	}
+	if (IS_ERR_OR_NULL(psy_fg))
+		return 0;
 
 	rc = power_supply_set_property(psy_fg, POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD, &val);
 	if (rc < 0) {
@@ -1761,10 +1751,8 @@ static int config_chg_term_current(struct step_chg_info *chip, int fastcharge_mo
 	union power_supply_propval pval = {0, };
 
 	psy_fg = power_supply_get_by_name("bq28z610");
-	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("%s: get fg psy failed\n", __func__);
+	if (IS_ERR_OR_NULL(psy_fg))
 		return iterm;
-	}
 
 	gm = power_supply_get_drvdata(psy_fg);
 	if (IS_ERR_OR_NULL(gm)){
@@ -2274,6 +2262,8 @@ set_jeita_fv:
 			vote(chip->fv_votable, JEITA_VOTER, false, 0);
 			vote(chip->fv_votable, BATT_PROFILE_VOTER, false, 0);
 		}
+		if (chip->final_fv_uv > FFC_FV_MAX_VOLTAGE)
+			chip->final_fv_uv = FFC_FV_MAX_VOLTAGE;
 		vote(chip->fv_votable, JEITA_VOTER, chip->final_fv_uv ? true : false, chip->final_fv_uv);
 	} else {
 		pr_err("fv votable is null, don't set fv vote\n");
@@ -2335,10 +2325,8 @@ static void handle_irregular_battery(void)
 	}
 
 	psy_fg = power_supply_get_by_name("bq28z610");
-	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("get fg psy failed\n");
+	if (IS_ERR_OR_NULL(psy_fg))
 		return;
-	}
 
 	bq = power_supply_get_drvdata(psy_fg);
 	if (IS_ERR_OR_NULL(bq)) {

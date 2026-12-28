@@ -34,7 +34,7 @@
 #define SIN_ATL_FFC_HIGH_TEMP_CHG_TERM_CURRENT  -1450
 #define DBL_SWD_FFC_HIGH_TEMP_CHG_TERM_CURRENT  -1700
 #define DBL_ATL_FFC_HIGH_TEMP_CHG_TERM_CURRENT  -2050
-#define ERR_CHG_TERM_CURRENT                    -2680 //mA
+#define ERR_CHG_TERM_CURRENT                    -220 //mA
 
 #define BATT_ID_SIN_COS				1
 #define BATT_ID_SIN_NVT				2
@@ -47,8 +47,8 @@
 #define WAIT_BATT_ID_READY_MS             200
 #define BATT_LOWTEMP_CURRENT              687000
 #define BATT_UNVERIFED_CURRENT            3600000  //uA
-#define FFC_FV_MAX_VOLTAGE                4780000  //uV
-#define NORMAL_FV_MAX_VOLTAGE             4560000  //uV
+#define FFC_FV_MAX_VOLTAGE                4470000  //uV
+#define NORMAL_FV_MAX_VOLTAGE             4470000  //uV
 #define FFC_FV_LIMIT_VOLTAGE              4230000  //uV
 #define FFC_FV_FALL_HYS                   10000    //uV
 #define FFC_FV_RISE_HYS                   10000    //uV

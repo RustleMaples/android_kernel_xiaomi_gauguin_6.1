@@ -656,6 +656,83 @@ static int qg_process_rt_fifo(struct qpnp_qg *chip)
 	return rc;
 }
 
+
+/*
+ * In-kernel OCV/SOC fallback for ROMs that do not run a /dev/qg daemon.
+ * Steps aside automatically whenever userspace opens /dev/qg.
+ */
+static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
+{
+	int rc, vbat_uv = 0, ibat_ua = 0, batt_temp = 250;
+	int rbat_mohm, old_soc, new_soc;
+	s64 ocv_calc;
+	u32 ocv_est_uv, target_soc = 0;
+
+	if (chip->qg_device_open || chip->battery_missing || !chip->profile_loaded)
+		return;
+
+	rc = qg_get_battery_voltage(chip, &vbat_uv);
+	if (rc < 0 || vbat_uv < 2500000 || vbat_uv > 4800000)
+		return;
+
+	rc = qg_get_battery_current(chip, &ibat_ua);
+	if (rc < 0)
+		ibat_ua = 0;
+
+	rc = qg_get_battery_temp(chip, &batt_temp);
+	if (rc < 0)
+		batt_temp = 250;
+
+	rbat_mohm = (chip->esr_actual > 0 && chip->esr_actual < 500) ?
+		chip->esr_actual : 120;
+	/* qpnp-qg convention: ibat_ua > 0 discharging, < 0 charging */
+	ocv_calc = (s64)vbat_uv + div_s64((s64)ibat_ua * rbat_mohm, 1000);
+	ocv_est_uv = (u32)CAP(3000000LL, 4470000LL, ocv_calc);
+
+	rc = lookup_soc_ocv(&target_soc, ocv_est_uv, batt_temp, ibat_ua < 0);
+	if (rc < 0)
+		return;
+
+	mutex_lock(&chip->soc_lock);
+	old_soc = chip->msoc;
+	if (old_soc < 0 || old_soc > 100 || abs((int)target_soc - old_soc) >= 15)
+		new_soc = (int)target_soc;
+	else if ((int)target_soc > old_soc)
+		new_soc = min((int)target_soc, old_soc + 2);
+	else if ((int)target_soc < old_soc)
+		new_soc = max((int)target_soc, old_soc - 2);
+	else
+		new_soc = old_soc;
+
+	if (chip->charge_done && new_soc >= 95)
+		new_soc = 100;
+
+	chip->msoc = new_soc;
+	chip->catch_up_soc = new_soc;
+	chip->last_adj_ssoc = new_soc;
+	chip->batt_soc = new_soc;
+	chip->sys_soc = new_soc * 100;
+	chip->cc_soc = new_soc * 100;
+	chip->sdam_data[SDAM_SOC] = new_soc;
+	chip->sdam_data[SDAM_OCV_UV] = ocv_est_uv;
+	chip->sdam_data[SDAM_RBAT_MOHM] = rbat_mohm;
+	chip->sdam_data[SDAM_VALID] = 1;
+	mutex_unlock(&chip->soc_lock);
+
+	qg_write_monotonic_soc(chip, new_soc);
+	qg_store_soc_params(chip);
+
+	if (new_soc != old_soc) {
+		pr_info("qg_fallback: v=%duV i=%duA ocv=%duV t=%d soc %d->%d (target=%u)\n",
+			vbat_uv, ibat_ua, ocv_est_uv, batt_temp,
+			old_soc, new_soc, target_soc);
+		if (chip->qg_psy)
+			power_supply_changed(chip->qg_psy);
+		if (is_batt_available(chip))
+			power_supply_changed(chip->batt_psy);
+	}
+}
+
 #define MIN_FIFO_FULL_TIME_MS			12000
 static int process_rt_fifo_data(struct qpnp_qg *chip, bool update_smb)
 {
@@ -707,13 +784,19 @@ static int process_rt_fifo_data(struct qpnp_qg *chip, bool update_smb)
 		/* FIFOs restarted */
 		chip->last_fifo_update_time = ktime_get_boottime();
 
-		/* signal the read thread */
-		chip->data_ready = true;
-		wake_up_interruptible(&chip->qg_wait_q);
 		chip->last_user_update_time = now;
+		if (chip->qg_device_open) {
+			/* signal the read thread */
+			chip->data_ready = true;
+			wake_up_interruptible(&chip->qg_wait_q);
 
-		/* vote to stay awake until userspace reads data */
-		vote(chip->awake_votable, FIFO_RT_DONE_VOTER, true, 0);
+			/* vote to stay awake until userspace reads data */
+			vote(chip->awake_votable, FIFO_RT_DONE_VOTER, true, 0);
+		} else {
+			chip->data_ready = false;
+			vote(chip->awake_votable, FIFO_RT_DONE_VOTER, false, 0);
+			qg_kernel_soc_fallback(chip);
+		}
 	} else {
 		qg_dbg(chip, QG_DEBUG_FIFO, "FIFO processing too early time_delta=%lld\n",
 							time_delta);
