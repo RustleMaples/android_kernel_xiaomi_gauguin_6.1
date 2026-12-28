@@ -1602,10 +1602,12 @@
 	qcom,vddp-ref-clk-min-uV = <1152000>;
 	qcom,vddp-ref-clk-max-uV = <1200000>;
 	qcom,disable-lpm;
-	/* Non-zero so ufshcd_init() keeps it (0 is overwritten to lvl 3);
-	 * lvl 2 keeps UIC link ACTIVE to avoid s2idle hibern8 PA/BER panic. */
-	rpm-level = <2>;
-	spm-level = <2>;
+	/* Keep both UFS device and UIC link ACTIVE across s2idle:
+	 * lvl 3 (hibern8) causes PA/BER panic, and lvl 2 (SLEEP + ACTIVE)
+	 * fails START_STOP resume with OCS invalid + Controller enable failed
+	 * -> erofs dm-3 I/O error -> init SIGBUS panic. */
+	rpm-level = <0>;
+	spm-level = <0>;
 };
 
 &ufs_mem_phy {
