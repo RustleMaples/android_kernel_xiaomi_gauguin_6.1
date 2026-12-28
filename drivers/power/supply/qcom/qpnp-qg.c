@@ -1440,12 +1440,19 @@ static irqreturn_t qg_fifo_update_done_handler(int irq, void *data)
 							time_delta_ms);
 	}
 
-	/* signal the read thread */
-	chip->data_ready = true;
-	wake_up_interruptible(&chip->qg_wait_q);
+	if (chip->qg_device_open) {
+		/* signal the read thread */
+		chip->data_ready = true;
+		wake_up_interruptible(&chip->qg_wait_q);
 
-	/* vote to stay awake until userspace reads data */
-	vote(chip->awake_votable, FIFO_DONE_VOTER, true, 0);
+		/* vote to stay awake until userspace reads data */
+		vote(chip->awake_votable, FIFO_DONE_VOTER, true, 0);
+	} else {
+		chip->data_ready = false;
+		vote(chip->awake_votable, FIFO_DONE_VOTER, false, 0);
+		vote(chip->awake_votable, GOOD_OCV_VOTER, false, 0);
+		qg_kernel_soc_fallback(chip);
+	}
 
 done:
 	mutex_unlock(&chip->data_lock);
@@ -1547,11 +1554,17 @@ static irqreturn_t qg_good_ocv_handler(int irq, void *data)
 	chip->kdata.param[QG_GOOD_OCV_UV].data = ocv_uv;
 	chip->kdata.param[QG_GOOD_OCV_UV].valid = true;
 
-	vote(chip->awake_votable, GOOD_OCV_VOTER, true, 0);
+	if (chip->qg_device_open) {
+		vote(chip->awake_votable, GOOD_OCV_VOTER, true, 0);
 
-	/* signal the readd thread */
-	chip->data_ready = true;
-	wake_up_interruptible(&chip->qg_wait_q);
+		/* signal the readd thread */
+		chip->data_ready = true;
+		wake_up_interruptible(&chip->qg_wait_q);
+	} else {
+		chip->data_ready = false;
+		vote(chip->awake_votable, GOOD_OCV_VOTER, false, 0);
+		qg_kernel_soc_fallback(chip);
+	}
 done:
 	mutex_unlock(&chip->data_lock);
 	return IRQ_HANDLED;
