@@ -3846,7 +3846,7 @@ static void iio_update(struct pl_data *chip)
 	struct iio_channel **iio_chan;
 
 	if (IS_ERR_OR_NULL(chip->iio_chan_list_qg)) {
-		pr_info("get iio_chan_list_qg ...\n");
+		pr_debug("get iio_chan_list_qg ...\n");
 		iio_chan = get_ext_channels(chip->dev,
 			smblib_qg_ext_iio_chan,
 			ARRAY_SIZE(smblib_qg_ext_iio_chan));

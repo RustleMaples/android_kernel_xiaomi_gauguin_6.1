@@ -663,28 +663,47 @@ static int qg_process_rt_fifo(struct qpnp_qg *chip)
  */
 static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 {
+	static int cc_soc_x100;
+	static int ocv_ema_uv;
+	static ktime_t last_cc_ns;
+	static bool init_done;
 	int rc, vbat_uv = 0, ibat_ua = 0, batt_temp = 250;
-	int rbat_mohm, old_soc, new_soc;
-	s64 ocv_calc;
-	u32 ocv_est_uv, target_soc = 0;
+	int rbat_mohm, old_soc, new_soc, i, valid_cnt = 0;
+	int ocv_soc_x100, diff;
+	s64 sum_v = 0, sum_i = 0, ocv_calc, dt_s, delta_soc_x100;
+	u32 ocv_est_uv, target_soc = 0, fcc_uah = 0;
+	ktime_t now;
 
 	if (chip->qg_device_open || chip->battery_missing || !chip->profile_loaded)
 		return;
 
-	rc = qg_get_battery_voltage(chip, &vbat_uv);
-	if (rc < 0 || vbat_uv < 2500000 || vbat_uv > 4800000)
-		return;
+	for (i = 0; i < chip->kdata.fifo_length && i < MAX_FIFO_LENGTH; i++) {
+		if (chip->kdata.fifo[i].v >= 2500000 &&
+		    chip->kdata.fifo[i].v <= 4800000) {
+			sum_v += chip->kdata.fifo[i].v;
+			sum_i += chip->kdata.fifo[i].i;
+			valid_cnt++;
+		}
+	}
 
-	rc = qg_get_battery_current(chip, &ibat_ua);
-	if (rc < 0)
-		ibat_ua = 0;
+	if (valid_cnt > 0) {
+		vbat_uv = (int)div64_s64(sum_v, valid_cnt);
+		ibat_ua = (int)div64_s64(sum_i, valid_cnt);
+	} else {
+		rc = qg_get_battery_voltage(chip, &vbat_uv);
+		if (rc < 0 || vbat_uv < 2500000 || vbat_uv > 4800000)
+			return;
+		rc = qg_get_battery_current(chip, &ibat_ua);
+		if (rc < 0)
+			ibat_ua = 0;
+	}
 
 	rc = qg_get_battery_temp(chip, &batt_temp);
 	if (rc < 0)
 		batt_temp = 250;
 
 	rbat_mohm = (chip->esr_actual > 0 && chip->esr_actual < 500) ?
-		chip->esr_actual : 120;
+		chip->esr_actual : 150;
 	/* qpnp-qg convention: ibat_ua > 0 discharging, < 0 charging */
 	ocv_calc = (s64)vbat_uv + div_s64((s64)ibat_ua * rbat_mohm, 1000);
 	ocv_est_uv = (u32)CAP(3000000LL, 4470000LL, ocv_calc);
@@ -693,46 +712,73 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 	if (rc < 0)
 		return;
 
+	now = ktime_get_boottime();
 	mutex_lock(&chip->soc_lock);
 	old_soc = chip->msoc;
-	if (old_soc < 0 || old_soc > 100 || abs((int)target_soc - old_soc) >= 15)
-		new_soc = (int)target_soc;
-	else if ((int)target_soc > old_soc)
-		new_soc = min((int)target_soc, old_soc + 2);
-	else if ((int)target_soc < old_soc)
-		new_soc = max((int)target_soc, old_soc - 2);
-	else
-		new_soc = old_soc;
 
-	if (chip->charge_done && new_soc >= 95)
-		new_soc = 100;
+	if (!init_done || old_soc < 0 || old_soc > 100) {
+		cc_soc_x100 = clamp((int)target_soc * 100, 0, 10000);
+		ocv_ema_uv = (int)ocv_est_uv;
+		last_cc_ns = now;
+		init_done = true;
+	} else {
+		rc = qg_get_nominal_capacity(&fcc_uah, batt_temp, ibat_ua < 0);
+		if (rc < 0 || fcc_uah < 1000000)
+			fcc_uah = 4775000;
+
+		dt_s = div64_s64(ktime_to_ns(ktime_sub(now, last_cc_ns)),
+				 NSEC_PER_SEC);
+		if (dt_s < 0)
+			dt_s = 0;
+		if (dt_s > 3600)
+			dt_s = 3600;
+		last_cc_ns = now;
+
+		delta_soc_x100 = -div64_s64((s64)ibat_ua * dt_s * 10000LL,
+					    (s64)fcc_uah * 3600LL);
+		cc_soc_x100 = clamp(cc_soc_x100 + (int)delta_soc_x100, 0, 10000);
+
+		ocv_ema_uv = (ocv_ema_uv * 3 + (int)ocv_est_uv) / 4;
+		rc = lookup_soc_ocv(&target_soc, (u32)ocv_ema_uv, batt_temp,
+				    ibat_ua < 0);
+		if (rc == 0) {
+			ocv_soc_x100 = clamp((int)target_soc * 100, 0, 10000);
+			diff = ocv_soc_x100 - cc_soc_x100;
+			if (abs(ibat_ua) < 350000) {
+				cc_soc_x100 += clamp(diff / 8, -100, 100);
+			} else if (abs(diff) > 800) {
+				cc_soc_x100 += clamp(diff / 16, -50, 50);
+			}
+			cc_soc_x100 = clamp(cc_soc_x100, 0, 10000);
+		}
+	}
+
+	if (chip->charge_done && cc_soc_x100 >= 9500)
+		cc_soc_x100 = 10000;
+	if (vbat_uv < 3350000 && ibat_ua > 0 && cc_soc_x100 > 100)
+		cc_soc_x100 = max(100, cc_soc_x100 - 200);
+
+	new_soc = clamp((cc_soc_x100 + 50) / 100, 0, 100);
 
 	chip->msoc = new_soc;
 	chip->catch_up_soc = new_soc;
 	chip->last_adj_ssoc = new_soc;
 	chip->batt_soc = new_soc;
-	chip->sys_soc = new_soc * 100;
-	chip->cc_soc = new_soc * 100;
-	/* Snap maint_soc immediately on large divergence (otherwise 2 min/1%) */
-	if (chip->maint_soc <= 0 || abs(new_soc - chip->maint_soc) >= 15)
-		chip->maint_soc = new_soc;
-	else if (new_soc > chip->maint_soc)
-		chip->maint_soc = min(new_soc, chip->maint_soc + 1);
-	else if (new_soc < chip->maint_soc)
-		chip->maint_soc = max(new_soc, chip->maint_soc - 1);
+	chip->maint_soc = new_soc;
+	chip->sys_soc = cc_soc_x100;
+	chip->cc_soc = cc_soc_x100;
 	chip->sdam_data[SDAM_SOC] = new_soc;
-	chip->sdam_data[SDAM_OCV_UV] = ocv_est_uv;
+	chip->sdam_data[SDAM_OCV_UV] = (u32)ocv_ema_uv;
 	chip->sdam_data[SDAM_RBAT_MOHM] = rbat_mohm;
 	chip->sdam_data[SDAM_VALID] = 1;
 	mutex_unlock(&chip->soc_lock);
 
-	qg_write_monotonic_soc(chip, new_soc);
-	qg_store_soc_params(chip);
-
 	if (new_soc != old_soc) {
-		pr_info("qg_fallback: v=%duV i=%duA ocv=%duV t=%d soc %d->%d (target=%u)\n",
-			vbat_uv, ibat_ua, ocv_est_uv, batt_temp,
-			old_soc, new_soc, target_soc);
+		qg_write_monotonic_soc(chip, new_soc);
+		qg_store_soc_params(chip);
+		pr_info("qg_fallback: v=%duV i=%duA fifo=%d ocv_ema=%duV t=%d soc %d->%d (cc=%d ocv_soc=%u)\n",
+			vbat_uv, ibat_ua, valid_cnt, ocv_ema_uv, batt_temp,
+			old_soc, new_soc, cc_soc_x100, target_soc);
 		if (chip->qg_psy)
 			power_supply_changed(chip->qg_psy);
 		if (is_batt_available(chip))
@@ -4914,6 +4960,13 @@ static void battery_soc_smooth_tracking_new(struct qpnp_qg *chip)
 		if (system_soc > 99)
 			system_soc = 99;
 	}
+	if (!chip->qg_device_open) {
+		chip->param.batt_soc = system_soc;
+		last_system_soc = system_soc;
+		last_change_time = ktime_get_seconds();
+		firstcheck = 1;
+		return;
+	}
 	qg_dbg(chip, QG_DEBUG_STATUS, "smooth_tracking_new:charging_status:%d raw_soc:%d system_soc:%d\n",
 		charging_status, raw_soc, system_soc);
 	/*Get the initial value for the first time */
@@ -4944,9 +4997,9 @@ static void battery_soc_smooth_tracking_new(struct qpnp_qg *chip)
 		soc_changed = min(1, delta_time);
 		rc = qg_get_battery_current(chip, &chip->param.batt_curr);
 		if (soc_changed) {
-			if ((chip->param.batt_curr > 0 || charging_status == POWER_SUPPLY_STATUS_CHARGING) && (system_soc > last_system_soc))
+			if ((chip->param.batt_curr < 0 || charging_status == POWER_SUPPLY_STATUS_CHARGING) && (system_soc > last_system_soc))
 				system_soc = last_system_soc + soc_changed;
-			else if ((chip->param.batt_curr< 0 || charging_status == POWER_SUPPLY_STATUS_DISCHARGING ||
+			else if ((chip->param.batt_curr > 0 || charging_status == POWER_SUPPLY_STATUS_DISCHARGING ||
 				(charging_status == POWER_SUPPLY_STATUS_CHARGING && charge_type == POWER_SUPPLY_TYPE_USB))
 				&& (system_soc < last_system_soc))
 				system_soc = last_system_soc - soc_changed;

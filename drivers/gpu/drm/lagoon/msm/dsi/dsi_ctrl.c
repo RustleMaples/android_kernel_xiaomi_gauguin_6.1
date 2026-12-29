@@ -2778,6 +2778,11 @@ static void dsi_ctrl_handle_error_status(struct dsi_ctrl *dsi_ctrl,
 			mask = dsi_ctrl->hw.ops.get_error_mask(&dsi_ctrl->hw);
 		/* no need to report FIFO overflow if already masked */
 		if (cb_info.event_cb && !(mask & 0xf0000)) {
+			pr_err_ratelimited("[msm-dsi-error]: dsi%d FIFO OVERFLOW err=0x%lx fps=%u byte_clk=%u pix_clk=%u\n",
+					   dsi_ctrl->cell_index, error,
+					   dsi_ctrl->host_config.video_timing.refresh_rate,
+					   dsi_ctrl->clk_freq.byte_clk_rate,
+					   dsi_ctrl->clk_freq.pix_clk_rate);
 			cb_info.event_idx = DSI_FIFO_OVERFLOW;
 			(void)cb_info.event_cb(cb_info.event_usr_ptr,
 						cb_info.event_idx,
@@ -2788,6 +2793,11 @@ static void dsi_ctrl_handle_error_status(struct dsi_ctrl *dsi_ctrl,
 
 	/* DSI FIFO UNDERFLOW error */
 	if (error & 0xF00000) {
+		pr_err_ratelimited("[msm-dsi-error]: dsi%d FIFO UNDERFLOW err=0x%lx fps=%u byte_clk=%u pix_clk=%u\n",
+				   dsi_ctrl->cell_index, error,
+				   dsi_ctrl->host_config.video_timing.refresh_rate,
+				   dsi_ctrl->clk_freq.byte_clk_rate,
+				   dsi_ctrl->clk_freq.pix_clk_rate);
 		if (cb_info.event_cb) {
 			cb_info.event_idx = DSI_FIFO_UNDERFLOW;
 			(void)cb_info.event_cb(cb_info.event_usr_ptr,

@@ -1567,13 +1567,6 @@ static int swrm_slvdev_datapath_control(struct swr_master *master, bool enable)
 	dev_dbg(swrm->dev, "%s: regaddr: 0x%x, value: 0x%x\n", __func__,
 		SWRM_MCP_FRAME_CTRL_BANK_ADDR(bank), value);
 
-	if (swrm->master_id == 3)
-		dev_info(&master->dev,
-			 "%s: en=%d bank=%d row=%d col=%d div=%d ssp=%d mclk=%u bus=%u mask=0x%x nport=%d val=0x%x\n",
-			 __func__, enable, bank, n_row, n_col,
-			 bus_clk_div_factor, ssp_period, swrm->mclk_freq,
-			 swrm->bus_clk, master->port_en_mask,
-			 master->num_port, value);
 	enable_bank_switch(swrm, bank, n_row, n_col);
 	inactive_bank = bank ? 0 : 1;
 
@@ -1664,13 +1657,6 @@ static int swrm_connect_port(struct swr_master *master,
 		}
 		port_req->req_ch |= portinfo->ch_en[i];
 
-		if (swrm->master_id == 3)
-			dev_info(&master->dev,
-				 "%s: mstr_p=%d slv_p=%d req_ch=0x%x mstr_ch=0x%x rate=%d nch=%d\n",
-				 __func__, port_req->master_port_id,
-				 port_req->slave_port_id, port_req->req_ch,
-				 mstr_ch_msk, port_req->ch_rate,
-				 port_req->num_ch);
 		dev_dbg(&master->dev,
 			"%s: mstr port %d, slv port %d ch_rate %d num_ch %d\n",
 			__func__, port_req->master_port_id,

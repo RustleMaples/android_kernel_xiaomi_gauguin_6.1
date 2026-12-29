@@ -2429,7 +2429,7 @@ static int step_chg_notifier_call(struct notifier_block *nb,
 			|| (strcmp(psy->desc->name, "usb") == 0)) {
 		__pm_stay_awake(chip->step_chg_ws);
 		handle_jeita(chip);
-		schedule_delayed_work(&chip->status_change_work, 0);
+		mod_delayed_work(system_wq, &chip->status_change_work, 0);
 	}
 
 	if ((strcmp(psy->desc->name, "bms") == 0)) {
