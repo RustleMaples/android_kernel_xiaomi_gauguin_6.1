@@ -963,9 +963,6 @@
 				      <&pm7250b_qg PSY_IIO_SOC_DECIMAL>,
 				      <&pm7250b_qg PSY_IIO_SOC_DECIMAL_RATE>,
 				      <&pm7250b_qg PSY_IIO_SHUTDOWN_DELAY>,
-				      <&pm7250b_qg PSY_IIO_FG1_DF_CHECK>,
-				      <&pm7250b_qg PSY_IIO_FG1_CHEMID>,
-				      <&pm7250b_qg PSY_IIO_PACK_VENDOR>,
 				      <&smb1396_div2_cp_master PSY_IIO_PARALLEL_OUTPUT_MODE>,
 				      <&smb1396_div2_cp_master PSY_IIO_CP_ENABLE>,
 				      <&smb1396_div2_cp_master PSY_IIO_CP_ILIM>,
@@ -1005,9 +1002,6 @@
 					   "soc_decimal",
 					   "soc_decimal_rate",
 					   "shutdown_delay",
-					   "fg1_df_check",
-					   "fg1_chemid",
-					   "pack_vendor",
 					   "cp_parallel_output_mode",
 					   "cp_enable",
 					   "cp_ilim",
@@ -3361,7 +3355,7 @@
 	sram@c3f0000 {
 		compatible = "qcom,rpmh-stats";
 		reg = <0 0x0c3f0000 0 0x400>;
-		ss-name = "apss", "modem", "adsp", "cdsp", "wpss";
+		ss-name = "modem", "adsp", "cdsp";
 	};
 };
 

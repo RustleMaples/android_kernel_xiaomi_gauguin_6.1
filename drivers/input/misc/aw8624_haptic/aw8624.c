@@ -28,6 +28,7 @@
 #include <linux/miscdevice.h>
 #include <linux/platform_device.h>
 #include <linux/uaccess.h>
+#include <linux/jiffies.h>
 #include <linux/power_supply.h>
 #include <linux/pm_qos.h>
 #include "aw8624_reg.h"
@@ -487,15 +488,13 @@ static int aw8624_haptic_play_go(struct aw8624 *aw8624, bool flag)
 static int aw8624_haptic_stop_delay(struct aw8624 *aw8624)
 {
 	unsigned char reg_val = 0;
-	unsigned int cnt = 100;
+	unsigned int cnt = 40;
 
 	while (cnt--) {
 		aw8624_i2c_read(aw8624, AW8624_REG_GLB_STATE, &reg_val);
-		if ((reg_val & 0x0f) == 0x00) {
+		if ((reg_val & 0x0f) == 0x00)
 			return 0;
-
-			msleep(2);
-		}
+		usleep_range(1000, 1500);
 		pr_debug("%s: wait for standby, reg glb_state=0x%02x\n",
 			 __func__, reg_val);
 	}
@@ -561,23 +560,27 @@ static int aw8624_haptic_set_repeat_wav_seq(struct aw8624 *aw8624,
 
 static int aw8624_haptic_set_gain(struct aw8624 *aw8624, unsigned char gain)
 {
-	unsigned char comp_gain = 0;
-	if (aw8624->ram_vbat_comp == AW8624_HAPTIC_RAM_VBAT_COMP_ENABLE)
-	{
-		aw8624_haptic_get_vbat(aw8624);
+	unsigned int comp_gain = gain;
+
+	if (aw8624->ram_vbat_comp == AW8624_HAPTIC_RAM_VBAT_COMP_ENABLE &&
+	    aw8624->vbat >= AW8624_VBAT_MIN &&
+	    aw8624->vbat <= AW8624_VBAT_MAX) {
 		pr_debug("%s: ref %d vbat %d ", __func__, AW8624_VBAT_REFER,
-				aw8624->vbat);
-		comp_gain = gain * AW8624_VBAT_REFER / aw8624->vbat;
-		if (comp_gain > (128 * AW8624_VBAT_REFER / AW8624_VBAT_MIN)) {
-			comp_gain = 128 * AW8624_VBAT_REFER / AW8624_VBAT_MIN;
-			pr_debug("%s: comp gain limit is %d ", __func__, comp_gain);
+			 aw8624->vbat);
+		comp_gain = (unsigned int)gain * AW8624_VBAT_REFER / aw8624->vbat;
+		if (comp_gain > 0x98) {
+			comp_gain = 0x98;
+			pr_debug("%s: comp gain limit is %u ", __func__,
+				 comp_gain);
 		}
-		pr_debug("%s: enable vbat comp, level = %x comp level = %x", __func__,
-			   gain, comp_gain);
-		aw8624_i2c_write(aw8624, AW8624_REG_DATDBG, comp_gain);
+		pr_debug("%s: enable vbat comp, level = %x comp level = %x",
+			 __func__, gain, comp_gain);
+		aw8624_i2c_write(aw8624, AW8624_REG_DATDBG,
+				 (unsigned char)comp_gain);
 	} else {
 		pr_debug("%s: disable compsensation, vbat=%d, vbat_min=%d, vbat_ref=%d",
-				__func__, aw8624->vbat, AW8624_VBAT_MIN, AW8624_VBAT_REFER);
+			 __func__, aw8624->vbat, AW8624_VBAT_MIN,
+			 AW8624_VBAT_REFER);
 		aw8624_i2c_write(aw8624, AW8624_REG_DATDBG, gain);
 	}
 	return 0;
@@ -772,8 +775,12 @@ static int aw8624_haptic_get_vbat(struct aw8624 *aw8624)
 	unsigned char reg_val = 0;
 	unsigned char reg_val_sysctrl = 0;
 	unsigned char reg_val_detctrl = 0;
+	unsigned int vbat_mv;
 
 	aw8624_haptic_stop(aw8624);
+	aw8624_i2c_write_bits(aw8624, AW8624_REG_SYSINTM,
+			      AW8624_BIT_SYSINTM_UVLO_MASK,
+			      AW8624_BIT_SYSINTM_UVLO_OFF);
 	aw8624_i2c_read(aw8624, AW8624_REG_SYSCTRL, &reg_val_sysctrl);
 	aw8624_i2c_read(aw8624, AW8624_REG_DETCTRL, &reg_val_detctrl);
 	/*step 1:EN_RAMINIT*/
@@ -798,12 +805,30 @@ static int aw8624_haptic_get_vbat(struct aw8624 *aw8624)
 	usleep_range(2000, 2500);
 
 	aw8624_i2c_read(aw8624, AW8624_REG_VBATDET, &reg_val);
-	aw8624->vbat = 6100 * reg_val / 256;
+	vbat_mv = 6100 * reg_val / 256;
+	if (vbat_mv >= AW8624_VBAT_MIN && vbat_mv <= AW8624_VBAT_MAX) {
+		aw8624->vbat = vbat_mv;
+		aw8624->vbat_jiffies = jiffies;
+	} else if (aw8624->vbat < AW8624_VBAT_MIN ||
+		   aw8624->vbat > AW8624_VBAT_MAX) {
+		aw8624->vbat = clamp_t(unsigned int, vbat_mv,
+				       AW8624_VBAT_MIN, AW8624_VBAT_MAX);
+		aw8624->vbat_jiffies = jiffies;
+	}
 
 	/*step 5: return val*/
 	aw8624_i2c_write(aw8624, AW8624_REG_SYSCTRL, reg_val_sysctrl);
+	aw8624_interrupt_clear(aw8624);
 
 	return 0;
+}
+
+static void aw8624_haptic_update_vbat_cached(struct aw8624 *aw8624)
+{
+	if (aw8624->vbat < AW8624_VBAT_MIN ||
+	    aw8624->vbat > AW8624_VBAT_MAX ||
+	    time_after(jiffies, aw8624->vbat_jiffies + 30 * HZ))
+		aw8624_haptic_get_vbat(aw8624);
 }
 
 /*****************************************************
@@ -993,35 +1018,21 @@ static int aw8624_haptic_rtp_init(struct aw8624 *aw8624)
 #endif
 }
 
+static unsigned char aw8624_vmax_to_level(u32 vmax)
+{
+	if (vmax >= 0x7FFF)
+		return 0x80;	/* 128 */
+	if (vmax <= 0x3FFF)
+		return 0x30;	/* 48: Xiaomi LIGHT floor */
+	return 0x30 + ((vmax - 0x3FFF) * (0x80 - 0x30)) / (0x7FFF - 0x3FFF);
+}
+
 static int16_t aw8624_haptic_effect_strength(struct aw8624 *aw8624)
 {
 	pr_debug("%s: enter\n", __func__);
 	pr_debug("%s: aw8624->play.vmax_mv =0x%x\n", __func__,
 		 aw8624->play.vmax_mv);
-#if 0
-	switch (aw8624->play.vmax_mv) {
-	case AW8624_LIGHT_MAGNITUDE:
-		aw8624->level = 0x30;
-		break;
-	case AW8624_MEDIUM_MAGNITUDE:
-		aw8624->level = 0x50;
-		break;
-	case AW8624_STRONG_MAGNITUDE:
-		aw8624->level = 0x80;
-		break;
-	default:
-		break;
-	}
-#else
-	if (aw8624->play.vmax_mv >= 0x7FFF)
-		aw8624->level = 0x80;	/*128 */
-	else if (aw8624->play.vmax_mv <= 0x3FFF)
-		aw8624->level = 0x1E;	/*30 */
-	else
-		aw8624->level = (aw8624->play.vmax_mv - 16383) / 128;
-	if (aw8624->level < 0x1E)
-		aw8624->level = 0x1E;	/*30 */
-#endif
+	aw8624->level = aw8624_vmax_to_level(aw8624->play.vmax_mv);
 
 	pr_debug("%s: aw8624->level =0x%x\n", __func__, aw8624->level);
 	return 0;
@@ -1050,12 +1061,13 @@ static int aw8624_haptic_play_effect_seq(struct aw8624 *aw8624,
 		}
 		if (aw8624->activate_mode ==
 		    AW8624_HAPTIC_ACTIVATE_RAM_LOOP_MODE) {
+			unsigned char lvl = aw8624->level ? aw8624->level : 0x58;
+
 			aw8624_haptic_set_repeat_wav_seq(aw8624,
 							 (aw8624->info.
 							  effect_id_boundary +
 							  1));
-			aw8624_haptic_effect_strength(aw8624);
-			aw8624_haptic_set_gain(aw8624, aw8624->level);
+			aw8624_haptic_set_gain(aw8624, lvl);
 			aw8624_haptic_play_repeat_seq(aw8624, true);
 		}
 	}
@@ -1334,6 +1346,7 @@ static void aw8624_rtp_work_routine(struct work_struct *work)
 	aw8624_haptic_stop(aw8624);
 
 	if (aw8624->state) {
+		aw8624_haptic_update_vbat_cached(aw8624);
 		aw8624_haptic_effect_strength(aw8624);
 		aw8624->rtp_file_num = aw8624->effect_id - 20;
 		pr_info("%s:   aw8624->rtp_file_num =%d\n", __func__,
@@ -1378,7 +1391,7 @@ static void aw8624_rtp_work_routine(struct work_struct *work)
 				      AW8624_BIT_DBGCTRL_INTN_SEL_ENABLE);
 
 		/* gain */
-		aw8624_haptic_ram_vbat_comp(aw8624, false);
+		aw8624_haptic_ram_vbat_comp(aw8624, true);
 		aw8624_haptic_set_gain(aw8624, aw8624->level);
 
 		/* rtp mode config */
@@ -2029,6 +2042,8 @@ static int aw8624_haptic_init(struct aw8624 *aw8624)
 			      AW8624_BIT_R_SPARE_MASK,
 			      AW8624_BIT_R_SPARE_ENABLE);
 	aw8624_haptic_f0_calibration(aw8624);
+	aw8624->level = 0x58;
+	aw8624_haptic_get_vbat(aw8624);
 	mutex_unlock(&aw8624->lock);
 
 	/*brake */
@@ -2122,20 +2137,37 @@ static void aw8624_vibrator_work_routine(struct work_struct *work)
 	aw8624_haptic_upload_lra(aw8624, F0_CALI);
 	aw8624_haptic_stop(aw8624);
 	if (aw8624->state) {
+		aw8624_haptic_update_vbat_cached(aw8624);
 		if (aw8624->activate_mode == AW8624_HAPTIC_ACTIVATE_RAM_MODE) {
-			aw8624_haptic_ram_vbat_comp(aw8624, false);
+			aw8624_haptic_ram_vbat_comp(aw8624, true);
 			/* enable donei */
 			aw8624_haptic_play_effect_seq(aw8624, true);
 		} else if (aw8624->activate_mode ==
 			   AW8624_HAPTIC_ACTIVATE_RAM_LOOP_MODE) {
 			aw8624_haptic_ram_vbat_comp(aw8624, true);
-			aw8624_haptic_play_effect_seq(aw8624, true);
-			hrtimer_start(&aw8624->timer,
-				      ktime_set(aw8624->duration / 1000,
-						(aw8624->duration % 1000) *
-						1000000), HRTIMER_MODE_REL);
-			pm_stay_awake(aw8624->dev);
-			aw8624->wk_lock_flag = 1;
+			if (aw8624->duration > 0 && aw8624->duration <= 20) {
+				unsigned char wav =
+					(aw8624->duration <= 12) ? 3 : 1;
+				unsigned char lvl =
+					aw8624->level ? aw8624->level : 0x58;
+
+				aw8624_haptic_set_wav_seq(aw8624, 0x00, wav);
+				aw8624_haptic_set_wav_seq(aw8624, 0x01, 0x00);
+				aw8624_haptic_set_wav_loop(aw8624, 0x00, 0x00);
+				aw8624_haptic_play_mode(aw8624,
+							AW8624_HAPTIC_RAM_MODE);
+				aw8624_haptic_set_gain(aw8624, lvl);
+				aw8624_haptic_start(aw8624);
+			} else {
+				aw8624_haptic_play_effect_seq(aw8624, true);
+				hrtimer_start(&aw8624->timer,
+					      ktime_set(aw8624->duration / 1000,
+							(aw8624->duration % 1000) *
+							1000000),
+					      HRTIMER_MODE_REL);
+				pm_stay_awake(aw8624->dev);
+				aw8624->wk_lock_flag = 1;
+			}
 		} else if (aw8624->activate_mode ==
 			   AW8624_HAPTIC_ACTIVATE_CONT_MODE) {
 			aw8624_haptic_cont(aw8624);
@@ -2376,6 +2408,12 @@ static int aw8624_parse_dt(struct device *dev, struct aw8624 *aw8624,
 	val = of_property_read_u32(np, "vib_r_spare", &aw8624->info.r_spare);
 	if (val != 0)
 		pr_err("%s: vib_r_spare not found\n", __func__);
+
+	val = of_property_read_u32(np, "vib_sw_brake", &aw8624->info.sw_brake);
+	if (val != 0) {
+		aw8624->info.sw_brake = 0x2c;
+		pr_info("%s: vib_sw_brake not found, default 0x2c\n", __func__);
+	}
 
 	val = of_property_read_u32_array(np, "vib_f0_trace_parameter",
 					 f0_trace_parameter,
@@ -2804,40 +2842,38 @@ static int aw8624_haptics_erase(struct input_dev *dev, int effect_id)
 
 static void aw8624_haptics_set_gain_work_routine(struct work_struct *work)
 {
-	unsigned char comp_level = 0;
+	unsigned int comp_level = 0;
 	struct aw8624 *aw8624 =
 	    container_of(work, struct aw8624, set_gain_work);
 
-	if (aw8624->new_gain >= 0x7FFF)
-		aw8624->level = 0x80;	/*128 */
-	else if (aw8624->new_gain <= 0x3FFF)
-		aw8624->level = 0x1E;	/*30 */
-	else
-		aw8624->level = (aw8624->new_gain - 16383) / 128;
-
-	if (aw8624->level < 0x1E)
-		aw8624->level = 0x1E;	/*30 */
+	mutex_lock(&aw8624->lock);
+	aw8624->level = aw8624_vmax_to_level(aw8624->new_gain);
 	pr_debug("%s: set_gain queue work, new_gain = %x level = %x \n", __func__,
 		aw8624->new_gain, aw8624->level);
 
-	if (aw8624->ram_vbat_comp == AW8624_HAPTIC_RAM_VBAT_COMP_ENABLE
-		&& aw8624->vbat)
-	{
+	if (aw8624->ram_vbat_comp == AW8624_HAPTIC_RAM_VBAT_COMP_ENABLE &&
+	    aw8624->vbat >= AW8624_VBAT_MIN &&
+	    aw8624->vbat <= AW8624_VBAT_MAX) {
 		pr_debug("%s: ref %d vbat %d ", __func__, AW8624_VBAT_REFER,
-				aw8624->vbat);
-		comp_level = aw8624->level * AW8624_VBAT_REFER / aw8624->vbat;
-		if (comp_level > (128 * AW8624_VBAT_REFER / AW8624_VBAT_MIN)) {
-			comp_level = 128 * AW8624_VBAT_REFER / AW8624_VBAT_MIN;
-			pr_debug("%s: comp level limit is %d ", __func__, comp_level);
+			 aw8624->vbat);
+		comp_level = (unsigned int)aw8624->level * AW8624_VBAT_REFER /
+			     aw8624->vbat;
+		if (comp_level > 0x98) {
+			comp_level = 0x98;
+			pr_debug("%s: comp level limit is %u ", __func__,
+				 comp_level);
 		}
-		pr_debug("%s: enable vbat comp, level = %x comp level = %x", __func__,
-			   aw8624->level, comp_level);
-		aw8624_i2c_write(aw8624, AW8624_REG_DATDBG, comp_level);
+		pr_debug("%s: enable vbat comp, level = %x comp level = %x",
+			 __func__, aw8624->level, comp_level);
+		aw8624_i2c_write(aw8624, AW8624_REG_DATDBG,
+				 (unsigned char)comp_level);
 	} else {
 		pr_debug("%s: disable compsensation, vbat=%d, vbat_min=%d, vbat_ref=%d",
-				__func__, aw8624->vbat, AW8624_VBAT_MIN, AW8624_VBAT_REFER);
+			 __func__, aw8624->vbat, AW8624_VBAT_MIN,
+			 AW8624_VBAT_REFER);
 		aw8624_i2c_write(aw8624, AW8624_REG_DATDBG, aw8624->level);
 	}
+	mutex_unlock(&aw8624->lock);
 }
 
 static void aw8624_haptics_set_gain(struct input_dev *dev, u16 gain)

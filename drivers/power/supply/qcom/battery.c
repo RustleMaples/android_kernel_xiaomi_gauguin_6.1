@@ -299,6 +299,57 @@ static bool is_usb_available(struct pl_data *chip)
 	return !!chip->usb_psy;
 }
 
+static bool is_qg_available(struct pl_data *chip)
+{
+	int i, rc;
+	struct iio_channel **iio_list;
+	struct iio_channel *ch;
+
+	if (IS_ERR(chip->iio_chan_list_qg))
+		return false;
+
+	if (chip->iio_chan_list_qg)
+		return true;
+
+	iio_list = devm_kcalloc(chip->dev, ARRAY_SIZE(smblib_qg_ext_iio_chan),
+				sizeof(*iio_list), GFP_KERNEL);
+	if (!iio_list)
+		return false;
+
+	for (i = 0; i < ARRAY_SIZE(smblib_qg_ext_iio_chan); i++) {
+		if (!smblib_qg_ext_iio_chan[i])
+			continue;
+
+		ch = devm_iio_channel_get(chip->dev, smblib_qg_ext_iio_chan[i]);
+		if (IS_ERR(ch)) {
+			rc = PTR_ERR(ch);
+			if (rc == -EPROBE_DEFER) {
+				devm_kfree(chip->dev, iio_list);
+				return false;
+			}
+			if (i == SMB5_QG_FG1_DF_CHECK ||
+			    i == SMB5_QG_FG1_CHEMID ||
+			    i == SMB5_QG_PACK_VENDOR) {
+				dev_dbg(chip->dev,
+					"Optional QG channel %s unavailable, %d\n",
+					smblib_qg_ext_iio_chan[i], rc);
+				iio_list[i] = NULL;
+				continue;
+			}
+			dev_err(chip->dev,
+				"Failed to get QG channel %s, %d\n",
+				smblib_qg_ext_iio_chan[i], rc);
+			devm_kfree(chip->dev, iio_list);
+			chip->iio_chan_list_qg = ERR_PTR(-EINVAL);
+			return false;
+		}
+		iio_list[i] = ch;
+	}
+
+	chip->iio_chan_list_qg = iio_list;
+	return true;
+}
+
 static bool is_cp_available(struct pl_data *chip)
 {
 	int rc;
@@ -408,6 +459,8 @@ static int battery_read_iio_prop(struct pl_data *chip,
 		if (IS_ERR_OR_NULL(chip->iio_chan_list_qg))
 			return -ENODEV;
 		iio_chan_list = chip->iio_chan_list_qg[iio_chan];
+		if (IS_ERR_OR_NULL(iio_chan_list))
+			return -ENODEV;
 		break;
 	case CP:
 		if (IS_ERR_OR_NULL(chip->iio_chan_list_cp))
@@ -438,6 +491,8 @@ static int battery_write_iio_prop(struct pl_data *chip,
 		if (IS_ERR_OR_NULL(chip->iio_chan_list_qg))
 			return -ENODEV;
 		iio_chan_list = chip->iio_chan_list_qg[iio_chan];
+		if (IS_ERR_OR_NULL(iio_chan_list))
+			return -ENODEV;
 		break;
 	case CP:
 		if (IS_ERR_OR_NULL(chip->iio_chan_list_cp))
@@ -920,28 +975,14 @@ static ssize_t real_capacity_show(struct class *c,
 	int rc;
 	struct pl_data *chip = container_of(c, struct pl_data, qcom_batt_class);
 	union power_supply_propval pval = {0, };
-	struct iio_channel **iio_list = NULL;
 
-	if (!chip->iio_chan_list_qg) {
-		iio_list = get_ext_channels(chip->dev,
-				smblib_qg_ext_iio_chan,
-				ARRAY_SIZE(smblib_qg_ext_iio_chan));
-
-		if (IS_ERR(iio_list)) {
-			rc = PTR_ERR(iio_list);
-			if (rc != -EPROBE_DEFER) {
-				dev_err(chip->dev, "Failed to get channels, %d\n",
-					rc);
-				chip->iio_chan_list_qg = ERR_PTR(-EINVAL);
-			}
-			return rc;
-		}
-		chip->iio_chan_list_qg = iio_list;
-	}
+	if (!is_qg_available(chip))
+		return -ENODEV;
 
 	rc = battery_read_iio_prop(chip, QG, SMB5_QG_REAL_CAPACITY, &pval.intval);
 	if (rc < 0) {
 		pr_err("Failed to get real_soc, rc=%d\n", rc);
+		return rc;
 	}
 
 	return scnprintf(ubuf, PAGE_SIZE, "%d\n", pval.intval);
@@ -1064,12 +1105,13 @@ static ssize_t soc_decimal_show(struct class *c,
 			qcom_batt_class);
 	union power_supply_propval pval = {0, };
 
-	if (IS_ERR_OR_NULL(chip->iio_chan_list_qg))
+	if (!is_qg_available(chip))
 		return -ENODEV;
 
 	rc = battery_read_iio_prop(chip, QG, SMB5_QG_SOC_DECIMAL, &pval.intval);
 	if (rc < 0) {
 		pr_err("Failed to get soc_decimal rc=%d\n", rc);
+		return rc;
 	}
 
 	return scnprintf(ubuf, PAGE_SIZE, "%d\n", pval.intval);
@@ -1085,12 +1127,13 @@ static ssize_t soc_decimal_rate_show(struct class *c,
 			qcom_batt_class);
 	union power_supply_propval pval = {0, };
 
-	if (IS_ERR_OR_NULL(chip->iio_chan_list_qg))
+	if (!is_qg_available(chip))
 		return -ENODEV;
 
 	rc = battery_read_iio_prop(chip, QG, SMB5_QG_SOC_DECIMAL_RATE, &pval.intval);
 	if (rc < 0) {
 		pr_err("Failed to get soc_decimal_rate rc=%d\n", rc);
+		return rc;
 	}
 
 	return scnprintf(ubuf, PAGE_SIZE, "%d\n", pval.intval);
@@ -1106,12 +1149,13 @@ static ssize_t shutdown_delay_show(struct class *c,
 			qcom_batt_class);
 	union power_supply_propval pval = {0, };
 
-	if (IS_ERR_OR_NULL(chip->iio_chan_list_qg))
+	if (!is_qg_available(chip))
 		return -ENODEV;
 
 	rc = battery_read_iio_prop(chip, QG, SMB5_QG_SHUTDOWN_DELAY, &pval.intval);
 	if (rc < 0) {
 		pr_err("Failed to get shutdown_delay rc=%d\n", rc);
+		return rc;
 	}
 
 	if(pval.intval != last_shutdown_delay){
@@ -1717,7 +1761,7 @@ static ssize_t fg1_soh_show(struct class *c,
 		} else
 			pr_err("get fg psy drv data failed\n");
 	} else
-		pr_err("get fg psy failed\n");
+		pr_debug("get fg psy failed\n");
 
 	return -EINVAL;
 }
@@ -1730,15 +1774,15 @@ static ssize_t fg1_df_check_show(struct class *c,
 	struct pl_data *chip = container_of(c, struct pl_data, qcom_batt_class);
 	union power_supply_propval pval = {0, };
 
-	if (IS_ERR_OR_NULL(chip->iio_chan_list_qg))
-	{
-		pr_err("node_show iio_chag_list_qg failed!\n");
+	if (!is_qg_available(chip)) {
+		pr_debug("node_show iio_chan_list_qg unavailable\n");
 		return -ENODEV;
 	}
 
 	rc = battery_read_iio_prop(chip, QG, SMB5_QG_FG1_DF_CHECK, &pval.intval);
 	if (rc < 0) {
-		pr_err("Couldn't get fg1_df_check, rc=%d\n", rc);
+		pr_debug("Couldn't get fg1_df_check, rc=%d\n", rc);
+		return rc;
 	}
 
 	return scnprintf(buf, PAGE_SIZE, "%x\n", pval.intval);
@@ -1752,15 +1796,15 @@ static ssize_t fg1_chemid_show(struct class *c,
 	struct pl_data *chip = container_of(c, struct pl_data,qcom_batt_class);
 	union power_supply_propval pval = {0, };
 
-	if (IS_ERR_OR_NULL(chip->iio_chan_list_qg))
-	{
-		pr_err("node_show fg1_chemid failed!\n");
+	if (!is_qg_available(chip)) {
+		pr_debug("node_show fg1_chemid unavailable\n");
 		return -ENODEV;
 	}
 
 	rc = battery_read_iio_prop(chip, QG, SMB5_QG_FG1_CHEMID, &pval.intval);
 	if (rc < 0) {
-		pr_err("Couldn't get fg1_chemid, rc=%d\n", rc);
+		pr_debug("Couldn't get fg1_chemid, rc=%d\n", rc);
+		return rc;
 	}
 
 	return scnprintf(buf, PAGE_SIZE, "%x\n", pval.intval);
@@ -1774,15 +1818,15 @@ static ssize_t pack_vendor_show(struct class *c,
 	struct pl_data *chip = container_of(c, struct pl_data,qcom_batt_class);
 	union power_supply_propval pval = {0, };
 
-	if (IS_ERR_OR_NULL(chip->iio_chan_list_qg))
-	{
-		pr_err("node_show pack_vendor failed!\n");
+	if (!is_qg_available(chip)) {
+		pr_debug("node_show pack_vendor unavailable\n");
 		return -ENODEV;
 	}
 
 	rc = battery_read_iio_prop(chip, QG, SMB5_QG_PACK_VENDOR, &pval.intval);
 	if (rc < 0) {
-		pr_err("Couldn't get pack_vendor, rc=%d\n", rc);
+		pr_debug("Couldn't get pack_vendor, rc=%d\n", rc);
+		return rc;
 	}
 
 	for(int i = 0; i < 4; i ++) {
@@ -1912,7 +1956,7 @@ static ssize_t soh_new_show(struct class *c,
 		} else
 			pr_err("get fg psy drv data failed\n");
 	} else
-		pr_err("get fg psy failed\n");
+		pr_debug("get fg psy failed\n");
 
 	return -EINVAL;
 }
@@ -2255,21 +2299,14 @@ static ssize_t fastcharge_mode_show(struct class *c,
 	struct pl_data *chip = container_of(c, struct pl_data,
 			qcom_batt_class);
 	union power_supply_propval pval = {0, };
-	struct iio_channel **iio_list = NULL;
 
-	if (!chip->iio_chan_list_qg) {
-		iio_list = get_ext_channels(chip->dev,
-				smblib_qg_ext_iio_chan,
-				ARRAY_SIZE(smblib_qg_ext_iio_chan));
-
-		if (IS_ERR_OR_NULL(iio_list))
-			return -ENODEV;
-		chip->iio_chan_list_qg = iio_list;
-	}
+	if (!is_qg_available(chip))
+		return -ENODEV;
 
 	rc = battery_read_iio_prop(chip, QG, SMB5_QG_FASTCHARGE_MODE, &pval.intval);
 	if (rc < 0) {
 		pr_err("Failed to get fastcharge mode rc=%d\n", rc);
+		return rc;
 	}
 
 	return scnprintf(ubuf, PAGE_SIZE, "%d\n", pval.intval);
@@ -2289,6 +2326,9 @@ static ssize_t fastcharge_mode_store(struct class *c,
 		pr_err("%s kstrtoint fail\n", __func__);
 		return -EINVAL;
 	}
+
+	if (!is_qg_available(chip))
+		return -ENODEV;
 
 	pval.intval = val;
 	rc = battery_write_iio_prop(chip, QG, SMB5_QG_FASTCHARGE_MODE, pval.intval);
@@ -3843,17 +3883,7 @@ static void status_change_work(struct work_struct *work)
 
 static void iio_update(struct pl_data *chip)
 {
-	struct iio_channel **iio_chan;
-
-	if (IS_ERR_OR_NULL(chip->iio_chan_list_qg)) {
-		pr_debug("get iio_chan_list_qg ...\n");
-		iio_chan = get_ext_channels(chip->dev,
-			smblib_qg_ext_iio_chan,
-			ARRAY_SIZE(smblib_qg_ext_iio_chan));
-		if (!IS_ERR_OR_NULL(iio_chan)) {
-			chip->iio_chan_list_qg = iio_chan;
-		}
-	}
+	is_qg_available(chip);
 #if 0
 	if (IS_ERR_OR_NULL(chip->iio_chan_list_auth)) {
 		pr_info("get iio_chan_list_auth ...\n");

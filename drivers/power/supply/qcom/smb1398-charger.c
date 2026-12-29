@@ -1096,6 +1096,7 @@ static int smb1398_toggle_uvlo(struct smb1398_chip *chip)
 
 static enum power_supply_property div2_cp_master_props[] = {
 	POWER_SUPPLY_PROP_MODEL_NAME,
+	POWER_SUPPLY_PROP_ONLINE,
 };
 
 static int div2_cp_master_get_prop(struct power_supply *psy,
@@ -1108,6 +1109,17 @@ static int div2_cp_master_get_prop(struct power_supply *psy,
 	switch (prop) {
 	case POWER_SUPPLY_PROP_MODEL_NAME:
 		val->strval = div2_cp_get_model_name(chip);
+		break;
+	case POWER_SUPPLY_PROP_ONLINE:
+		if (chip->in_suspend) {
+			val->intval = chip->cp_enable;
+		} else {
+			rc = smb1398_get_enable_status(chip);
+			if (!rc)
+				chip->cp_enable = val->intval = chip->smb_en &&
+					!get_effective_result(
+						chip->div2_cp_disable_votable);
+		}
 		break;
 	default:
 		rc = -EINVAL;

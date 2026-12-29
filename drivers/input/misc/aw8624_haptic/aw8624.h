@@ -39,7 +39,7 @@
 
 #define HAPTIC_MAX_TIMEOUT                  10000
 
-#define AW8624_VBAT_REFER                   4400
+#define AW8624_VBAT_REFER                   4200
 #define AW8624_VBAT_MIN                     3500
 #define AW8624_VBAT_MAX                     4500
 #define ENABLE_PIN_CONTROL
@@ -373,6 +373,7 @@ struct aw8624 {
 
 	unsigned char ram_vbat_comp;
 	unsigned int vbat;
+	unsigned long vbat_jiffies;
 	unsigned int lra;
 
 	struct trig trig[AW8624_TRIG_NUM];
