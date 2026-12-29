@@ -4221,7 +4221,8 @@ int smblib_get_quick_charge_type(struct smb_charger *chg, union power_supply_pro
 			break;
 	}
 	val->intval = chg->quick_charge_type;
-	smblib_err(chg, "real_charger_type=%d,quick_charge_type=%d\n", chg->real_charger_type,chg->quick_charge_type);
+	smblib_dbg(chg, PR_MISC, "real_charger_type=%d,quick_charge_type=%d\n",
+		   chg->real_charger_type, chg->quick_charge_type);
 	return 0;
 }
 

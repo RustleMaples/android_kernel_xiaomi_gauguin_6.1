@@ -646,7 +646,7 @@ int usbpd_set_psy_iio_property(struct usbpd *pd,
 
 __maybe_unused static int get_lpd(struct usbpd *pd)
 {
-	union power_supply_propval val;
+	union power_supply_propval val = {0};
 	usbpd_get_psy_iio_property(pd, PSY_IIO_DECREASE_VOLT, &val);
 	usbpd_info(&pd->dev, "get_lpd: %d\n", val.intval);
 	return val.intval;
@@ -1067,15 +1067,25 @@ static int pd_eval_src_caps(struct usbpd *pd)
 	u32 first_pdo = pd->received_pdos[0];
 	struct bq_fg_chip *bq = NULL;
 	struct power_supply *psy_fg = NULL;
+	bool irregular_batt = false;
+	bool connector_protect = false;
 #if IS_ENABLED(CONFIG_PD_POLICY_MANAGER)
-	int max_volt, min_volt, max_curr;
+	int max_volt = 0, min_volt = 0, max_curr = 0;
 	int pps_min_power = 0;
 #endif /* CONFIG_PD_POLICY_MANAGER */
 
 	psy_fg = power_supply_get_by_name("bq28z610");
 	if (psy_fg && !IS_ERR_OR_NULL(psy_fg)) {
 		bq = power_supply_get_drvdata(psy_fg);
-		pr_info("%s: get fg psy drv data bq->authenticate = %d\n", __func__, bq->authenticate);
+		if (bq) {
+			irregular_batt = bq->irregular_batt;
+			connector_protect = bq->connector_protect;
+			pr_debug("%s: get fg psy drv data bq->authenticate = %d\n",
+				 __func__, bq->authenticate);
+		}
+		power_supply_put(psy_fg);
+	} else {
+		pr_debug("%s: bq28z610 fg psy not present\n", __func__);
 	}
 
 	if (PD_SRC_PDO_TYPE(first_pdo) != PD_SRC_PDO_TYPE_FIXED) {
@@ -1108,6 +1118,8 @@ static int pd_eval_src_caps(struct usbpd *pd)
 			QTI_POWER_SUPPLY_PD_ACTIVE;
 	usbpd_set_psy_iio_property(pd,
 			POWER_SUPPLY_PROP_PD_ACTIVE, &val);
+	if (pd->usb_psy)
+		power_supply_changed(pd->usb_psy);
 
 	/* First time connecting to a PD source and it supports USB data */
 	if (pd->peer_usb_comm && pd->current_dr == DR_UFP && !pd->pd_connected)
@@ -1153,24 +1165,16 @@ static int pd_eval_src_caps(struct usbpd *pd)
 			POWER_SUPPLY_PROP_PD_IBUS_LIMIT, &val);
 	}
 
-	psy_fg = power_supply_get_by_name("bq28z610");
-	if (!IS_ERR_OR_NULL(psy_fg)) {
-		bq = power_supply_get_drvdata(psy_fg);
-		if (!bq)
-			pr_err("%s get fg drv data failed\n", __func__);
-	} else
-		pr_err("%s get fg psy failed\n", __func__);
-
 	if (pps_found || i == 1) {//for PPS and C to C
 		pd_select_pdo(pd, 1, 0, 0);
 	} else if (get_lpd(pd)) {//for PD2.0 Charger
 		pd_select_pdo(pd, 1, 0, 0);
 		usbpd_err(&pd->dev, "force pdo to 1 by lpd\n");
-	} else if (bq && bq->irregular_batt) {
-		pr_info("vbus force 5v, irregular_batt:%d\n", bq->irregular_batt);
+	} else if (irregular_batt) {
+		pr_info("vbus force 5v, irregular_batt:%d\n", irregular_batt);
 		pd_select_pdo(pd, 1, 0, 0);
-	} else if (bq && bq->connector_protect) {
-		pr_info("vbus force 5v due to connector_protect:%d\n", bq->connector_protect);
+	} else if (connector_protect) {
+		pr_info("vbus force 5v due to connector_protect:%d\n", connector_protect);
 		pd_select_pdo(pd, 1, 0, 0);
 	} else {
 		pd_select_pdo(pd, 2, 0, 0);
@@ -5336,6 +5340,8 @@ static ssize_t usbpd_verifed_store(struct device *dev,
 	usbpd_info(&pd->dev, "batterysecret set usbpd verifed :%d\n", val);
 
 	pd->verifed = val;
+	if (pd->usb_psy)
+		power_supply_changed(pd->usb_psy);
 
 	if (pd->verifed) {
 		ret = pd_send_msg(pd, MSG_GET_SOURCE_CAP, NULL, 0, SOP_MSG);
@@ -5904,11 +5910,11 @@ int usbpd_fetch_pdo(struct usbpd *pd, struct usbpd_pdo *pdos)
 		goto out;
 	}
 
-	pr_err("usbpd pd=%x\n", pd);
+	usbpd_dbg(&pd->dev, "usbpd pd=%pK\n", pd);
 
 	for (i = 0; i < 7; i++) {
 		pdo = pd->received_pdos[i];
-		pr_err("PDO:%d\n", pdo);
+		usbpd_dbg(&pd->dev, "PDO:%08x\n", pdo);
 		if (pdo == 0)
 			break;
 
@@ -5920,7 +5926,7 @@ int usbpd_fetch_pdo(struct usbpd *pd, struct usbpd_pdo *pdos)
 			pdos[i].curr_ma = PD_SRC_PDO_FIXED_MAX_CURR(pdo) * 10;
 			pdos[i].max_volt_mv = PD_SRC_PDO_FIXED_VOLTAGE(pdo) * 50;
 			pdos[i].min_volt_mv = PD_SRC_PDO_FIXED_VOLTAGE(pdo) * 50;
-			usbpd_err(&pd->dev,
+			usbpd_dbg(&pd->dev,
 					"pdo:%d, Fixed supply, volt:%d(mv), max curr:%d\n",
 					i+1, pdos[i].max_volt_mv,
 					pdos[i].curr_ma);
@@ -5928,7 +5934,7 @@ int usbpd_fetch_pdo(struct usbpd *pd, struct usbpd_pdo *pdos)
 			pdos[i].max_volt_mv = PD_APDO_MAX_VOLT(pdo) * 100;
 			pdos[i].min_volt_mv = PD_APDO_MIN_VOLT(pdo) * 100;
 			pdos[i].curr_ma     = PD_APDO_MAX_CURR(pdo) * 50;
-			usbpd_err(&pd->dev,
+			usbpd_dbg(&pd->dev,
 					"pdo:%d, PPS, volt: %d(mv), max curr:%d\n",
 					i+1, pdos[i].max_volt_mv,
 					pdos[i].curr_ma);
@@ -5939,7 +5945,7 @@ int usbpd_fetch_pdo(struct usbpd *pd, struct usbpd_pdo *pdos)
 
 out:
 	mutex_unlock(&pd->swap_lock);
-	pr_err("usbpd_fetch_pdo:after swap_lock");
+	usbpd_dbg(&pd->dev, "usbpd_fetch_pdo:after swap_lock\n");
 	return ret;
 }
 EXPORT_SYMBOL(usbpd_fetch_pdo);
@@ -5949,13 +5955,19 @@ int usbpd_select_pdo(struct usbpd *pd, int pdo, int uv, int ua)
 	int ret = 0;
 	struct bq_fg_chip *bq = NULL;
 	struct power_supply *psy_fg = NULL;
-	psy_fg = power_supply_get_by_name("bq28z610");
-	if (psy_fg && !IS_ERR_OR_NULL(psy_fg))
-		bq = power_supply_get_drvdata(psy_fg);
+	bool connector_protect = false;
 
-	if(pd == NULL){
-		pr_err("invalid pd pointer \n");
+	if (pd == NULL) {
+		pr_err("invalid pd pointer\n");
 		return -EINVAL;
+	}
+
+	psy_fg = power_supply_get_by_name("bq28z610");
+	if (psy_fg && !IS_ERR_OR_NULL(psy_fg)) {
+		bq = power_supply_get_drvdata(psy_fg);
+		if (bq)
+			connector_protect = bq->connector_protect;
+		power_supply_put(psy_fg);
 	}
 
 	mutex_lock(&pd->swap_lock);
@@ -5981,7 +5993,7 @@ int usbpd_select_pdo(struct usbpd *pd, int pdo, int uv, int ua)
 		goto out;
 	}
 
-	if (bq && bq->connector_protect) {
+	if (connector_protect) {
 		ret = pd_select_pdo_for_cp(pd, 1, 0, 0);
 		pr_info("vbus force 5v due to connector_protect\n");
         } else if (get_lpd(pd)) {
@@ -6026,6 +6038,12 @@ struct usbpd *usbpd_get_pd_lobal(void)
 	return pd_lobal;
 }
 EXPORT_SYMBOL(usbpd_get_pd_lobal);
+
+int usbpd_get_pd_verifed(void)
+{
+	return pd_lobal ? pd_lobal->verifed : 0;
+}
+EXPORT_SYMBOL(usbpd_get_pd_verifed);
 
 int usbpd_get_src_cap_id(struct usbpd *pd)
 {

@@ -43,7 +43,7 @@ enum {
 static struct pdpm_config pm_config = {
 	.bat_volt_lp_lmt = BAT_VOLT_LOOP_LMT,
 	.bat_curr_lp_lmt = BAT_CURR_LOOP_LMT,
-	.fc2_taper_current = 2300,
+	.fc2_taper_current = 1500,
 	.fc2_steps = 1,
 	.min_adapter_volt_required = 10000,
 	.min_adapter_curr_required = 2000,
@@ -86,6 +86,11 @@ enum cp_iio_channels {
 	CHARGE_PUMP_BQ_BUS_CURRENT,
 	CHARGE_PUMP_BQ_ADC_CONTROL,
 	CHARGE_PUMP_BQ_STATUS,
+	CHARGE_PUMP_SMB1396_ENABLE,
+	CHARGE_PUMP_SMB1396_ISNS,
+	CHARGE_PUMP_SMB1396_ILIM,
+	CHARGE_PUMP_SMB1396_SWITCHER_EN,
+	CHARGE_PUMP_SMB1396_CHIP_VER,
 };
 
 static const char * const cp_iio_chan_name[] = {
@@ -101,6 +106,11 @@ static const char * const cp_iio_chan_name[] = {
 	[CHARGE_PUMP_BQ_BUS_CURRENT] = "bq_bus_current",
 	[CHARGE_PUMP_BQ_ADC_CONTROL] = "bq_adc_control",
 	[CHARGE_PUMP_BQ_STATUS] = "bq_status",
+	[CHARGE_PUMP_SMB1396_ENABLE] = "cp_enable",
+	[CHARGE_PUMP_SMB1396_ISNS] = "cp_isns",
+	[CHARGE_PUMP_SMB1396_ILIM] = "cp_ilim",
+	[CHARGE_PUMP_SMB1396_SWITCHER_EN] = "cp_switcher_en",
+	[CHARGE_PUMP_SMB1396_CHIP_VER] = "cp_chip_version",
 };
 
 enum smb_iio_channels {
@@ -131,7 +141,7 @@ static bool is_cp_chan_valid(struct usbpd_pm *chip, enum cp_iio_channels chan)
 		if (IS_ERR(chip->cp_iio[chan])) {
 			rc = PTR_ERR(chip->cp_iio[chan]);
 			chip->cp_iio[chan] = NULL;
-			pr_err("Failed to get IIO channel %s, rc=%d\n", cp_iio_chan_name[chan], rc);
+			pr_debug("Failed to get IIO channel %s, rc=%d\n", cp_iio_chan_name[chan], rc);
 			return false;
 		}
 	}
@@ -166,7 +176,11 @@ static int usbpd_get_iio_channel(struct usbpd_pm *chg, enum cp_iio_type type, in
 
 	switch (type) {
 	case CP_MASTER:
-		if (!chg->bq25960_flag) {
+		if (chg->smb1396_flag) {
+			if (!is_cp_chan_valid(chg, channel))
+				return -ENODEV;
+			iio_chan_list = chg->cp_iio[channel];
+		} else if (!chg->bq25960_flag) {
 			if (!is_cp_chan_valid(chg, channel))
 				return -ENODEV;
 			iio_chan_list = chg->cp_iio[channel];
@@ -198,7 +212,11 @@ static int usbpd_set_iio_channel(struct usbpd_pm *chg, enum cp_iio_type type, in
 
 	switch (type) {
 	case CP_MASTER:
-		if (!chg->bq25960_flag) {
+		if (chg->smb1396_flag) {
+			if (!is_cp_chan_valid(chg, channel))
+				return -ENODEV;
+			iio_chan_list = chg->cp_iio[channel];
+		} else if (!chg->bq25960_flag) {
 			if (!is_cp_chan_valid(chg, channel))
 				return -ENODEV;
 			iio_chan_list = chg->cp_iio[channel];
@@ -301,16 +319,21 @@ static int pd_get_gauge_cv(struct usbpd_pm *pdpm)
 		return rc;
 	}
 
+	if (pdpm->smb1396_flag)
+		return pm_config.bat_volt_lp_lmt;
+
 	psy_fg = power_supply_get_by_name("bq28z610");
 	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("bq28z610 is err or null\n");
-		return rc;
+		pr_debug("bq28z610 is err or null, fallback to %dmV\n",
+			 pm_config.bat_volt_lp_lmt);
+		return pm_config.bat_volt_lp_lmt;
 	}
 
 	rc = power_supply_get_property(psy_fg, POWER_SUPPLY_PROP_VOLTAGE_MAX, &val);
+	power_supply_put(psy_fg);
 	if (rc < 0) {
 		pr_err("Get gauge cv failed, rc: %d\n", rc);
-		return rc;
+		return pm_config.bat_volt_lp_lmt;
 	} else {
 		val.intval = val.intval / 1000; //uV to mV
 	}
@@ -329,16 +352,20 @@ static int pd_get_fg_vbat(struct usbpd_pm *pdpm)
 		return rc;
 	}
 
+	if (pdpm->smb1396_flag)
+		return pdpm->vbat;
+
 	psy_fg = power_supply_get_by_name("bq28z610");
 	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("bq28z610 is err or null\n");
-		return rc;
+		pr_debug("bq28z610 is err or null, fallback to vbat %dmV\n", pdpm->vbat);
+		return pdpm->vbat;
 	}
 
 	rc = power_supply_get_property(psy_fg, POWER_SUPPLY_PROP_VOLTAGE_NOW, &val);
+	power_supply_put(psy_fg);
 	if (rc < 0) {
 		pr_err("Get gauge vbat failed, rc: %d\n", rc);
-		return rc;
+		return pdpm->vbat;
 	} else {
 		val.intval = val.intval / 1000; //uV to mV
 	}
@@ -357,16 +384,20 @@ static int pd_get_fg_rsoc(struct usbpd_pm *pdpm)
 		return rc;
 	}
 
+	if (pdpm->smb1396_flag)
+		return pdpm->soc;
+
 	psy_fg = power_supply_get_by_name("bq28z610");
 	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("bq28z610 is err or null\n");
-		return rc;
+		pr_debug("bq28z610 is err or null, fallback to soc %d\n", pdpm->soc);
+		return pdpm->soc;
 	}
 
 	rc = power_supply_get_property(psy_fg, POWER_SUPPLY_PROP_CAPACITY_ALERT_MAX, &val);
+	power_supply_put(psy_fg);
 	if (rc < 0) {
 		pr_err("Get gauge rsoc failed, rc: %d\n", rc);
-		return rc;
+		return pdpm->soc;
 	}
 
 	return val.intval;
@@ -448,6 +479,31 @@ static int usbpd_pm_enable_cp(struct usbpd_pm *pdpm, bool enable)
 	int ret;
 	union power_supply_propval val = {0,};
 
+	if (pdpm->smb1396_flag) {
+		if (enable) {
+			int fcc_ma = usbpd_get_effective_fcc_val(pdpm);
+			int target_ma;
+
+			if (fcc_ma <= 0)
+				fcc_ma = pm_config.bat_curr_lp_lmt;
+			target_ma = min(pdpm->apdo_max_curr > 0 ? pdpm->apdo_max_curr : 3000,
+					(fcc_ma / 2) + 200);
+			target_ma = clamp(target_ma, 1500, 3200);
+			usbpd_set_iio_channel(pdpm, CP_MASTER, CHARGE_PUMP_SMB1396_ILIM,
+					      target_ma * 1000);
+			ret = usbpd_set_iio_channel(pdpm, CP_MASTER,
+						    CHARGE_PUMP_SMB1396_ENABLE, 1);
+		} else {
+			ret = usbpd_set_iio_channel(pdpm, CP_MASTER,
+						    CHARGE_PUMP_SMB1396_ENABLE, 0);
+			usbpd_set_iio_channel(pdpm, CP_MASTER, CHARGE_PUMP_SMB1396_ILIM, 0);
+		}
+		if (ret < 0)
+			pr_err("enable smb1396 cp(%d) fail, rc=%d\n", enable, ret);
+		pr_info("enable smb1396 cp:%d\n", enable);
+		return ret;
+	}
+
 	val.intval = enable;
 	ret = usbpd_set_iio_channel(pdpm, CP_MASTER, CHARGE_PUMP_SC_CHARGING_ENABLED, val.intval);
 	if (ret < 0)
@@ -463,6 +519,9 @@ static int usbpd_pm_cp_adc_control(struct usbpd_pm *pdpm, bool enable)
 	int ret;
 	union power_supply_propval val = {0,};
 
+	if (pdpm->smb1396_flag)
+		return 0;
+
 	val.intval = enable;
 	ret = usbpd_set_iio_channel(pdpm, CP_MASTER, CHARGE_PUMP_SC_ADC_CONTROL, val.intval);
 	if (ret < 0)
@@ -477,6 +536,15 @@ static int usbpd_pm_check_cp_enabled(struct usbpd_pm *pdpm)
 {
 	int ret;
 	union power_supply_propval val = {0,};
+
+	if (pdpm->smb1396_flag) {
+		ret = usbpd_get_iio_channel(pdpm, CP_MASTER,
+					    CHARGE_PUMP_SMB1396_ENABLE, &val.intval);
+		if (!ret)
+			pdpm->cp_charging = !!val.intval;
+		pr_info("smb1396 cp charging is %d, ret=%d\n", val.intval, ret);
+		return ret;
+	}
 
 	ret = usbpd_get_iio_channel(pdpm, CP_MASTER, CHARGE_PUMP_SC_CHARGING_ENABLED, &val.intval);
 	if (!ret)
@@ -548,7 +616,7 @@ static void usbpd_pm_update_info(struct usbpd_pm *pdpm)
 
 	ret = power_supply_get_property(pdpm->batt_psy, POWER_SUPPLY_PROP_CURRENT_NOW, &val);
 	if (!ret)
-		pdpm->ibat = (int)(val.intval / 1000);
+		pdpm->ibat = pdpm->smb1396_flag ? -(int)(val.intval / 1000) : (int)(val.intval / 1000);
 
 	ret = power_supply_get_property(pdpm->batt_psy, POWER_SUPPLY_PROP_VOLTAGE_NOW, &val);
 	if (!ret)
@@ -562,17 +630,51 @@ static void usbpd_pm_update_info(struct usbpd_pm *pdpm)
 	if (!ret)
 		pdpm->thermal_level = val.intval;
 
-	ret = usbpd_get_iio_channel(pdpm, CP_MASTER, CHARGE_PUMP_SC_BUS_VOLTAGE, &val.intval);
-	if (!ret)
-		pdpm->vbus = val.intval;
+	if (pdpm->smb1396_flag) {
+		int usb_ibus_ma = 0;
 
-	ret = usbpd_get_iio_channel(pdpm, CP_MASTER, CHARGE_PUMP_SC_BUS_CURRENT, &val.intval);
-	if (!ret)
-		pdpm->ibus= val.intval;
+		if (!pdpm->usb_psy)
+			usbpd_check_usb_psy(pdpm);
+		if (pdpm->usb_psy) {
+			ret = power_supply_get_property(pdpm->usb_psy,
+							POWER_SUPPLY_PROP_VOLTAGE_NOW, &val);
+			if (!ret)
+				pdpm->vbus = val.intval / 1000;
+			ret = power_supply_get_property(pdpm->usb_psy,
+							POWER_SUPPLY_PROP_CURRENT_NOW, &val);
+			if (!ret)
+				usb_ibus_ma = max(0, val.intval / 1000);
+		}
+		ret = usbpd_get_iio_channel(pdpm, CP_MASTER,
+					    CHARGE_PUMP_SMB1396_ENABLE, &val.intval);
+		if (!ret)
+			pdpm->cp_charging = !!val.intval;
+		if (pdpm->cp_charging) {
+			int cp_ibus_ma = 0;
 
-	ret = usbpd_get_iio_channel(pdpm, CP_MASTER, CHARGE_PUMP_SC_CHARGING_ENABLED, &val.intval);
-	if (!ret)
-		pdpm->cp_charging = val.intval;
+			ret = usbpd_get_iio_channel(pdpm, CP_MASTER,
+						    CHARGE_PUMP_SMB1396_ISNS, &val.intval);
+			if (ret == 0 && val.intval > 0)
+				cp_ibus_ma = val.intval / 1000;
+			else
+				cp_ibus_ma = max(0, pdpm->ibat / 2 - usb_ibus_ma);
+			pdpm->ibus = max(usb_ibus_ma + cp_ibus_ma, pdpm->ibat / 2);
+		} else {
+			pdpm->ibus = usb_ibus_ma;
+		}
+	} else {
+		ret = usbpd_get_iio_channel(pdpm, CP_MASTER, CHARGE_PUMP_SC_BUS_VOLTAGE, &val.intval);
+		if (!ret)
+			pdpm->vbus = val.intval;
+
+		ret = usbpd_get_iio_channel(pdpm, CP_MASTER, CHARGE_PUMP_SC_BUS_CURRENT, &val.intval);
+		if (!ret)
+			pdpm->ibus = val.intval;
+
+		ret = usbpd_get_iio_channel(pdpm, CP_MASTER, CHARGE_PUMP_SC_CHARGING_ENABLED, &val.intval);
+		if (!ret)
+			pdpm->cp_charging = val.intval;
+	}
 
 	ret = power_supply_get_property(pdpm->batt_psy, POWER_SUPPLY_PROP_CAPACITY, &val);
 	if (!ret)
@@ -598,6 +700,13 @@ static void usbpd_pm_evaluate_src_caps(struct usbpd_pm *pdpm)
 {
 	int ret;
 	int i;
+	int pref_pos = 0, pref_volt = 0, pref_curr = 0;
+	u64 pref_pwr = 0;
+	int fb_pos = 0, fb_volt = 0, fb_curr = 0;
+	u64 fb_pwr = 0;
+	int caps_updated = 0;
+	int old_apdo_volt = pdpm->apdo_max_volt;
+	int old_apdo_curr = pdpm->apdo_max_curr;
 
 	if (!pdpm->pd) {
 		pdpm->pd = usbpd_get_pd_lobal();
@@ -613,20 +722,49 @@ static void usbpd_pm_evaluate_src_caps(struct usbpd_pm *pdpm)
 		return;
 	}
 
-	pdpm->apdo_max_volt = pm_config.min_adapter_volt_required;
-	pdpm->apdo_max_curr = pm_config.min_adapter_curr_required;
+	pdpm->pps_supported = false;
+	pdpm->apdo_max_volt = 0;
+	pdpm->apdo_max_curr = 0;
+	pdpm->apdo_selected_pdo = 0;
 
 	for (i = 0; i < PDO_MAX_NUM; i++) {
 		if (pdpm->pdo[i].type == PD_SRC_PDO_TYPE_AUGMENTED
 			&& pdpm->pdo[i].pps && pdpm->pdo[i].pos) {
-			if (pdpm->pdo[i].max_volt_mv >= pdpm->apdo_max_volt && pdpm->pdo[i].curr_ma >= pdpm->apdo_max_curr) {
-				pdpm->apdo_max_volt = pdpm->pdo[i].max_volt_mv;
-				pdpm->apdo_max_curr = pdpm->pdo[i].curr_ma;
-				pdpm->apdo_selected_pdo = pdpm->pdo[i].pos;
-				pdpm->pps_supported = true;
-				break;
+			int mv = pdpm->pdo[i].max_volt_mv;
+			int ma = pdpm->pdo[i].curr_ma;
+			u64 pwr = (u64)mv * (u64)ma;
+
+			if (mv >= pm_config.min_adapter_volt_required &&
+			    mv <= 11500 &&
+			    ma >= pm_config.min_adapter_curr_required) {
+				if (pwr > pref_pwr) {
+					pref_pwr = pwr;
+					pref_pos = pdpm->pdo[i].pos;
+					pref_volt = mv;
+					pref_curr = ma;
+				}
+			} else if (mv >= pm_config.min_adapter_volt_required &&
+				   ma >= pm_config.min_adapter_curr_required) {
+				if (pwr > fb_pwr) {
+					fb_pwr = pwr;
+					fb_pos = pdpm->pdo[i].pos;
+					fb_volt = mv;
+					fb_curr = ma;
+				}
 			}
 		}
+	}
+
+	if (pref_pos) {
+		pdpm->apdo_selected_pdo = pref_pos;
+		pdpm->apdo_max_volt = pref_volt;
+		pdpm->apdo_max_curr = pref_curr;
+		pdpm->pps_supported = true;
+	} else if (fb_pos) {
+		pdpm->apdo_selected_pdo = fb_pos;
+		pdpm->apdo_max_volt = fb_volt;
+		pdpm->apdo_max_curr = fb_curr;
+		pdpm->pps_supported = true;
 	}
 
 	if (pdpm->pps_supported) {
@@ -635,16 +773,23 @@ static void usbpd_pm_evaluate_src_caps(struct usbpd_pm *pdpm)
 			pdpm->apdo_max_curr = MAX_POWER_PPS_CURR_THR;
 		}
 
-		usbpd_set_iio_channel(pdpm, SMB, SMB_APDO_VOLT,pdpm->apdo_max_volt);
-		usbpd_set_iio_channel(pdpm, SMB, SMB_APDO_CURR,pdpm->apdo_max_curr);
+		usbpd_set_iio_channel(pdpm, SMB, SMB_APDO_VOLT, pdpm->apdo_max_volt);
+		usbpd_set_iio_channel(pdpm, SMB, SMB_APDO_CURR, pdpm->apdo_max_curr);
 		pr_info("PPS supported, preferred APDO pos:%d, max volt:%d, current:%d\n",
 				pdpm->apdo_selected_pdo, pdpm->apdo_max_volt, pdpm->apdo_max_curr);
 
 		if (pdpm->apdo_max_curr <= LOW_POWER_PPS_CURR_THR)
 			pdpm->apdo_max_curr = XIAOMI_LOW_POWER_PPS_CURR_MAX;
 
-		usbpd_pm_is_src_caps_update(pdpm);
+		caps_updated = usbpd_pm_is_src_caps_update(pdpm);
+		if ((caps_updated > 0 || old_apdo_volt != pdpm->apdo_max_volt ||
+		     old_apdo_curr != pdpm->apdo_max_curr) && pdpm->usb_psy)
+			power_supply_changed(pdpm->usb_psy);
 	} else {
+		usbpd_set_iio_channel(pdpm, SMB, SMB_APDO_VOLT, 0);
+		usbpd_set_iio_channel(pdpm, SMB, SMB_APDO_CURR, 0);
+		if ((old_apdo_volt != 0 || old_apdo_curr != 0) && pdpm->usb_psy)
+			power_supply_changed(pdpm->usb_psy);
 		pr_info("Not qualified PPS adapter\n");
 	}
 }
@@ -660,16 +805,25 @@ static int pd_update_iterm(struct usbpd_pm *pdpm)
 		return rc;
 	}
 
+	if (pdpm->smb1396_flag) {
+		pdpm->iterm = pm_config.fc2_taper_current;
+		return pdpm->iterm;
+	}
+
 	psy_fg = power_supply_get_by_name("bq28z610");
 	if (IS_ERR_OR_NULL(psy_fg)) {
-		pr_err("chip is err or null\n");
-		return rc;
+		pr_debug("bq28z610 is err or null, fallback to %dmA\n",
+			 pm_config.fc2_taper_current);
+		pdpm->iterm = pm_config.fc2_taper_current;
+		return pdpm->iterm;
 	}
 
 	rc = power_supply_get_property(psy_fg, POWER_SUPPLY_PROP_CHARGE_TERM_CURRENT, &val);
+	power_supply_put(psy_fg);
 	if (rc < 0) {
 		pr_err("Get charger iterm failed, rc: %d\n", rc);
-		return rc;
+		pdpm->iterm = pm_config.fc2_taper_current;
+		return pdpm->iterm;
 	} else {
 		pdpm->iterm = val.intval/1000; //uA to mA
 	}
@@ -820,18 +974,22 @@ static int usbpd_pm_fc2_charge_algo(struct usbpd_pm *pdpm)
 	}
 
 	pdpm->is_temp_out_fc2_range = pd_disable_cp_by_jeita_status(pdpm);
-	psy_fg = power_supply_get_by_name("bq28z610");
-	if (!IS_ERR_OR_NULL(psy_fg)) {
-		bq = power_supply_get_drvdata(psy_fg);
-		if (!bq){
-			pr_err("get fg drv data  failed\n");
-                } else if (bq->irregular_batt) {
-			pr_info("disable cp, irregular_batt:%d\n", bq->irregular_batt);
-			return PM_ALGO_RET_CHG_DISABLED;
+	if (!pdpm->smb1396_flag) {
+		psy_fg = power_supply_get_by_name("bq28z610");
+		if (!IS_ERR_OR_NULL(psy_fg)) {
+			bq = power_supply_get_drvdata(psy_fg);
+			if (!bq) {
+				pr_err("get fg drv data failed\n");
+			} else if (bq->irregular_batt) {
+				pr_info("disable cp, irregular_batt:%d\n", bq->irregular_batt);
+				power_supply_put(psy_fg);
+				return PM_ALGO_RET_CHG_DISABLED;
+			}
+			power_supply_put(psy_fg);
+		} else {
+			pr_debug("get fg psy failed\n");
 		}
-	} else {
-		pr_err("get fg psy failed\n");
-        }
+	}
 
 	if (pdpm->thermal_level >= MAX_THERMAL_LEVEL || pdpm->is_temp_out_fc2_range) {
 		pr_info("system thermal level too high or batt temp is out of fc2 range\n");
@@ -893,8 +1051,19 @@ static int usbpd_pm_fc2_charge_algo(struct usbpd_pm *pdpm)
 	pdpm->request_vbus += steps * 20;
 
 	/* 11V3A PD charger cause the battery current over 6A, reduce the request_vbus */
-	if (pdpm->request_vbus > (pdpm->apdo_max_volt == 11000 ? 10000 : pdpm->apdo_max_volt))
+	if (pdpm->smb1396_flag) {
+		static int last_ilim_ua;
+		int max_v = min(pdpm->apdo_max_volt > 0 ? pdpm->apdo_max_volt : 10400, 10400);
+		int ilim_ua = clamp(ibus_limit + 200, 1500, 3200) * 1000;
+
+		pdpm->request_vbus = clamp(pdpm->request_vbus, 5000, max_v);
+		if (ilim_ua != last_ilim_ua) {
+			usbpd_set_iio_channel(pdpm, CP_MASTER, CHARGE_PUMP_SMB1396_ILIM, ilim_ua);
+			last_ilim_ua = ilim_ua;
+		}
+	} else if (pdpm->request_vbus > (pdpm->apdo_max_volt == 11000 ? 10000 : pdpm->apdo_max_volt)) {
 		pdpm->request_vbus = (pdpm->apdo_max_volt == 11000 ? 10000 : pdpm->apdo_max_volt);
+	}
 
 	return PM_ALGO_RET_OK;
 }
@@ -935,28 +1104,44 @@ static int usbpd_pm_sm(struct usbpd_pm *pdpm)
 #endif
 
 	switch (pdpm->state) {
-	case PD_PM_STATE_ENTRY:
+	case PD_PM_STATE_ENTRY: {
+		bool irregular_batt = false;
+		int soc_limit = pdpm->smb1396_flag ? 85 : 90;
+		int vbat_entry_lmt = pdpm->smb1396_flag ?
+				     (pm_config.bat_volt_lp_lmt - 10) :
+				     (pm_config.bat_volt_lp_lmt - 100);
+
 		stop_sw = false;
 		recover = false;
 		pdpm->pm_work_time_ms = fast_work_time;
 		pdpm->select_fix_pdo = PD_SELECT_DEFAULT;
 		pdpm->is_temp_out_fc2_range = pd_disable_cp_by_jeita_status(pdpm);
 
+		if (pdpm->pd && usbpd_pm_is_src_caps_update(pdpm))
+			usbpd_pm_evaluate_src_caps(pdpm);
+
 		usbpd_pm_enable_sw(pdpm, true);
-		psy_fg = power_supply_get_by_name("bq28z610");
-		if (!IS_ERR_OR_NULL(psy_fg)) {
-			bq = power_supply_get_drvdata(psy_fg);
-			if (!bq)
-				pr_err("get fg drv data  failed\n");
-		} else
-			pr_err("get fg psy failed\n");
+		if (!pdpm->smb1396_flag) {
+			psy_fg = power_supply_get_by_name("bq28z610");
+			if (!IS_ERR_OR_NULL(psy_fg)) {
+				bq = power_supply_get_drvdata(psy_fg);
+				if (bq)
+					irregular_batt = bq->irregular_batt;
+				else
+					pr_err("get fg drv data failed\n");
+				power_supply_put(psy_fg);
+			} else {
+				pr_debug("get fg psy failed\n");
+			}
+		}
 
 		psy_batt = power_supply_get_by_name("battery");
 		if (!IS_ERR_OR_NULL(psy_batt)) {
 			ret = power_supply_get_property(psy_batt, POWER_SUPPLY_PROP_STATUS, &pval);
 			if (ret < 0) {
-				pr_err("Failed to set status gauge to full , ret=%d\n", ret);
+				pr_err("Failed to get battery status, ret=%d\n", ret);
 			}
+			power_supply_put(psy_batt);
 		} else {
 			pr_err("get batt psy failed\n");
 		}
@@ -971,31 +1156,35 @@ static int usbpd_pm_sm(struct usbpd_pm *pdpm)
 		if (pdpm->vbat < pm_config.min_vbat_for_cp) {
 			usbpd_select_pdo(pdpm->pd, 2, 0, 0);
 			pr_info("batt_volt %d is too low for cp, waiting...\n", pdpm->vbat);
-		} else if (pdpm->vbat > pm_config.bat_volt_lp_lmt - 100) {
-			pr_info("batt_volt %d is too high for cp, charging with switch charger\n", pdpm->vbat);
+		} else if (pdpm->vbat > vbat_entry_lmt) {
+			pr_info("batt_volt %d is too high for cp (lmt %d), charging with switch charger\n",
+				pdpm->vbat, vbat_entry_lmt);
 			usbpd_pm_move_state(pdpm, PD_PM_STATE_FC2_EXIT);
 		} else if (pdpm->thermal_level >= MAX_THERMAL_LEVEL || pdpm->is_temp_out_fc2_range) {
 			pr_info("thermal:%d too high or batt temp:%d is out of fc2 range, status:%d, waiting...\n", pdpm->thermal_level, pdpm->batt_temp, pval.intval);
 			if (pval.intval != POWER_SUPPLY_STATUS_FULL) {
 				usbpd_select_pdo(pdpm->pd, 2, 0, 0);
 			}
-		} else if (bq && bq->irregular_batt) {
-			pr_info("set 5v vbus, irregular_batt:%d\n", bq->irregular_batt);
+		} else if (irregular_batt) {
+			pr_info("set 5v vbus, irregular_batt:%d\n", irregular_batt);
 			usbpd_select_pdo(pdpm->pd, 1, 0, 0);
-		} else if (pdpm->soc >= 90) {
-			pr_info("batt_soc %d is too high for cp, charging with switch charger\n", pdpm->soc);
+		} else if (pdpm->soc >= soc_limit) {
+			pr_info("batt_soc %d is too high for cp (lmt %d), charging with switch charger\n",
+				pdpm->soc, soc_limit);
 			usbpd_pm_move_state(pdpm, PD_PM_STATE_FC2_EXIT);
 		} else {
 			pr_info("batt_volt %d is ok, start ffc charging\n", pdpm->vbat);
 			usbpd_pm_move_state(pdpm, PD_PM_STATE_FC2_ENTRY);
 		}
 		break;
+	}
 
 	case PD_PM_STATE_FC2_ENTRY:
 		usbpd_select_pdo(pdpm->pd, 1, 0, 0);
 		usbpd_pm_enable_sw(pdpm, false);
 		usbpd_pm_move_state(pdpm, PD_PM_STATE_FC2_ENTRY_1);
 		retry_count = 0;
+		pdpm->cp_en_retry = 0;
 		break;
 
 	case PD_PM_STATE_FC2_ENTRY_1:
@@ -1053,10 +1242,15 @@ static int usbpd_pm_sm(struct usbpd_pm *pdpm)
 		}
 
 		if (pdpm->cp_charging) {
+			pdpm->cp_en_retry = 0;
 			pdpm->entry_cv_time  = ktime_get();
 			usbpd_pm_move_state(pdpm, PD_PM_STATE_FC2_TUNE);
 			ibus_lmt_change_timer = 0;
 			fc2_taper_timer = 0;
+		} else if (++pdpm->cp_en_retry > 5) {
+			pr_err("SMB1396 CP failed to enable after retries, fallback to 9V\n");
+			pdpm->cp_en_retry = 0;
+			usbpd_pm_move_state(pdpm, PD_PM_STATE_FC2_EXIT);
 		}
 		break;
 
@@ -1191,6 +1385,10 @@ static void usbpd_pm_disconnect(struct usbpd_pm *pdpm)
 
 	memset(&pdpm->pdo, 0, sizeof(pdpm->pdo));
 
+	usbpd_set_iio_channel(pdpm, SMB, SMB_APDO_VOLT, 0);
+	usbpd_set_iio_channel(pdpm, SMB, SMB_APDO_CURR, 0);
+	if (pdpm->cp_charging)
+		usbpd_pm_enable_cp(pdpm, false);
 	usbpd_pm_enable_sw(pdpm, true);
 	usbpd_pm_cp_adc_control(pdpm, false);
 	usbpd_pm_move_state(pdpm, PD_PM_STATE_ENTRY);
@@ -1218,16 +1416,16 @@ static int cycle_count_reduce_voltage(struct usbpd_pm *pdpm)
 	int ret = 0;
 	union power_supply_propval pval = {0, };
 
-		ret = power_supply_get_property(pdpm->batt_psy, POWER_SUPPLY_PROP_VOLTAGE_MAX, &pval);
+	ret = power_supply_get_property(pdpm->batt_psy, POWER_SUPPLY_PROP_VOLTAGE_MAX, &pval);
 	if (ret < 0 || pval.intval == 0) {
-		if(ret < 0)
+		if (ret < 0)
 			pr_err("voltage_max is not ready fail ret = %d\n", ret);
 		else
-			pr_err("voltage_max is 0, set to fixed(%d) \n", BAT_VOLT_LOOP_LMT);
+			pr_err("voltage_max is 0, set to fixed(%d)\n", BAT_VOLT_LOOP_LMT);
 		pm_config.bat_volt_lp_lmt = BAT_VOLT_LOOP_LMT;
 	} else {
-		pm_config.bat_volt_lp_lmt = BAT_VOLT_LOOP_LMT;
-		pr_info("bat_volt_lp_lmt is %dmV, val is %duV\n", pm_config.bat_volt_lp_lmt, pval.intval);
+		pm_config.bat_volt_lp_lmt = clamp(pval.intval / 1000, 4200, 4500);
+		pr_debug("bat_volt_lp_lmt is %dmV, val is %duV\n", pm_config.bat_volt_lp_lmt, pval.intval);
 	}
 
 	return 0;
@@ -1249,33 +1447,45 @@ static void usbpd_pm_psy_change_work(struct work_struct *work)
 		goto out;
 	}
 
-	psy_fg = power_supply_get_by_name("bq28z610");
-	if (!IS_ERR_OR_NULL(psy_fg)) {
-		bq = power_supply_get_drvdata(psy_fg);
-		if (!bq) {
-			pr_err("get fg drv data  failed\n");
-                } else {
-			if (bq->irregular_batt && pd_active == QTI_POWER_SUPPLY_PD_ACTIVE) {
-				psy_usb = power_supply_get_by_name("usb");
-				if (!IS_ERR_OR_NULL(psy_usb)) {
-					if (!power_supply_get_property(psy_usb, POWER_SUPPLY_PROP_VOLTAGE_NOW, &pval)) {
-						pr_info("get vbus voltage:%dmV\n", pval.intval / 1000);
-						if (pval.intval > HVDCP_MIN_VOL_UV) {
-							pr_info("force 5v pd, irregular_batt:%d\n", bq->irregular_batt);
-							usbpd_select_pdo(pdpm->pd, 1, 0, 0);
+	if (!pdpm->smb1396_flag) {
+		psy_fg = power_supply_get_by_name("bq28z610");
+		if (!IS_ERR_OR_NULL(psy_fg)) {
+			bq = power_supply_get_drvdata(psy_fg);
+			if (!bq) {
+				pr_err("get fg drv data failed\n");
+			} else {
+				if (bq->irregular_batt && pd_active == QTI_POWER_SUPPLY_PD_ACTIVE) {
+					psy_usb = power_supply_get_by_name("usb");
+					if (!IS_ERR_OR_NULL(psy_usb)) {
+						if (!power_supply_get_property(psy_usb, POWER_SUPPLY_PROP_VOLTAGE_NOW, &pval)) {
+							pr_info("get vbus voltage:%dmV\n", pval.intval / 1000);
+							if (pval.intval > HVDCP_MIN_VOL_UV) {
+								pr_info("force 5v pd, irregular_batt:%d\n", bq->irregular_batt);
+								usbpd_select_pdo(pdpm->pd, 1, 0, 0);
+							}
+						} else {
+							pr_err("get usb psy voltage prop failed\n");
 						}
-					} else
-						pr_err("get usb psy voltage prop failed\n");
-				} else
-					pr_err("get usb psy failed\n");
+						power_supply_put(psy_usb);
+					} else {
+						pr_err("get usb psy failed\n");
+					}
+				}
 			}
+			power_supply_put(psy_fg);
+		} else {
+			pr_debug("get fg psy failed\n");
 		}
-	} else {
-		pr_err("get fg psy failed\n");
-        }
+	}
 
 	if (!pdpm->pd_active && (pd_active == QTI_POWER_SUPPLY_PD_PPS_ACTIVE)) {
 		usbpd_pm_pd_contact(pdpm, true);
+	} else if (pdpm->pd_active && (pd_active == QTI_POWER_SUPPLY_PD_PPS_ACTIVE)) {
+		if (pdpm->pd && usbpd_pm_is_src_caps_update(pdpm)) {
+			usbpd_pm_evaluate_src_caps(pdpm);
+			if (pdpm->pps_supported && !delayed_work_pending(&pdpm->pm_work))
+				schedule_delayed_work(&pdpm->pm_work, 0);
+		}
 	} else if (pdpm->pd_active && pd_active != QTI_POWER_SUPPLY_PD_PPS_ACTIVE) {
 		usbpd_pm_pd_contact(pdpm, false);
 	}
@@ -1297,7 +1507,11 @@ static int usbpd_pm_psy_notifier_cb(struct notifier_block *nb,
 		return NOTIFY_OK;
 
 	if (first_flag) {
-		if (is_cp_chan_valid(pdpm, CHARGE_PUMP_SC_PRESENT)) {
+		if (is_cp_chan_valid(pdpm, CHARGE_PUMP_SMB1396_ENABLE)) {
+			pdpm->smb1396_flag = true;
+			first_flag = false;
+			pr_info("charge pump is SMB1396\n");
+		} else if (is_cp_chan_valid(pdpm, CHARGE_PUMP_SC_PRESENT)) {
 			pdpm->bq25960_flag = false;
 			first_flag = false;
 			pr_info("charge pump is SC853x\n");

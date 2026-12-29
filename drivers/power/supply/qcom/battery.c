@@ -29,6 +29,10 @@
 #include "charger_partition.h"
 #include "bq28z610.h"
 
+#if IS_ENABLED(CONFIG_PD_POLICY_MANAGER)
+extern int usbpd_get_pd_verifed(void);
+#endif
+
 #define DRV_MAJOR_VERSION	1
 #define DRV_MINOR_VERSION	0
 
@@ -198,6 +202,7 @@ enum {
 	SOC_DECIMAL_RATE,
 	SHUTDOWN_DELAY,
 	APDO_MAX,
+	PD_VERIFED,
 	MTBF_CURRENT,
 	INPUT_SUSPEND,
 #ifdef USE_LC_CHG_SYSFS_IIO
@@ -2151,11 +2156,23 @@ static ssize_t apdo_max_show(struct class *c,
 	}
 
 	apdo_max = (apdo_curr * apdo_volt) / 1000000;
-	pr_info("%s:apdo_max is %d \n",__func__, apdo_max);
+	pr_debug("%s:apdo_max is %d\n", __func__, apdo_max);
 
-	return scnprintf(buf, sizeof(int), "%d\n", apdo_max);
+	return scnprintf(buf, PAGE_SIZE, "%d\n", apdo_max);
 }
 static CLASS_ATTR_RO(apdo_max);
+
+static ssize_t pd_verifed_show(struct class *c,
+				struct class_attribute *attr, char *buf)
+{
+	int verifed = 0;
+
+#if IS_ENABLED(CONFIG_PD_POLICY_MANAGER)
+	verifed = usbpd_get_pd_verifed();
+#endif
+	return scnprintf(buf, PAGE_SIZE, "%d\n", verifed);
+}
+static CLASS_ATTR_RO(pd_verifed);
 
 static ssize_t mtbf_current_show(struct class *c,
 				struct class_attribute *attr, char *ubuf)
@@ -2430,6 +2447,7 @@ static struct attribute *batt_class_attrs[] = {
 	[SOC_DECIMAL_RATE]	= &class_attr_soc_decimal_rate.attr,
 	[SHUTDOWN_DELAY]	= &class_attr_shutdown_delay.attr,
 	[APDO_MAX]	= &class_attr_apdo_max.attr,
+	[PD_VERIFED]	= &class_attr_pd_verifed.attr,
 	[MTBF_CURRENT]		= &class_attr_mtbf_current.attr,
 	[INPUT_SUSPEND]		= &class_attr_input_suspend.attr,
 #ifdef USE_LC_CHG_SYSFS_IIO

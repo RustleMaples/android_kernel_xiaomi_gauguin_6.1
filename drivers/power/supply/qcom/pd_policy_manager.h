@@ -34,10 +34,13 @@
 #define IBUS_CHANGE_TIMEOUT             2
 #define TUNE_VBUS_RETRY_MAX             33
 #define PD_SRC_PDO_TYPE_AUGMENTED       3
-#define BATT_MAX_CHG_VOLT               4650 //mV
+#define BATT_MAX_CHG_VOLT               4470 //mV
 #define BATT_FAST_CHG_CURR              6000
 #define BAT_VOLT_LOOP_LMT               BATT_MAX_CHG_VOLT
 #define BAT_CURR_LOOP_LMT               BATT_FAST_CHG_CURR
+#ifndef HVDCP_MIN_VOL_UV
+#define HVDCP_MIN_VOL_UV                8000000
+#endif
 #define BATT_WARM_CHG_VOLT              4100
 #define BUS_VOLT_INIT_UP                400
 #define PM_WORK_RUN_FAST                200
@@ -106,6 +109,8 @@ struct usbpd_pm {
 	bool pps_supported;
 	bool psy_change_running;
 	bool bq25960_flag;
+	bool smb1396_flag;
+	int cp_en_retry;
 	int pm_work_time_ms;
 	spinlock_t psy_change_lock;
 	ktime_t entry_cv_time;

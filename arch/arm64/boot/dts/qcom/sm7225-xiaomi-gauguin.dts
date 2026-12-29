@@ -3357,6 +3357,31 @@
 		reg = <0 0x0c3f0000 0 0x400>;
 		ss-name = "modem", "adsp", "cdsp";
 	};
+
+	xiaomi_usbpd_pm: xiaomi,usbpd-pm {
+		compatible = "xiaomi,usbpd-pm";
+		io-channels = <&smb1396_div2_cp_master PSY_IIO_CP_ENABLE>,
+			      <&smb1396_div2_cp_master PSY_IIO_CP_ISNS>,
+			      <&smb1396_div2_cp_master PSY_IIO_CP_ILIM>,
+			      <&smb1396_div2_cp_master PSY_IIO_CP_SWITCHER_EN>,
+			      <&smb1396_div2_cp_master PSY_IIO_CHIP_VERSION>,
+			      <&pm7250b_charger PSY_IIO_PD_ACTIVE>,
+			      <&pm7250b_charger PSY_IIO_INPUT_SUSPEND>,
+			      <&pm7250b_charger PSY_IIO_SW_CHARGING_ENABLED>,
+			      <&pm7250b_charger PSY_IIO_APDO_VOLT>,
+			      <&pm7250b_charger PSY_IIO_APDO_CURR>;
+		io-channel-names = "cp_enable",
+				   "cp_isns",
+				   "cp_ilim",
+				   "cp_switcher_en",
+				   "cp_chip_version",
+				   "pd_active",
+				   "input_suspend",
+				   "sw_charging_enabled",
+				   "apdo_volt",
+				   "apdo_curr";
+		status = "okay";
+	};
 };
 
 #include "sm7225-gauguin-camera.dtsi"
