@@ -2328,11 +2328,7 @@ static struct gdsc ufs_phy_gdsc = {
 		.name = "ufs_phy_gdsc",
 	},
 	.pwrsts = PWRSTS_OFF_ON,
-	/* Keep UFS_PHY_GDSC powered across s2idle genpd_suspend_noirq():
-	 * pm_test=devices passes (0 errs) while pm_test=platform kills
-	 * 1d84000.ufshc (BKOPS -110 / tag 31 / Controller enable failed)
-	 * because 4.19 kept gcc_ufs_phy_gdsc as a regulator, not a genpd. */
-	.flags = ALWAYS_ON | RETAIN_FF_ENABLE,
+	.flags = RETAIN_FF_ENABLE,
 };
 
 static struct gdsc hlos1_vote_mmnoc_mmu_tbu_hf0_gdsc = {
