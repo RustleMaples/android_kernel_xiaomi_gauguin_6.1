@@ -10,6 +10,7 @@
 #include <dt-bindings/clock/qcom,gpucc-sm6350.h>
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
+#include <dt-bindings/interconnect/qcom,osm-l3.h>
 #include <dt-bindings/interconnect/qcom,sm6350.h>
 #include <dt-bindings/iio/qti_power_supply_iio.h>
 #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
@@ -2556,6 +2557,118 @@
 		};
 	};
 
+	cpu0_opp_table: opp-table-cpu0 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		cpu0_opp1: opp-300000000 {
+			opp-hz = /bits/ 64 <300000000>;
+			opp-peak-kBps = <800000 4800000>;
+		};
+		cpu0_opp2: opp-576000000 {
+			opp-hz = /bits/ 64 <576000000>;
+			opp-peak-kBps = <800000 4800000>;
+		};
+		cpu0_opp3: opp-652800000 {
+			opp-hz = /bits/ 64 <652800000>;
+			opp-peak-kBps = <1200000 4800000>;
+		};
+		cpu0_opp4: opp-768000000 {
+			opp-hz = /bits/ 64 <768000000>;
+			opp-peak-kBps = <1200000 4800000>;
+		};
+		cpu0_opp5: opp-1017600000 {
+			opp-hz = /bits/ 64 <1017600000>;
+			opp-peak-kBps = <1804000 8908800>;
+		};
+		cpu0_opp6: opp-1248000000 {
+			opp-hz = /bits/ 64 <1248000000>;
+			opp-peak-kBps = <2188000 12902400>;
+		};
+		cpu0_opp7: opp-1324800000 {
+			opp-hz = /bits/ 64 <1324800000>;
+			opp-peak-kBps = <2188000 12902400>;
+		};
+		cpu0_opp8: opp-1516800000 {
+			opp-hz = /bits/ 64 <1516800000>;
+			opp-peak-kBps = <3072000 15052800>;
+		};
+		cpu0_opp9: opp-1612800000 {
+			opp-hz = /bits/ 64 <1612800000>;
+			opp-peak-kBps = <3072000 19353600>;
+		};
+		cpu0_opp10: opp-1708800000 {
+			opp-hz = /bits/ 64 <1708800000>;
+			opp-peak-kBps = <3072000 19353600>;
+		};
+		cpu0_opp11: opp-1804800000 {
+			opp-hz = /bits/ 64 <1804800000>;
+			opp-peak-kBps = <4068000 23347200>;
+		};
+	};
+
+	cpu6_opp_table: opp-table-cpu6 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		cpu6_opp1: opp-300000000 {
+			opp-hz = /bits/ 64 <300000000>;
+			opp-peak-kBps = <800000 4800000>;
+		};
+		cpu6_opp2: opp-652800000 {
+			opp-hz = /bits/ 64 <652800000>;
+			opp-peak-kBps = <1200000 4800000>;
+		};
+		cpu6_opp3: opp-787200000 {
+			opp-hz = /bits/ 64 <787200000>;
+			opp-peak-kBps = <1200000 8908800>;
+		};
+		cpu6_opp4: opp-979200000 {
+			opp-hz = /bits/ 64 <979200000>;
+			opp-peak-kBps = <1804000 8908800>;
+		};
+		cpu6_opp5: opp-1036800000 {
+			opp-hz = /bits/ 64 <1036800000>;
+			opp-peak-kBps = <2188000 8908800>;
+		};
+		cpu6_opp6: opp-1248000000 {
+			opp-hz = /bits/ 64 <1248000000>;
+			opp-peak-kBps = <2188000 12902400>;
+		};
+		cpu6_opp7: opp-1401600000 {
+			opp-hz = /bits/ 64 <1401600000>;
+			opp-peak-kBps = <3072000 15052800>;
+		};
+		cpu6_opp8: opp-1555200000 {
+			opp-hz = /bits/ 64 <1555200000>;
+			opp-peak-kBps = <4068000 15052800>;
+		};
+		cpu6_opp9: opp-1766400000 {
+			opp-hz = /bits/ 64 <1766400000>;
+			opp-peak-kBps = <6220000 19353600>;
+		};
+		cpu6_opp10: opp-1900800000 {
+			opp-hz = /bits/ 64 <1900800000>;
+			opp-peak-kBps = <7216000 22425600>;
+		};
+		cpu6_opp11: opp-2073600000 {
+			opp-hz = /bits/ 64 <2073600000>;
+			opp-peak-kBps = <7216000 23347200>;
+		};
+		cpu6_opp12: opp-2131200000 {
+			opp-hz = /bits/ 64 <2131200000>;
+			opp-peak-kBps = <8368000 23347200>;
+		};
+		cpu6_opp13: opp-2208000000 {
+			opp-hz = /bits/ 64 <2208000000>;
+			opp-peak-kBps = <8368000 23347200>;
+		};
+		cpu6_opp14: opp-2246400000 {
+			opp-hz = /bits/ 64 <2246400000>;
+			opp-peak-kBps = <8368000 23347200>;
+		};
+	};
+
 	psci {
 		CPU_PD0: cpu0 {
 			#power-domain-cells = <0>;
@@ -2604,16 +2717,113 @@
 	};
 };
 
-&CPU0 { power-domains = <&CPU_PD0>; power-domain-names = "psci"; };
-&CPU1 { power-domains = <&CPU_PD1>; power-domain-names = "psci"; };
-&CPU2 { power-domains = <&CPU_PD2>; power-domain-names = "psci"; };
-&CPU3 { power-domains = <&CPU_PD3>; power-domain-names = "psci"; };
-&CPU4 { power-domains = <&CPU_PD4>; power-domain-names = "psci"; };
-&CPU5 { power-domains = <&CPU_PD5>; power-domain-names = "psci"; };
-&CPU6 { power-domains = <&CPU_PD6>; power-domain-names = "psci"; };
-&CPU7 { power-domains = <&CPU_PD7>; power-domain-names = "psci"; };
+&CPU0 {
+	power-domains = <&CPU_PD0>;
+	power-domain-names = "psci";
+	operating-points-v2 = <&cpu0_opp_table>;
+	interconnects = <&gem_noc MASTER_AMPSS_M0 3 &clk_virt SLAVE_EBI_CH0 3>,
+			<&osm_l3 MASTER_OSM_L3_APPS &osm_l3 SLAVE_OSM_L3>;
+};
+&CPU1 {
+	power-domains = <&CPU_PD1>;
+	power-domain-names = "psci";
+	operating-points-v2 = <&cpu0_opp_table>;
+	interconnects = <&gem_noc MASTER_AMPSS_M0 3 &clk_virt SLAVE_EBI_CH0 3>,
+			<&osm_l3 MASTER_OSM_L3_APPS &osm_l3 SLAVE_OSM_L3>;
+};
+&CPU2 {
+	power-domains = <&CPU_PD2>;
+	power-domain-names = "psci";
+	operating-points-v2 = <&cpu0_opp_table>;
+	interconnects = <&gem_noc MASTER_AMPSS_M0 3 &clk_virt SLAVE_EBI_CH0 3>,
+			<&osm_l3 MASTER_OSM_L3_APPS &osm_l3 SLAVE_OSM_L3>;
+};
+&CPU3 {
+	power-domains = <&CPU_PD3>;
+	power-domain-names = "psci";
+	operating-points-v2 = <&cpu0_opp_table>;
+	interconnects = <&gem_noc MASTER_AMPSS_M0 3 &clk_virt SLAVE_EBI_CH0 3>,
+			<&osm_l3 MASTER_OSM_L3_APPS &osm_l3 SLAVE_OSM_L3>;
+};
+&CPU4 {
+	power-domains = <&CPU_PD4>;
+	power-domain-names = "psci";
+	operating-points-v2 = <&cpu0_opp_table>;
+	interconnects = <&gem_noc MASTER_AMPSS_M0 3 &clk_virt SLAVE_EBI_CH0 3>,
+			<&osm_l3 MASTER_OSM_L3_APPS &osm_l3 SLAVE_OSM_L3>;
+};
+&CPU5 {
+	power-domains = <&CPU_PD5>;
+	power-domain-names = "psci";
+	operating-points-v2 = <&cpu0_opp_table>;
+	interconnects = <&gem_noc MASTER_AMPSS_M0 3 &clk_virt SLAVE_EBI_CH0 3>,
+			<&osm_l3 MASTER_OSM_L3_APPS &osm_l3 SLAVE_OSM_L3>;
+};
+&CPU6 {
+	power-domains = <&CPU_PD6>;
+	power-domain-names = "psci";
+	operating-points-v2 = <&cpu6_opp_table>;
+	interconnects = <&gem_noc MASTER_AMPSS_M0 3 &clk_virt SLAVE_EBI_CH0 3>,
+			<&osm_l3 MASTER_OSM_L3_APPS &osm_l3 SLAVE_OSM_L3>;
+};
+&CPU7 {
+	power-domains = <&CPU_PD7>;
+	power-domain-names = "psci";
+	operating-points-v2 = <&cpu6_opp_table>;
+	interconnects = <&gem_noc MASTER_AMPSS_M0 3 &clk_virt SLAVE_EBI_CH0 3>,
+			<&osm_l3 MASTER_OSM_L3_APPS &osm_l3 SLAVE_OSM_L3>;
+};
 
 &soc {
+	osm_l3: interconnect@18321000 {
+		compatible = "qcom,sc7180-osm-l3";
+		reg = <0 0x18321000 0 0x1400>;
+		clocks = <&rpmhcc RPMH_CXO_CLK>, <&gcc GPLL0>;
+		clock-names = "xo", "alternate";
+		#interconnect-cells = <1>;
+	};
+
+	cpu_bwmon: bwmon@90b6300 {
+		compatible = "qcom,msm8998-bwmon";
+		reg = <0 0x090b6300 0 0x300>;
+		interrupts = <GIC_SPI 581 IRQ_TYPE_LEVEL_HIGH>;
+		interconnects = <&gem_noc MASTER_AMPSS_M0 3 &gem_noc SLAVE_LLCC 3>;
+		operating-points-v2 = <&cpu_bwmon_opp_table>;
+
+		cpu_bwmon_opp_table: opp-table {
+			compatible = "operating-points-v2";
+			opp-0 { opp-peak-kBps = <2400000>; };
+			opp-1 { opp-peak-kBps = <4800000>; };
+			opp-2 { opp-peak-kBps = <7456000>; };
+			opp-3 { opp-peak-kBps = <9600000>; };
+			opp-4 { opp-peak-kBps = <12896000>; };
+			opp-5 { opp-peak-kBps = <14928000>; };
+		};
+	};
+
+	llcc_bwmon: bwmon@90cd000 {
+		compatible = "qcom,sc7280-llcc-bwmon";
+		reg = <0 0x090cd000 0 0x1000>;
+		interrupts = <GIC_SPI 241 IRQ_TYPE_LEVEL_HIGH>;
+		interconnects = <&clk_virt MASTER_LLCC 3 &clk_virt SLAVE_EBI_CH0 3>;
+		operating-points-v2 = <&llcc_bwmon_opp_table>;
+
+		llcc_bwmon_opp_table: opp-table {
+			compatible = "operating-points-v2";
+			opp-0 { opp-peak-kBps = <800000>; };
+			opp-1 { opp-peak-kBps = <1200000>; };
+			opp-2 { opp-peak-kBps = <1804000>; };
+			opp-3 { opp-peak-kBps = <2188000>; };
+			opp-4 { opp-peak-kBps = <2724000>; };
+			opp-5 { opp-peak-kBps = <3072000>; };
+			opp-6 { opp-peak-kBps = <4068000>; };
+			opp-7 { opp-peak-kBps = <5412000>; };
+			opp-8 { opp-peak-kBps = <6220000>; };
+			opp-9 { opp-peak-kBps = <7216000>; };
+			opp-10 { opp-peak-kBps = <8368000>; };
+		};
+	};
+
 	sram@c3f0000 {
 		compatible = "qcom,rpmh-stats";
 		reg = <0 0x0c3f0000 0 0x400>;
