@@ -226,6 +226,25 @@ static u32 programmable_fetch_get_num_lines(
 	u32 vrefresh, max_fps;
 
 	m = phys_enc->sde_kms->catalog;
+
+	/*
+	 * Match stock 4.19 Lagoon behavior: panels with vbp + vsw >= min_prefill_lines
+	 * (e.g. J17: 32 >= 24) must keep programmable fetch disabled. Scaling prefill
+	 * by max_fps/60 enables INTF_PROG_FETCH_START, which during 120->60 VFP-DFPS
+	 * moves the fetch-start comparator past the active 120Hz vtotal and desyncs
+	 * MDP_VSYNC from DSI_VSYNC (causing DSI FIFO overflow/underflow).
+	 */
+	if (m && IS_LAGOON_TARGET(m->hw_rev)) {
+		if (start_of_frame_lines >= default_prefill_lines) {
+			SDE_DEBUG_VIDENC(vid_enc,
+				"prog fetch is not needed, large vbp+vsw\n");
+			return 0;
+		}
+		needed_vfp_lines = default_prefill_lines - start_of_frame_lines;
+		return (v_front_porch < needed_vfp_lines) ?
+			v_front_porch : needed_vfp_lines;
+	}
+
 	max_fps = sde_encoder_get_dfps_maxfps(phys_enc->parent);
 	vrefresh = (max_fps > timing->vrefresh) ? max_fps : timing->vrefresh;
 

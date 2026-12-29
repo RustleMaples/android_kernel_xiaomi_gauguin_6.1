@@ -1258,7 +1258,7 @@ static int a6xx_gmu_gfx_rail_on(struct adreno_device *adreno_dev)
 		pwr->default_pwrlevel - 1;
 	u32 default_opp = gmu->hfi.dcvs_table.gx_votes[perf_idx].vote;
 
-	dev_info_ratelimited(&gmu->pdev->dev,
+	dev_dbg(&gmu->pdev->dev,
 		"GMU rail idx=%u vote=%#x freq_khz=%u\n", perf_idx, default_opp,
 		gmu->hfi.dcvs_table.gx_votes[perf_idx].freq);
 
