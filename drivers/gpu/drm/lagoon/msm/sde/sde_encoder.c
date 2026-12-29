@@ -4919,7 +4919,7 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 	struct sde_kms *sde_kms;
 	struct drm_bridge *bridge;
 	struct dsi_bridge *c_bridge;
-	struct dsi_display *dsi_display;
+	struct dsi_display *dsi_display = NULL;
 	struct dsi_display_mode adj_mode;
 	unsigned int i;
 	int rc;
@@ -4966,11 +4966,6 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 	if (sde_enc->cur_master)
 		_sde_encoder_update_retire_txq(sde_enc->cur_master, sde_kms);
 
-	if (dsi_display && dsi_display->panel && (adj_mode.dsi_mode_flags & DSI_MODE_FLAG_VRR)) {
-		mutex_lock(&dsi_display->panel->panel_lock);
-		sde_encoder_vid_wait_for_active(drm_enc);
-	}
-
 	/* All phys encs are ready to go, trigger the kickoff */
 	_sde_encoder_kickoff_phys(sde_enc, config_changed);
 
@@ -4981,7 +4976,12 @@ void sde_encoder_kickoff(struct drm_encoder *drm_enc, bool config_changed)
 			phys->ops.handle_post_kickoff(phys);
 	}
 
-	if (dsi_display && dsi_display->panel && (adj_mode.dsi_mode_flags & DSI_MODE_FLAG_VRR)) {
+	if (dsi_display && dsi_display->panel &&
+			(adj_mode.dsi_mode_flags & DSI_MODE_FLAG_VRR) &&
+			dsi_display->panel->cur_mode &&
+			dsi_display->panel->cur_mode->priv_info &&
+			dsi_display->panel->cur_mode->priv_info->cmd_sets[DSI_CMD_SET_DISP_120HZ].count) {
+		mutex_lock(&dsi_display->panel->panel_lock);
 		mi_dsi_panel_match_fps_setting(dsi_display->panel, &adj_mode);
 		mutex_unlock(&dsi_display->panel->panel_lock);
 	}

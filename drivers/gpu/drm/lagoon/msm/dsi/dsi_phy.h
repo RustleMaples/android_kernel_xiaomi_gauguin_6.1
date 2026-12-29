@@ -107,6 +107,7 @@ struct msm_dsi_phy {
 	bool regulator_required;
 	bool dfps_trigger_mdpintf_flush;
 	bool dsi_phy_shared;
+	bool use_mx_domain;
 };
 
 /**

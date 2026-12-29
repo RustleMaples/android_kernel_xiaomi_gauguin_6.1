@@ -1094,7 +1094,8 @@ int qrtr_endpoint_post(struct qrtr_endpoint *ep, const void *data, size_t len)
 	if (cb->type != QRTR_TYPE_DATA || cb->dst_node != qrtr_local_nid) {
 		skb_queue_tail(&node->rx_queue, skb);
 		kthread_queue_work(&node->kworker, &node->read_data);
-		pm_wakeup_ws_event(node->ws, qrtr_wakeup_ms, true);
+		if (node->nid == 0 || node->nid == 3 || node->nid == 7)
+			pm_wakeup_ws_event(node->ws, qrtr_wakeup_ms, true);
 	} else {
 		ipc = qrtr_port_lookup(cb->dst_port);
 		if (!ipc) {
@@ -1107,8 +1108,9 @@ int qrtr_endpoint_post(struct qrtr_endpoint *ep, const void *data, size_t len)
 			goto err;
 		}
 
-		/* Force wakeup based on services */
-		if (!xa_load(&node->no_wake_svc, svc_id))
+		/* Force wakeup based on services (modem/SLPI/WCSS only; skip ADSP/CDSP sensor streams) */
+		if ((node->nid == 0 || node->nid == 3 || node->nid == 7) &&
+		    !xa_load(&node->no_wake_svc, svc_id))
 			pm_wakeup_ws_event(node->ws, qrtr_wakeup_ms, true);
 
 		qrtr_port_put(ipc);

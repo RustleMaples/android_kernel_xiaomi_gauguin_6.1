@@ -3706,10 +3706,11 @@ static int arm_smmu_device_probe(struct platform_device *pdev)
 	 * enable pm_runtime.
 	 */
 	/*
-	 * QCOM's nonupstream gdsc driver doesn't support pm_domains.
-	 * So check for presence of gdsc instead.
+	 * QCOM's nonupstream gdsc driver doesn't support pm_domains,
+	 * while upstream genpd nodes (e.g. gpu_cx_gdsc) attach dev->pm_domain.
+	 * Enable pm_runtime when either is present; apps_smmu has neither.
 	 */
-	if (smmu->pwr->num_gdscs) {
+	if (smmu->pwr->num_gdscs || dev->pm_domain) {
 		pm_runtime_set_active(dev);
 		pm_runtime_enable(dev);
 	}

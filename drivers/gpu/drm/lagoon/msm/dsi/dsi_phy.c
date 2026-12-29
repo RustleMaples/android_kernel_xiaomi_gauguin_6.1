@@ -9,6 +9,7 @@
 #include <linux/regulator/consumer.h>
 #include <linux/clk.h>
 #include <linux/list.h>
+#include <linux/pm_runtime.h>
 
 #include "msm_drv.h"
 #include "msm_kms.h"
@@ -184,9 +185,10 @@ static int dsi_phy_supplies_init(struct platform_device *pdev,
 	    of_device_is_compatible(pdev->dev.of_node, "qcom,dsi-phy-v3.0") &&
 	    of_find_property(pdev->dev.of_node, "required-opps", NULL) &&
 	    !of_find_property(pdev->dev.of_node, "qcom,phy-supply-entries", NULL) &&
-	    of_property_read_bool(pdev->dev.of_node, "qcom,phy-mx-domain"))
+	    of_property_read_bool(pdev->dev.of_node, "qcom,phy-mx-domain")) {
+		phy->use_mx_domain = true;
 		rc = 0;
-	else
+	} else
 		rc = dsi_pwr_get_dt_vreg_data(&pdev->dev,
 				&phy->pwr_info.phy_pwr, "qcom,phy-supply-entries");
 	if (rc) {
@@ -475,6 +477,8 @@ static int dsi_phy_driver_probe(struct platform_device *pdev)
 	/** TODO: initialize debugfs */
 	dsi_phy->pdev = pdev;
 	platform_set_drvdata(pdev, dsi_phy);
+	if (dsi_phy->use_mx_domain)
+		pm_runtime_enable(&pdev->dev);
 	DSI_PHY_INFO(dsi_phy, "Probe successful\n");
 	return 0;
 
@@ -529,6 +533,9 @@ static int dsi_phy_driver_remove(struct platform_device *pdev)
 	if (rc)
 		DSI_PHY_ERR(phy, "failed to deinitialize regmap, rc=%d\n", rc);
 	mutex_unlock(&phy->phy_lock);
+
+	if (phy->use_mx_domain)
+		pm_runtime_disable(&pdev->dev);
 
 	mutex_destroy(&phy->phy_lock);
 	devm_kfree(&pdev->dev, phy);
@@ -757,9 +764,20 @@ int dsi_phy_set_power_state(struct msm_dsi_phy *dsi_phy, bool enable)
 	}
 
 	if (enable) {
+		if (dsi_phy->use_mx_domain) {
+			rc = pm_runtime_resume_and_get(&dsi_phy->pdev->dev);
+			if (rc < 0) {
+				DSI_PHY_ERR(dsi_phy, "failed to resume mx domain, rc=%d\n", rc);
+				goto error;
+			}
+			rc = 0;
+		}
+
 		rc = dsi_pwr_enable_regulator(&dsi_phy->pwr_info.digital, true);
 		if (rc) {
 			DSI_PHY_ERR(dsi_phy, "failed to enable digital regulator\n");
+			if (dsi_phy->use_mx_domain)
+				pm_runtime_put_sync(&dsi_phy->pdev->dev);
 			goto error;
 		}
 
@@ -771,6 +789,8 @@ int dsi_phy_set_power_state(struct msm_dsi_phy *dsi_phy, bool enable)
 				DSI_PHY_ERR(dsi_phy, "failed to enable phy power\n");
 				(void)dsi_pwr_enable_regulator(
 					&dsi_phy->pwr_info.digital, false);
+				if (dsi_phy->use_mx_domain)
+					pm_runtime_put_sync(&dsi_phy->pdev->dev);
 				goto error;
 			}
 		}
@@ -791,6 +811,9 @@ int dsi_phy_set_power_state(struct msm_dsi_phy *dsi_phy, bool enable)
 			DSI_PHY_ERR(dsi_phy, "failed to enable phy power\n");
 			goto error;
 		}
+
+		if (dsi_phy->use_mx_domain)
+			pm_runtime_put_sync(&dsi_phy->pdev->dev);
 	}
 
 	dsi_phy->power_state = enable;

@@ -2558,6 +2558,9 @@ int dsi_ctrl_timing_db_update(struct dsi_ctrl *dsi_ctrl,
 	 * flush is after panel_vsync. So, added the recommended
 	 * delays after dfps update.
 	 */
+	if (dsi_ctrl->version <= DSI_CTRL_VERSION_2_4 && pf_time_in_us < 2000)
+		pf_time_in_us = 2000;
+
 	if (pf_time_in_us > 2000) {
 		DSI_CTRL_ERR(dsi_ctrl, "Programmable fetch time check failed, pf_time_in_us=%u\n",
 				pf_time_in_us);
