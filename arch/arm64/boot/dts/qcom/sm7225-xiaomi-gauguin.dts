@@ -1922,6 +1922,7 @@
 			 <&gcc GCC_DDRSS_GPU_AXI_CLK>,
 			 <&gcc GCC_GPU_MEMNOC_GFX_CLK>;
 		clock-names = "iface_clk", "mem_clk", "mem_iface_clk";
+		power-domains = <&gpucc GPU_CX_GDSC>;
 		qcom,secure_align_mask = <0xfff>;
 		qcom,retention;
 

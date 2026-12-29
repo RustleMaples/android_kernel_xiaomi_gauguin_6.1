@@ -115,6 +115,10 @@ struct kgsl_pwrctrl {
 	struct regulator *cx_gdsc;
 	/** @gx_gdsc: Pointer to the GX domain regulator if applicable */
 	struct regulator *gx_gdsc;
+	/** @cx_pd: Pointer to the CX genpd virtual device if vddcx regulator is absent */
+	struct device *cx_pd;
+	/** @gx_pd: Pointer to the GX genpd virtual device if vdd regulator is absent */
+	struct device *gx_pd;
 	/** @gx_gdsc: Pointer to the GX domain parent supply */
 	struct regulator *gx_gdsc_parent;
 	/** @gx_gdsc_parent_min_corner: Minimum supply voltage for GX parent */
@@ -311,6 +315,12 @@ void kgsl_pwrctrl_disable_cx_gdsc(struct kgsl_device *device);
  */
 int kgsl_pwrctrl_probe_regulators(struct kgsl_device *device,
 		struct platform_device *pdev);
+
+/**
+ * kgsl_pwrctrl_detach_pds - Detach CX/GX genpd virtual devices
+ * @device: Pointer to the kgsl device
+ */
+void kgsl_pwrctrl_detach_pds(struct kgsl_device *device);
 
 /**
  * kgsl_pwrctrl_get_acv_perfmode_lvl - Retrieve DDR level for GPU performance mode

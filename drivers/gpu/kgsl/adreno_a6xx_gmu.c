@@ -14,6 +14,7 @@
 #include <linux/io.h>
 #include <linux/kobject.h>
 #include <linux/of_platform.h>
+#include <linux/pm_runtime.h>
 #include <linux/qcom-iommu-util.h>
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
@@ -1911,7 +1912,7 @@ static void a6xx_gmu_pwrctrl_suspend(struct adreno_device *adreno_dev)
 	 * the GX HS. This code path is the only client voting for GX through
 	 * the regulator interface.
 	 */
-	if (pwr->gx_gdsc) {
+	if (pwr->gx_gdsc || pwr->gx_pd) {
 		if (a6xx_gmu_gx_is_on(adreno_dev)) {
 			/* Switch gx gdsc control from GMU to CPU
 			 * force non-zero reference count in clk driver
@@ -1923,6 +1924,11 @@ static void a6xx_gmu_pwrctrl_suspend(struct adreno_device *adreno_dev)
 				if (ret)
 					dev_err(&gmu->pdev->dev,
 						"suspend fail: gx enable %d\n", ret);
+			} else if (pwr->gx_pd) {
+				ret = pm_runtime_resume_and_get(pwr->gx_pd);
+				if (ret < 0)
+					dev_err(&gmu->pdev->dev,
+						"suspend fail: gx pd enable %d\n", ret);
 			}
 
 			/*
@@ -1942,6 +1948,11 @@ static void a6xx_gmu_pwrctrl_suspend(struct adreno_device *adreno_dev)
 				if (ret)
 					dev_err(&gmu->pdev->dev,
 						"suspend fail: gx disable %d\n", ret);
+			} else if (pwr->gx_pd) {
+				ret = pm_runtime_put_sync(pwr->gx_pd);
+				if (ret < 0)
+					dev_err(&gmu->pdev->dev,
+						"suspend fail: gx pd disable %d\n", ret);
 			}
 
 			if (adreno_is_a660(adreno_dev))
@@ -2893,6 +2904,8 @@ void a6xx_gmu_remove(struct kgsl_device *device)
 
 	kobject_put(&gmu->log_kobj);
 	kobject_put(&gmu->stats_kobj);
+
+	kgsl_pwrctrl_detach_pds(device);
 }
 
 static int a6xx_gmu_iommu_fault_handler(struct iommu_domain *domain,

@@ -9,6 +9,7 @@
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/of_platform.h>
+#include <linux/pm_runtime.h>
 #include <linux/scatterlist.h>
 #include <linux/qcom-iommu-util.h>
 #include <linux/qcom-io-pgtable.h>
@@ -1230,6 +1231,8 @@ static void kgsl_iommu_disable_clk(struct kgsl_mmu *mmu)
 
 	if (!IS_ERR_OR_NULL(iommu->cx_gdsc))
 		regulator_disable(iommu->cx_gdsc);
+	else if (iommu->use_cx_pd)
+		pm_runtime_put_sync(&iommu->pdev->dev);
 }
 
 /*
@@ -1242,6 +1245,8 @@ static void kgsl_iommu_enable_clk(struct kgsl_mmu *mmu)
 
 	if (!IS_ERR_OR_NULL(iommu->cx_gdsc))
 		WARN_ON(regulator_enable(iommu->cx_gdsc));
+	else if (iommu->use_cx_pd)
+		WARN_ON(pm_runtime_resume_and_get(&iommu->pdev->dev) < 0);
 
 	WARN_ON(clk_bulk_prepare_enable(iommu->num_clks, iommu->clks));
 
@@ -1627,6 +1632,11 @@ static void kgsl_iommu_close(struct kgsl_mmu *mmu)
 
 	kmem_cache_destroy(addr_entry_cache);
 	addr_entry_cache = NULL;
+
+	if (iommu->use_cx_pd) {
+		pm_runtime_disable(&iommu->pdev->dev);
+		iommu->use_cx_pd = false;
+	}
 }
 
 /* Program the PRR marker and enable it in the ACTLR register */
@@ -2648,6 +2658,13 @@ int kgsl_iommu_bind(struct kgsl_device *device, struct platform_device *pdev)
 	if (IS_ERR(iommu->cx_gdsc))
 		iommu->cx_gdsc = NULL;
 
+	if (!iommu->cx_gdsc && pdev->dev.pm_domain) {
+		pm_suspend_ignore_children(&pdev->dev, true);
+		if (!pm_runtime_enabled(&pdev->dev))
+			pm_runtime_enable(&pdev->dev);
+		iommu->use_cx_pd = true;
+	}
+
 	set_bit(KGSL_MMU_PAGED, &mmu->features);
 
 	mmu->type = KGSL_MMU_TYPE_IOMMU;
@@ -2709,6 +2726,11 @@ int kgsl_iommu_bind(struct kgsl_device *device, struct platform_device *pdev)
 err:
 	kmem_cache_destroy(addr_entry_cache);
 	addr_entry_cache = NULL;
+
+	if (iommu->use_cx_pd) {
+		pm_runtime_disable(&pdev->dev);
+		iommu->use_cx_pd = false;
+	}
 
 	return ret;
 }

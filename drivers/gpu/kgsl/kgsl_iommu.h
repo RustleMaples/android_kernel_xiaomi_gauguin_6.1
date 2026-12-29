@@ -175,6 +175,8 @@ struct kgsl_iommu {
 	u32 pagesize;
 	/** @cx_gdsc: CX GDSC handle in case the IOMMU needs it */
 	struct regulator *cx_gdsc;
+	/** @use_cx_pd: Use runtime PM on pdev->dev to vote gpu_cx_gdsc genpd */
+	bool use_cx_pd;
 };
 
 /*

@@ -8,6 +8,7 @@
 #include <linux/interconnect.h>
 #include <linux/iopoll.h>
 #include <linux/of_device.h>
+#include <linux/pm_domain.h>
 #include <linux/pm_runtime.h>
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
@@ -1310,8 +1311,19 @@ int kgsl_pwrctrl_enable_cx_gdsc(struct kgsl_device *device)
 	struct regulator *regulator = pwr->cx_gdsc;
 	int ret;
 
-	if (IS_ERR_OR_NULL(regulator))
+	if (IS_ERR_OR_NULL(regulator)) {
+		if (!pwr->cx_pd)
+			return 0;
+
+		ret = pm_runtime_resume_and_get(pwr->cx_pd);
+		if (ret < 0) {
+			dev_err(device->dev, "Failed to enable CX power domain: %d\n", ret);
+			return ret;
+		}
+
+		kgsl_mmu_send_tlb_hint(&device->mmu, false);
 		return 0;
+	}
 
 	ret = wait_for_completion_timeout(&pwr->cx_gdsc_gate, msecs_to_jiffies(5000));
 	if (!ret) {
@@ -1345,10 +1357,17 @@ static int kgsl_pwtctrl_enable_gx_gdsc(struct kgsl_device *device)
 
 void kgsl_pwrctrl_disable_cx_gdsc(struct kgsl_device *device)
 {
-	struct regulator *regulator = device->pwrctrl.cx_gdsc;
+	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
+	struct regulator *regulator = pwr->cx_gdsc;
 
-	if (IS_ERR_OR_NULL(regulator))
+	if (IS_ERR_OR_NULL(regulator)) {
+		if (!pwr->cx_pd)
+			return;
+
+		kgsl_mmu_send_tlb_hint(&device->mmu, true);
+		pm_runtime_put_sync(pwr->cx_pd);
 		return;
+	}
 
 	kgsl_mmu_send_tlb_hint(&device->mmu, true);
 	reinit_completion(&device->pwrctrl.cx_gdsc_gate);
@@ -1394,10 +1413,26 @@ static int enable_regulators(struct kgsl_device *device)
 	return 0;
 }
 
+void kgsl_pwrctrl_detach_pds(struct kgsl_device *device)
+{
+	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
+
+	if (pwr->gx_pd) {
+		dev_pm_domain_detach(pwr->gx_pd, false);
+		pwr->gx_pd = NULL;
+	}
+
+	if (pwr->cx_pd) {
+		dev_pm_domain_detach(pwr->cx_pd, false);
+		pwr->cx_pd = NULL;
+	}
+}
+
 int kgsl_pwrctrl_probe_regulators(struct kgsl_device *device,
 		struct platform_device *pdev)
 {
 	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
+	int ret;
 
 	pwr->cx_gdsc = devm_regulator_get_optional(&pdev->dev, "vddcx");
 	if (IS_ERR(pwr->cx_gdsc)) {
@@ -1410,6 +1445,20 @@ int kgsl_pwrctrl_probe_regulators(struct kgsl_device *device,
 		}
 	}
 
+	if (IS_ERR_OR_NULL(pwr->cx_gdsc) && !pwr->cx_pd) {
+		pwr->cx_pd = dev_pm_domain_attach_by_name(&pdev->dev, "cx");
+		if (IS_ERR(pwr->cx_pd)) {
+			ret = PTR_ERR(pwr->cx_pd);
+			pwr->cx_pd = NULL;
+			if (ret != -ENODEV && ret != -ENOENT) {
+				if (ret != -EPROBE_DEFER)
+					dev_err(&pdev->dev,
+						"Couldn't attach cx power domain: %d\n", ret);
+				return ret;
+			}
+		}
+	}
+
 	pwr->gx_gdsc = devm_regulator_get_optional(&pdev->dev, "vdd");
 	if (IS_ERR(pwr->gx_gdsc)) {
 		if (PTR_ERR(pwr->gx_gdsc) == -ENODEV) {
@@ -1417,7 +1466,23 @@ int kgsl_pwrctrl_probe_regulators(struct kgsl_device *device,
 		} else {
 			if (PTR_ERR(pwr->gx_gdsc) != -EPROBE_DEFER)
 				dev_err(&pdev->dev, "Couldn't get the vdd gdsc\n");
+			kgsl_pwrctrl_detach_pds(device);
 			return PTR_ERR(pwr->gx_gdsc);
+		}
+	}
+
+	if (IS_ERR_OR_NULL(pwr->gx_gdsc) && !pwr->gx_pd) {
+		pwr->gx_pd = dev_pm_domain_attach_by_name(&pdev->dev, "gx");
+		if (IS_ERR(pwr->gx_pd)) {
+			ret = PTR_ERR(pwr->gx_pd);
+			pwr->gx_pd = NULL;
+			if (ret != -ENODEV && ret != -ENOENT) {
+				if (ret != -EPROBE_DEFER)
+					dev_err(&pdev->dev,
+						"Couldn't attach gx power domain: %d\n", ret);
+				kgsl_pwrctrl_detach_pds(device);
+				return ret;
+			}
 		}
 	}
 
@@ -1727,6 +1792,8 @@ void kgsl_pwrctrl_close(struct kgsl_device *device)
 
 	if (dev_pm_qos_request_active(&pwr->sysfs_thermal_req))
 		dev_pm_qos_remove_request(&pwr->sysfs_thermal_req);
+
+	kgsl_pwrctrl_detach_pds(device);
 
 	pm_runtime_disable(&device->pdev->dev);
 }
