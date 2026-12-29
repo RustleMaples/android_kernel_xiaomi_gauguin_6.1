@@ -916,16 +916,20 @@ int check_cp_enable(struct step_chg_info *chip)
 		return rc;
 	}
 
-	cp_psy = power_supply_get_by_name("ti-cp-standalone");
-	if (IS_ERR_OR_NULL(cp_psy)) {
+	cp_psy = power_supply_get_by_name("charge_pump_master");
+	if (IS_ERR_OR_NULL(cp_psy))
+		cp_psy = power_supply_get_by_name("bq2597x-standalone");
+	if (IS_ERR_OR_NULL(cp_psy))
+		cp_psy = power_supply_get_by_name("ti-cp-standalone");
+	if (IS_ERR_OR_NULL(cp_psy))
 		cp_psy = power_supply_get_by_name("sc-cp-standalone");
-		if (IS_ERR_OR_NULL(cp_psy)) {
-			pr_err("chip is err or null\n");
-			return rc;
-		}
+	if (IS_ERR_OR_NULL(cp_psy)) {
+		pr_debug("cp psy not found\n");
+		return rc;
 	}
 
 	rc = power_supply_get_property(cp_psy, POWER_SUPPLY_PROP_ONLINE, &val);
+	power_supply_put(cp_psy);
 	if (rc < 0) {
 		pr_err("Get charger pump online failed, rc=%d\n", rc);
 		return 0;

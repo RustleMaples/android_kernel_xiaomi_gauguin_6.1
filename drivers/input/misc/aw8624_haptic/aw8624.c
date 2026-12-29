@@ -1076,12 +1076,15 @@ static void aw8624_haptic_upload_lra(struct aw8624 *aw8624, unsigned char flag)
 		aw8624_i2c_write(aw8624, AW8624_REG_TRIM_LRA,
 				 (char)aw8624->f0_calib_data);
 		break;
-	case OSC_CALI:
-		pr_debug("%s: rtp_cali_lra=%d\n", __func__,
-			 aw8624->lra_calib_data);
-		aw8624_i2c_write(aw8624, AW8624_REG_TRIM_LRA,
-				 (char)aw8624->lra_calib_data);
+	case OSC_CALI: {
+		char cali = aw8624->lra_calib_data ?
+				(char)aw8624->lra_calib_data :
+				(char)aw8624->f0_calib_data;
+		pr_debug("%s: rtp_cali_lra=%d (f0_cali=%d)\n", __func__,
+			 aw8624->lra_calib_data, aw8624->f0_calib_data);
+		aw8624_i2c_write(aw8624, AW8624_REG_TRIM_LRA, cali);
 		break;
+	}
 	default:
 		break;
 	}
@@ -4173,7 +4176,8 @@ aw8624_i2c_probe(struct i2c_client *i2c, const struct i2c_device_id *id)
 		return rc;
 	}
 	aw8624->work_queue =
-	    create_singlethread_workqueue("aw8624_vibrator_work_queue");
+	    alloc_ordered_workqueue("aw8624_vibrator_work_queue",
+				    WQ_HIGHPRI | WQ_MEM_RECLAIM);
 	if (!aw8624->work_queue) {
 		dev_err(&i2c->dev,
 			"%s: Error creating aw8624_vibrator_work_queue\n",

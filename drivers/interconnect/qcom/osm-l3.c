@@ -205,6 +205,13 @@ static int qcom_osm_l3_remove(struct platform_device *pdev)
 	return 0;
 }
 
+static int qcom_osm_l3_get_bw(struct icc_node *node, u32 *avg, u32 *peak)
+{
+	*avg = 0;
+	*peak = 0;
+	return 0;
+}
+
 static int qcom_osm_l3_probe(struct platform_device *pdev)
 {
 	u32 info, src, lval, i, prev_freq = 0, freq;
@@ -284,6 +291,7 @@ static int qcom_osm_l3_probe(struct platform_device *pdev)
 	provider = &qp->provider;
 	provider->dev = &pdev->dev;
 	provider->set = qcom_osm_l3_set;
+	provider->get_bw = qcom_osm_l3_get_bw;
 	provider->aggregate = icc_std_aggregate;
 	provider->xlate = of_icc_xlate_onecell;
 	provider->data = data;

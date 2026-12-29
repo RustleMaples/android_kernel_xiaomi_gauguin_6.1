@@ -1629,11 +1629,20 @@ static int rpmh_rsc_pd_attach(struct rsc_drv *drv)
 
 	pm_runtime_enable(&drv->pdev->dev);
 	ret = dev_pm_domain_attach(&drv->pdev->dev, false);
-	if (ret)
+	if (ret) {
+		pm_runtime_disable(&drv->pdev->dev);
 		return ret;
+	}
 
 	drv->genpd_nb.notifier_call = rpmh_rsc_pd_cb;
-	return dev_pm_genpd_add_notifier(&drv->pdev->dev, &drv->genpd_nb);
+	ret = dev_pm_genpd_add_notifier(&drv->pdev->dev, &drv->genpd_nb);
+	if (ret) {
+		dev_pm_domain_detach(&drv->pdev->dev, false);
+		pm_runtime_disable(&drv->pdev->dev);
+		return ret;
+	}
+
+	return 0;
 }
 
 static int rpmh_rsc_probe(struct platform_device *pdev)
@@ -1645,6 +1654,8 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
 	u32 rsc_id, major_ver, minor_ver, solver_config;
 	int i, j, drv_count;
 	const char *name;
+	bool pd_attached = false;
+	const char *pm_mode;
 
 	/*
 	 * Even though RPMh doesn't directly use cmd-db, all of its children
@@ -1691,18 +1702,26 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
 			continue;
 
 		ret = of_property_read_u32(np, "qcom,drv-id", &i);
-		if (ret)
-			return ret;
+		if (ret) {
+			of_node_put(np);
+			goto err_cleanup;
+		}
 
 		scnprintf(drv[i].name, sizeof(drv[i].name), "%s-drv-%d", name, i);
 
 		drv[i].base = devm_platform_ioremap_resource(pdev, i);
-		if (IS_ERR(drv[i].base))
-			return PTR_ERR(drv[i].base);
+		if (IS_ERR(drv[i].base)) {
+			ret = PTR_ERR(drv[i].base);
+			of_node_put(np);
+			goto err_cleanup;
+		}
 
 		drv_dev = kzalloc(sizeof(*drv_dev), GFP_KERNEL);
-		if (!drv_dev)
-			return -ENOMEM;
+		if (!drv_dev) {
+			ret = -ENOMEM;
+			of_node_put(np);
+			goto err_cleanup;
+		}
 
 		drv[i].id = i;
 		drv[i].pdev = pdev;
@@ -1711,8 +1730,12 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
 		drv_dev->of_node = np;
 		dev_set_name(drv_dev, "%s:%pOFn%d", dev_name(drv_dev->parent), np, i);
 		ret = device_register(drv_dev);
-		if (ret)
-			return ret;
+		if (ret) {
+			drv[i].dev = NULL;
+			put_device(drv_dev);
+			of_node_put(np);
+			goto err_cleanup;
+		}
 
 		rsc_id = readl_relaxed(drv[i].base + RSC_DRV_ID);
 		major_ver = rsc_id & (MAJOR_VER_MASK << MAJOR_VER_SHIFT);
@@ -1726,8 +1749,10 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
 			drv[i].regs = rpmh_rsc_reg_offsets_ver_2_7;
 
 		ret = rpmh_probe_tcs_config(&drv[i]);
-		if (ret)
-			return ret;
+		if (ret) {
+			of_node_put(np);
+			goto err_cleanup;
+		}
 
 		dev_set_drvdata(drv_dev, &drv[i]);
 		drv[i].initialized = true;
@@ -1753,13 +1778,17 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
 		if (of_find_property(dn, "power-domains", NULL)) {
 			ret = rpmh_rsc_pd_attach(&drv[i]);
 			if (ret)
-				return ret;
+				goto err_cleanup;
+			pd_attached = true;
+			pm_mode = "genpd";
 		} else if (!solver_config &&
 			   !of_find_property(dn, "qcom,hw-channel", NULL)) {
 			drv[i].rsc_pm.notifier_call = rpmh_rsc_cpu_pm_callback;
 			cpu_pm_register_notifier(&drv[i].rsc_pm);
+			pm_mode = "cpu_pm";
 		} else if (solver_config) {
 			drv[i].client.flags = SOLVER_PRESENT;
+			pm_mode = "solver";
 		} else {
 		/*
 		 * The requets for HW channel TCSes has to be either
@@ -1772,21 +1801,29 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
 			drv[i].client.in_solver_mode = true;
 			drv[i].in_solver_mode = true;
 			drv[i].regs = rpmh_rsc_reg_offsets_ver_3_0_hw_channel;
+			pm_mode = "hw_channel";
 		}
+
+		dev_info(&pdev->dev, "%s: solver_config=%u pm=%s\n",
+			 drv[i].name, solver_config, pm_mode);
 
 		init_waitqueue_head(&drv[i].tcs_wait);
 		bitmap_zero(drv[i].tcs_in_use, MAX_TCS_NR);
 		drv[i].client.non_batch_cache = devm_kcalloc(&pdev->dev, CMD_DB_MAX_RESOURCES,
 							     sizeof(struct cache_req), GFP_KERNEL);
-		if (!drv[i].client.non_batch_cache)
-			return -ENOMEM;
+		if (!drv[i].client.non_batch_cache) {
+			ret = -ENOMEM;
+			goto err_cleanup;
+		}
 
 		for (j = 0; j < CMD_DB_MAX_RESOURCES; j++)
 			INIT_LIST_HEAD(&drv[i].client.non_batch_cache[j].list);
 
 		irq = platform_get_irq(pdev, drv[i].id);
-		if (irq < 0)
-			return irq;
+		if (irq < 0) {
+			ret = irq;
+			goto err_cleanup;
+		}
 
 		drv[i].irq = irq;
 
@@ -1794,7 +1831,7 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
 				       IRQF_TRIGGER_HIGH | IRQF_NO_SUSPEND,
 				       drv[i].name, &drv[i]);
 		if (ret)
-			return ret;
+			goto err_cleanup;
 
 		drv[i].ipc_log_ctx = ipc_log_context_create(
 						RSC_DRV_IPC_LOG_SIZE,
@@ -1805,14 +1842,39 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
 
 		ret = devm_of_platform_populate(drv[i].dev);
 		if (ret)
-			return ret;
+			goto err_cleanup;
 	}
 
 	INIT_LIST_HEAD(&rsc_top->list);
 	list_add_tail(&rsc_top->list, &rpmh_rsc_dev_list);
 	dev_set_drvdata(&pdev->dev, rsc_top);
 
-	return devm_of_platform_populate(&pdev->dev);
+	ret = devm_of_platform_populate(&pdev->dev);
+	if (ret)
+		goto err_list_del;
+
+	return 0;
+
+err_list_del:
+	list_del(&rsc_top->list);
+err_cleanup:
+	for (j = 0; j < drv_count; j++) {
+		if (drv[j].rsc_pm.notifier_call)
+			cpu_pm_unregister_notifier(&drv[j].rsc_pm);
+		if (drv[j].genpd_nb.notifier_call) {
+			dev_pm_genpd_remove_notifier(&pdev->dev);
+			drv[j].genpd_nb.notifier_call = NULL;
+		}
+		if (drv[j].dev) {
+			device_unregister(drv[j].dev);
+			drv[j].dev = NULL;
+		}
+	}
+	if (pd_attached) {
+		dev_pm_domain_detach(&pdev->dev, false);
+		pm_runtime_disable(&pdev->dev);
+	}
+	return ret;
 }
 
 static const struct dev_pm_ops rpmh_rsc_dev_pm_ops = {
