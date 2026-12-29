@@ -168,7 +168,7 @@ void mi_display_pwrkey_callback_set(mi_display_pwrkey_callback cb)
 {
 	mi_display_pwrkey_cb = cb;
 	printk(KERN_INFO "%s: func %pF is set.\n", __func__, cb);
-	pr_err("%s: func %pF is set.\n", __func__, cb);
+	pr_debug("%s: func %pF is set.\n", __func__, cb);
 	return;
 }
 EXPORT_SYMBOL(mi_display_pwrkey_callback_set);
@@ -200,7 +200,7 @@ static irqreturn_t pm8941_pwrkey_irq(int irq, void *_data)
 	struct pm8941_pwrkey *pwrkey = _data;
 	unsigned int sts;
 	int err;
-	pr_err("%s: func \n", __func__);
+	pr_debug("%s: func \n", __func__);
 	if (!strcmp(pwrkey->data->name,"pmic_pwrkey_bark")){
   		err = regmap_read(pwrkey->regmap,
 			pwrkey->baseaddr + PON_RT_STS, &sts);
@@ -209,7 +209,7 @@ static irqreturn_t pm8941_pwrkey_irq(int irq, void *_data)
 		sts &= pwrkey->data->status_bit;
 		if (sts) {
 			if(mi_display_pwrkey_cb != NULL){
-				pr_err("%s: mi_display_pwrkey_cb \n", __func__);
+				pr_debug("%s: mi_display_pwrkey_cb \n", __func__);
 				mi_display_pwrkey_cb(PMIC_PWRKEY_BARK_TRIGGER);
 			}
 			raw_notifier_call_chain(&pwrkey_irq_notifier_list, 0, NULL);
@@ -271,9 +271,9 @@ static irqreturn_t pm8941_pwrkey_irq(int irq, void *_data)
 
 	input_report_key(pwrkey->input, pwrkey->code, sts);
 	input_sync(pwrkey->input);
-	pr_err("%s: pwrkey\n", __func__);
+	pr_debug("%s: pwrkey\n", __func__);
 	if(pwrkey->code == KEY_POWER && !sts){
-		pr_err("%s: KEY_POWER\n", __func__);
+		pr_debug("%s: KEY_POWER\n", __func__);
 		if(mi_display_pwrkey_cb != NULL){
 			mi_display_pwrkey_cb(PMIC_PWRKEY_TRIGGER);
 		}

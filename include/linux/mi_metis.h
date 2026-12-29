@@ -18,10 +18,12 @@
 #define METIS_VIP_UCLAMP_MIN	307
 #define METIS_BIG_UCLAMP_MIN	512
 
-#ifdef CONFIG_CPU_BOOST
+#ifdef CONFIG_MI_METIS
 extern void cpu_boost_kick(unsigned int duration_ms);
+extern void cpu_boost_kick_high(unsigned int duration_ms);
 #else
 static inline void cpu_boost_kick(unsigned int duration_ms) {}
+static inline void cpu_boost_kick_high(unsigned int duration_ms) {}
 #endif
 
 #ifdef CONFIG_MI_METIS

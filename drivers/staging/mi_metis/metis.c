@@ -14,6 +14,12 @@
 #include <linux/string.h>
 #include <linux/ctype.h>
 #include <linux/ioctl.h>
+#include <linux/cpufreq.h>
+#include <linux/pm_qos.h>
+#include <linux/input.h>
+#include <linux/workqueue.h>
+#include <linux/slab.h>
+#include <linux/mutex.h>
 #include <linux/mi_metis.h>
 
 #define METIS_MAX_VIP_TIDS	32
@@ -56,6 +62,181 @@ static atomic64_t stat_cold_start = ATOMIC64_INIT(0);
 
 static atomic_t mi_boost_duration_ms = ATOMIC_INIT(80);
 static atomic_t cold_start_tgid = ATOMIC_INIT(0);
+
+static bool input_boost_enable = true;
+module_param(input_boost_enable, bool, 0664);
+
+static unsigned int boost_freq_little = 1017600;
+module_param(boost_freq_little, uint, 0664);
+
+static unsigned int boost_freq_big = 1248000;
+module_param(boost_freq_big, uint, 0664);
+
+static unsigned int wake_boost_little = 1324800;
+module_param(wake_boost_little, uint, 0664);
+
+static unsigned int wake_boost_big = 1766400;
+module_param(wake_boost_big, uint, 0664);
+
+static DEFINE_MUTEX(boost_qos_lock);
+static struct freq_qos_request boost_req_lit;
+static struct freq_qos_request boost_req_big;
+static bool boost_qos_lit_ready;
+static bool boost_qos_big_ready;
+
+static struct workqueue_struct *metis_boost_wq;
+static struct work_struct metis_boost_work;
+static struct delayed_work metis_unboost_work;
+
+static atomic_t boost_req_level = ATOMIC_INIT(0);
+static atomic_t boost_cur_level = ATOMIC_INIT(0);
+static atomic64_t boost_expire_jiffies = ATOMIC64_INIT(0);
+
+static void metis_init_boost_qos_locked(void)
+{
+	struct cpufreq_policy *pol;
+
+	if (!boost_qos_lit_ready) {
+		pol = cpufreq_cpu_get(0);
+		if (pol) {
+			if (freq_qos_add_request(&pol->constraints, &boost_req_lit,
+						 FREQ_QOS_MIN,
+						 FREQ_QOS_MIN_DEFAULT_VALUE) >= 0)
+				boost_qos_lit_ready = true;
+			cpufreq_cpu_put(pol);
+		}
+	}
+
+	if (!boost_qos_big_ready) {
+		pol = cpufreq_cpu_get(6);
+		if (pol) {
+			if (freq_qos_add_request(&pol->constraints, &boost_req_big,
+						 FREQ_QOS_MIN,
+						 FREQ_QOS_MIN_DEFAULT_VALUE) >= 0)
+				boost_qos_big_ready = true;
+			cpufreq_cpu_put(pol);
+		}
+	}
+}
+
+static void metis_boost_work_fn(struct work_struct *work)
+{
+	int level, cur_level;
+	u64 expire, now;
+	s64 rem;
+	unsigned int lit_f, big_f;
+
+	mutex_lock(&boost_qos_lock);
+	metis_init_boost_qos_locked();
+
+	level = atomic_read(&boost_req_level);
+	expire = (u64)atomic64_read(&boost_expire_jiffies);
+	now = get_jiffies_64();
+	rem = (s64)(expire - now);
+
+	if (level <= 0 || rem <= 0) {
+		mutex_unlock(&boost_qos_lock);
+		return;
+	}
+
+	cur_level = atomic_read(&boost_cur_level);
+	if (level > cur_level) {
+		if (level >= 2) {
+			lit_f = READ_ONCE(wake_boost_little);
+			big_f = READ_ONCE(wake_boost_big);
+		} else {
+			lit_f = READ_ONCE(boost_freq_little);
+			big_f = READ_ONCE(boost_freq_big);
+		}
+
+		if (boost_qos_lit_ready)
+			freq_qos_update_request(&boost_req_lit, lit_f);
+		if (boost_qos_big_ready)
+			freq_qos_update_request(&boost_req_big, big_f);
+		atomic_set(&boost_cur_level, level);
+	}
+
+	mod_delayed_work(metis_boost_wq, &metis_unboost_work, (unsigned long)rem);
+	mutex_unlock(&boost_qos_lock);
+}
+
+static void metis_unboost_work_fn(struct work_struct *work)
+{
+	u64 expire, now;
+	s64 rem;
+
+	mutex_lock(&boost_qos_lock);
+	expire = (u64)atomic64_read(&boost_expire_jiffies);
+	now = get_jiffies_64();
+	rem = (s64)(expire - now);
+
+	if (rem > 0) {
+		mod_delayed_work(metis_boost_wq, &metis_unboost_work,
+				 (unsigned long)rem);
+		mutex_unlock(&boost_qos_lock);
+		return;
+	}
+
+	if (boost_qos_lit_ready)
+		freq_qos_update_request(&boost_req_lit,
+					FREQ_QOS_MIN_DEFAULT_VALUE);
+	if (boost_qos_big_ready)
+		freq_qos_update_request(&boost_req_big,
+					FREQ_QOS_MIN_DEFAULT_VALUE);
+	atomic_set(&boost_cur_level, 0);
+	atomic_set(&boost_req_level, 0);
+	mutex_unlock(&boost_qos_lock);
+}
+
+static bool metis_kick_boost(unsigned int duration_ms, int level)
+{
+	u64 now, new_exp, cur_exp, debounce;
+	int cur_req;
+
+	if (unlikely(!metis_boost_wq))
+		return false;
+
+	duration_ms = clamp(duration_ms, 20U, 1000U);
+	now = get_jiffies_64();
+	new_exp = now + msecs_to_jiffies(duration_ms);
+	debounce = msecs_to_jiffies(40);
+	cur_exp = (u64)atomic64_read(&boost_expire_jiffies);
+
+	if (level <= atomic_read(&boost_cur_level) &&
+	    time_before_eq64(new_exp, cur_exp + debounce))
+		return false;
+
+	while (time_after64(new_exp, cur_exp)) {
+		u64 old = (u64)atomic64_cmpxchg(&boost_expire_jiffies,
+						(s64)cur_exp, (s64)new_exp);
+		if (old == cur_exp)
+			break;
+		cur_exp = old;
+	}
+
+	cur_req = atomic_read(&boost_req_level);
+	while (level > cur_req) {
+		int old = atomic_cmpxchg(&boost_req_level, cur_req, level);
+		if (old == cur_req)
+			break;
+		cur_req = old;
+	}
+
+	queue_work(metis_boost_wq, &metis_boost_work);
+	return true;
+}
+
+void cpu_boost_kick(unsigned int duration_ms)
+{
+	metis_kick_boost(duration_ms, 1);
+}
+EXPORT_SYMBOL_GPL(cpu_boost_kick);
+
+void cpu_boost_kick_high(unsigned int duration_ms)
+{
+	metis_kick_boost(duration_ms, 2);
+}
+EXPORT_SYMBOL_GPL(cpu_boost_kick_high);
 
 static DEFINE_SPINLOCK(vip_table_lock);
 static pid_t active_vip_tids[METIS_MAX_VIP_TIDS];
@@ -352,7 +533,7 @@ static int set_metis_cold_start(const char *buf, const struct kernel_param *kp)
 			metis_mark_pid(prev, METIS_VIP_BIG_BIT, false, 0);
 		atomic_set(&cold_start_tgid, vals[0]);
 		metis_mark_pid(vals[0], METIS_VIP_BIG_BIT, true, 1500);
-		cpu_boost_kick(150);
+		cpu_boost_kick_high(200);
 		atomic64_inc(&stat_cold_start);
 	} else {
 		if (prev > 0)
@@ -684,8 +865,105 @@ static struct miscdevice metis_misc = {
 	.mode = 0666,
 };
 
+static void metis_input_event(struct input_handle *handle,
+			      unsigned int type, unsigned int code, int value)
+{
+	if (!READ_ONCE(input_boost_enable))
+		return;
+
+	if (type == EV_ABS &&
+	    ((code == ABS_MT_TRACKING_ID && value >= 0) ||
+	     code == ABS_MT_POSITION_X)) {
+		if (metis_kick_boost(80, 1))
+			atomic64_inc(&stat_touch_boost);
+	} else if (type == EV_KEY && code == KEY_POWER && value == 1) {
+		cpu_boost_kick_high(250);
+	}
+}
+
+static int metis_input_connect(struct input_handler *handler,
+			       struct input_dev *dev,
+			       const struct input_device_id *id)
+{
+	struct input_handle *handle;
+	int err;
+
+	if (!test_bit(ABS_MT_POSITION_X, dev->absbit) &&
+	    !test_bit(KEY_POWER, dev->keybit))
+		return -ENODEV;
+
+	handle = kzalloc(sizeof(*handle), GFP_KERNEL);
+	if (!handle)
+		return -ENOMEM;
+
+	handle->dev = dev;
+	handle->handler = handler;
+	handle->name = "metis_boost";
+
+	err = input_register_handle(handle);
+	if (err)
+		goto err_free;
+
+	err = input_open_device(handle);
+	if (err)
+		goto err_unreg;
+
+	return 0;
+
+err_unreg:
+	input_unregister_handle(handle);
+err_free:
+	kfree(handle);
+	return err;
+}
+
+static void metis_input_disconnect(struct input_handle *handle)
+{
+	input_close_device(handle);
+	input_unregister_handle(handle);
+	kfree(handle);
+}
+
+static const struct input_device_id metis_input_ids[] = {
+	{
+		.flags = INPUT_DEVICE_ID_MATCH_EVBIT |
+			 INPUT_DEVICE_ID_MATCH_ABSBIT,
+		.evbit = { BIT_MASK(EV_ABS) },
+		.absbit = { [BIT_WORD(ABS_MT_POSITION_X)] =
+				BIT_MASK(ABS_MT_POSITION_X) },
+	},
+	{
+		.flags = INPUT_DEVICE_ID_MATCH_EVBIT |
+			 INPUT_DEVICE_ID_MATCH_KEYBIT,
+		.evbit = { BIT_MASK(EV_KEY) },
+		.keybit = { [BIT_WORD(KEY_POWER)] = BIT_MASK(KEY_POWER) },
+	},
+	{ },
+};
+
+static struct input_handler metis_input_handler = {
+	.event		= metis_input_event,
+	.connect	= metis_input_connect,
+	.disconnect	= metis_input_disconnect,
+	.name		= "metis_boost",
+	.id_table	= metis_input_ids,
+};
+
 static int __init xiaomi_metis_init(void)
 {
+	int err;
+
+	INIT_WORK(&metis_boost_work, metis_boost_work_fn);
+	INIT_DELAYED_WORK(&metis_unboost_work, metis_unboost_work_fn);
+	metis_boost_wq = alloc_workqueue("metis_boost_wq",
+					 WQ_HIGHPRI | WQ_UNBOUND, 1);
+	if (!metis_boost_wq)
+		return -ENOMEM;
+
+	err = input_register_handler(&metis_input_handler);
+	if (err)
+		pr_warn("metis: input handler register failed: %d\n", err);
+
 	return misc_register(&metis_misc);
 }
 late_initcall(xiaomi_metis_init);
