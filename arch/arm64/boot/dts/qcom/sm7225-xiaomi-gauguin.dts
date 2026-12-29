@@ -1651,7 +1651,6 @@
 	/delete-property/ #size-cells;
 	/delete-property/ ranges;
 	/delete-property/ power-domains;
-	/delete-node/ phy@1d87400;
 
 	clock-names = "ref_clk_src",
 		      "ref_clk",
@@ -1666,6 +1665,8 @@
 	vdda-pll-supply = <&vreg_l22a>;
 	vdda-phy-max-microamp = <62900>;
 	vdda-pll-max-microamp = <18300>;
+
+	/delete-node/ phy@1d87400;
 };
 
 /* gauguin uses USB 2.0 high-speed only; usb_qmp_dp_phy is unused */
