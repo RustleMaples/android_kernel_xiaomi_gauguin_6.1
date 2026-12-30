@@ -1656,6 +1656,18 @@ struct sde_hw_pipe *sde_hw_sspp_init(enum sde_sspp idx,
 	_setup_layer_ops(hw_pipe, hw_pipe->cap->features,
 		hw_pipe->cap->perf_features, is_virtual_pipe);
 
+	if (!catalog->qseed_hw_rev && !is_virtual_pipe &&
+			(test_bit(SDE_SSPP_SCALER_QSEED3, &hw_pipe->cap->features) ||
+			 test_bit(SDE_SSPP_SCALER_QSEED3LITE, &hw_pipe->cap->features))) {
+		u32 scaler_off = 0;
+
+		if (!_sspp_subblk_offset(hw_pipe, SDE_SSPP_SCALER_QSEED3, &scaler_off)) {
+			catalog->qseed_hw_rev = SDE_REG_READ(&hw_pipe->hw, scaler_off);
+			pr_info("sde: detected qseed hw_rev=0x%x\n",
+					catalog->qseed_hw_rev);
+		}
+	}
+
 	if (catalog->qseed_hw_rev)
 		sde_init_scaler_blk(&hw_pipe->cap->sblk->scaler_blk,
 			catalog->qseed_hw_rev);

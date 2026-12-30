@@ -126,7 +126,7 @@
 					 <0x2ac 8>, <0x2b4 8>, <0x2c4 8>;
 		qcom,sde-sspp-csc-off = <0x1a00>;
 		qcom,sde-csc-type = "csc-10bit";
-		qcom,sde-qseed-type = "qseedv3lite";
+		qcom,sde-qseed-sw-lib-rev = "qseedv3lite";
 		qcom,sde-sspp-qseed-off = <0xa00>;
 		qcom,sde-sspp-linewidth = <2160>;
 		qcom,sde-vig-sspp-linewidth = <4096>;
@@ -152,7 +152,7 @@
 		qcom,sde-min-core-ib-kbps = <2500000>;
 		qcom,sde-min-llcc-ib-kbps = <0>;
 		qcom,sde-min-dram-ib-kbps = <1600000>;
-		qcom,sde-dram-channels = <2>;
+		qcom,sde-num-ddr-channels = <2>;
 		qcom,sde-num-nrt-paths = <0>;
 		qcom,sde-dspp-ltm-version = <0x00010000>;
 		/* offsets are based off dspp 0 */
@@ -169,29 +169,78 @@
 		qcom,sde-vbif-qos-cwb-remap = <3 3 4 4 5 5 6 3>;
 		qcom,sde-vbif-qos-lutdma-remap = <3 3 3 3 4 4 4 4>;
 
-		/* macrotile & macrotile-qseed has the same configs */
-		qcom,sde-danger-lut = <0x0000ffff 0x0000ffff
-			0x00000000 0x00000000 0x0000ffff>, <0x0003ffff
-			0x0003ffff 0x00000000 0x00000000 0x0003ffff>;
+		/*
+		 * 6.1 SDE QoS LUTs: 2 refresh rates (60, 120) x 9 usages
+		 * (LINEAR, MACROTILE, NRT, CWB, CWB_TILE, INLINE,
+		 *  INLINE_RESTRICTED_FMTS, OFFLINE_WB, WB_ROT).
+		 * Danger/safe: 2 entries per usage (portrait, landscape) => 36 u32s.
+		 * Creq: 2 entries per usage (noqseed, qseed) x 2 u32s (hi, lo) => 72 u32s.
+		 */
+		qcom,sde-danger-lut =
+			/* 60 Hz */
+			<0x0000ffff 0x0000ffff>, /* LINEAR */
+			<0x0000ffff 0x0000ffff>, /* MACROTILE */
+			<0x00000000 0x00000000>, /* NRT */
+			<0x00000000 0x00000000>, /* CWB */
+			<0x00000000 0x00000000>, /* CWB_TILE */
+			<0x0000ffff 0x0000ffff>, /* INLINE */
+			<0x0000ffff 0x0000ffff>, /* INLINE_RESTRICTED_FMTS */
+			<0x00000000 0x00000000>, /* OFFLINE_WB */
+			<0x00000000 0x00000000>, /* WB_ROT */
+			/* 120 Hz */
+			<0x0003ffff 0x0003ffff>, /* LINEAR */
+			<0x0003ffff 0x0003ffff>, /* MACROTILE */
+			<0x00000000 0x00000000>, /* NRT */
+			<0x00000000 0x00000000>, /* CWB */
+			<0x00000000 0x00000000>, /* CWB_TILE */
+			<0x0003ffff 0x0003ffff>, /* INLINE */
+			<0x0003ffff 0x0003ffff>, /* INLINE_RESTRICTED_FMTS */
+			<0x00000000 0x00000000>, /* OFFLINE_WB */
+			<0x00000000 0x00000000>; /* WB_ROT */
 
-		qcom,sde-safe-lut-linear = <0 0xff00>, <0 0xfe00>;
-		qcom,sde-safe-lut-macrotile = <0 0xff00>, <0 0xfe00>;
-		/* same as safe-lut-macrotile */
-		qcom,sde-safe-lut-macrotile-qseed = <0 0xff00>, <0 0xfe00>;
-		qcom,sde-safe-lut-nrt = <0 0xffff>, <0 0xffff>;
-		qcom,sde-safe-lut-cwb = <0 0x3ff>, <0x3ff>;
+		qcom,sde-safe-lut =
+			/* 60 Hz */
+			<0x0000ff00 0x0000ff00>, /* LINEAR */
+			<0x0000ff00 0x0000ff00>, /* MACROTILE */
+			<0x0000ffff 0x0000ffff>, /* NRT */
+			<0x000003ff 0x000003ff>, /* CWB */
+			<0x000003ff 0x000003ff>, /* CWB_TILE */
+			<0x0000ff00 0x0000ff00>, /* INLINE */
+			<0x0000ff00 0x0000ff00>, /* INLINE_RESTRICTED_FMTS */
+			<0x0000ffff 0x0000ffff>, /* OFFLINE_WB */
+			<0x0000ffff 0x0000ffff>, /* WB_ROT */
+			/* 120 Hz */
+			<0x0000fe00 0x0000fe00>, /* LINEAR */
+			<0x0000fe00 0x0000fe00>, /* MACROTILE */
+			<0x0000ffff 0x0000ffff>, /* NRT */
+			<0x000003ff 0x000003ff>, /* CWB */
+			<0x000003ff 0x000003ff>, /* CWB_TILE */
+			<0x0000fe00 0x0000fe00>, /* INLINE */
+			<0x0000fe00 0x0000fe00>, /* INLINE_RESTRICTED_FMTS */
+			<0x0000ffff 0x0000ffff>, /* OFFLINE_WB */
+			<0x0000ffff 0x0000ffff>; /* WB_ROT */
 
-		/* creq LUTs */
-		qcom,sde-qos-lut-linear = <0 0x00112233 0x44556677>,
-					 <0 0x00112234 0x45566777>;
-		qcom,sde-qos-lut-macrotile = <0 0x00112233 0x44556677>,
-					 <0 0x00112234 0x45566777>;
-		qcom,sde-qos-lut-macrotile-qseed = <0 0x00112233 0x66777777>,
-					 <0 0x00112236 0x67777777>;
-		qcom,sde-qos-lut-nrt = <0 0x00000000 0x00000000>,
-					 <0 0x00000000 0x00000000>;
-		qcom,sde-qos-lut-cwb = <0 0x66666541 0x00000000>,
-					 <0 0x66666541 0x00000000>;
+		qcom,sde-creq-lut =
+			/* 60 Hz: <noqseed_hi noqseed_lo qseed_hi qseed_lo> */
+			<0x00112233 0x44556677 0x00112233 0x44556677>, /* LINEAR */
+			<0x00112233 0x44556677 0x00112233 0x66777777>, /* MACROTILE */
+			<0x00000000 0x00000000 0x00000000 0x00000000>, /* NRT */
+			<0x66666541 0x00000000 0x66666541 0x00000000>, /* CWB */
+			<0x66666541 0x00000000 0x66666541 0x00000000>, /* CWB_TILE */
+			<0x00112233 0x44556677 0x00112233 0x66777777>, /* INLINE */
+			<0x00112233 0x44556677 0x00112233 0x66777777>, /* INLINE_RESTRICTED_FMTS */
+			<0x00000000 0x00000000 0x00000000 0x00000000>, /* OFFLINE_WB */
+			<0x00000000 0x00000000 0x00000000 0x00000000>, /* WB_ROT */
+			/* 120 Hz: <noqseed_hi noqseed_lo qseed_hi qseed_lo> */
+			<0x00112234 0x45566777 0x00112234 0x45566777>, /* LINEAR */
+			<0x00112234 0x45566777 0x00112236 0x67777777>, /* MACROTILE */
+			<0x00000000 0x00000000 0x00000000 0x00000000>, /* NRT */
+			<0x66666541 0x00000000 0x66666541 0x00000000>, /* CWB */
+			<0x66666541 0x00000000 0x66666541 0x00000000>, /* CWB_TILE */
+			<0x00112234 0x45566777 0x00112236 0x67777777>, /* INLINE */
+			<0x00112234 0x45566777 0x00112236 0x67777777>, /* INLINE_RESTRICTED_FMTS */
+			<0x00000000 0x00000000 0x00000000 0x00000000>, /* OFFLINE_WB */
+			<0x00000000 0x00000000 0x00000000 0x00000000>; /* WB_ROT */
 		qcom,sde-qos-refresh-rates = <60 120>;
 
 		qcom,sde-cdp-setting = <1 1>, <1 0>;
