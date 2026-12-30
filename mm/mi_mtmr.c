@@ -261,7 +261,7 @@ bool mi_mtmr_kshrinkslabd_try_async(gfp_t gfp_mask, int nid,
 	kshrink_req_nid = nid;
 	kshrink_req_prio = priority;
 	kshrink_req_gfp = gfp_mask;
-	smp_wmb();
+	atomic_set_release(&kshrink_pending, 2);
 	wake_up_interruptible(&kshrink_wq);
 	return true;
 }
@@ -278,16 +278,15 @@ static int kshrink_slabd_fn(void *data)
 		struct mem_cgroup *root_cg = NULL;
 
 		wait_event_interruptible(kshrink_wq,
-					 atomic_read(&kshrink_pending) != 0 ||
+					 atomic_read_acquire(&kshrink_pending) == 2 ||
 					 kthread_should_stop());
 		if (kthread_should_stop())
 			break;
 
-		smp_rmb();
 		nid = kshrink_req_nid;
 		prio = kshrink_req_prio;
 		gfp = (kshrink_req_gfp & __GFP_FS) ? GFP_KERNEL : GFP_NOFS;
-		atomic_set(&kshrink_pending, 0);
+		atomic_set_release(&kshrink_pending, 0);
 
 #ifdef CONFIG_MEMCG
 		root_cg = root_mem_cgroup;
