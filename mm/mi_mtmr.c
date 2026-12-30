@@ -4,12 +4,12 @@
  *
  * Implements:
  *  - Async kshrink_slabd offload for VIP / launch / protected tasks
- *  - /sys/kernel/mi_mtmr/* (cs, kshrinkslabd, kcompressd, vippagecache,
+ *  - /sys/kernel/mi_mtmr/ (cs, kshrinkslabd, kcompressd, vippagecache,
  *    readahead, nomap, dfx)
  *  - /proc/mi_mem_engine/{sf_pid, scene_tid} wired to Metis VIP & protection
  *  - /sys/kernel/mi_reclaim/{event, info} and /sys/kernel/mm/rtmm/reclaim/global_reclaim
  *    backed by bounded async proactive reclaim (only under low free RAM)
- *  - /sys/kernel/mi_memory_monitor/* real direct-reclaim & kswapd telemetry
+ *  - /sys/kernel/mi_memory_monitor/ real direct-reclaim & kswapd telemetry
  */
 #define pr_fmt(fmt) "mi_mtmr: " fmt
 
@@ -632,7 +632,7 @@ static struct attribute *rtmm_reclaim_attrs[] = {
 };
 ATTRIBUTE_GROUPS(rtmm_reclaim);
 
-/* /sys/kernel/mi_memory_monitor/* */
+/* /sys/kernel/mi_memory_monitor/ sysfs entries */
 MTMR_INT_ATTR(attr_memmon_en, enable, memmon_enable, true, false);
 MTMR_INT_ATTR(attr_memmon_scene, enable_scene, memmon_enable_scene, true, false);
 

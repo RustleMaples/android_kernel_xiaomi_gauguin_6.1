@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
  * Xiaomi MiGT (Mi Game Turbo) bridge for HyperOS 4 on SM7225 (lagoon).
- * Exposes /sys/module/migt/parameters/* backed by real Metis VIP and
+ * Exposes /sys/module/migt/parameters/ backed by real Metis VIP and
  * UID cluster affinity tables used by init.target.rc and miui-services.jar.
  */
 #include <linux/init.h>
