@@ -76,6 +76,8 @@ int qcom_sg_dma_buf_end_cpu_access_partial(struct dma_buf *dmabuf,
 
 int qcom_sg_mmap(struct dma_buf *dmabuf, struct vm_area_struct *vma);
 
+int qcom_sg_get_flags(struct dma_buf *dmabuf, unsigned long *flags);
+
 void *qcom_sg_do_vmap(struct qcom_sg_buffer *buffer);
 
 int qcom_sg_vmap(struct dma_buf *dmabuf, struct iosys_map *map);

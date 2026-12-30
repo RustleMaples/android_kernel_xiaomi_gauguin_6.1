@@ -38,6 +38,10 @@
 #include <linux/sched/isolation.h>
 #include <linux/sched/nohz.h>
 #include <linux/mi_metis.h>
+#ifdef CONFIG_MI_METIS
+#include <linux/cred.h>
+#include <linux/user_namespace.h>
+#endif
 
 #include <linux/cpuidle.h>
 #include <linux/interrupt.h>
@@ -7321,6 +7325,80 @@ compute_energy(struct energy_env *eenv, struct perf_domain *pd,
  * other use-cases too. So, until someone finds a better way to solve this,
  * let's keep things simple by re-using the existing slow path.
  */
+#ifdef CONFIG_MI_METIS
+static int mi_metis_select_cpu(struct task_struct *p, int prev_cpu)
+{
+	int vip_lvl = mi_metis_task_level(p);
+	int uid_pref = mi_metis_uid_cluster_pref(from_kuid(&init_user_ns,
+							   task_uid(p)));
+	bool want_big = ((vip_lvl >= 2 && mi_metis_force_select_rq_on()) ||
+			 uid_pref == 2);
+	bool want_lit = (!want_big &&
+			 (mi_metis_task_is_lit(p) || uid_pref == 1));
+	int cpu, best_cpu = -1;
+	unsigned long best_util = ULONG_MAX;
+
+	if (!want_big && !want_lit)
+		return -1;
+
+	sync_entity_load_avg(&p->se);
+
+	for_each_online_cpu(cpu) {
+		unsigned long cap_orig, cap, util;
+		struct rq *rq;
+
+		if (!cpu_active(cpu) || !cpumask_test_cpu(cpu, p->cpus_ptr))
+			continue;
+
+		cap_orig = capacity_orig_of(cpu);
+		if (want_big && cap_orig != SCHED_CAPACITY_SCALE)
+			continue;
+		if (want_lit && cap_orig >= SCHED_CAPACITY_SCALE)
+			continue;
+
+		if (available_idle_cpu(cpu)) {
+			if (cpu == prev_cpu) {
+				best_cpu = cpu;
+				break;
+			}
+			if (best_util > 0) {
+				best_util = 0;
+				best_cpu = cpu;
+			}
+			continue;
+		}
+
+		if (best_util == 0)
+			continue;
+
+		rq = cpu_rq(cpu);
+		rcu_read_lock();
+		{
+			struct task_struct *curr = READ_ONCE(rq->curr);
+			bool skip = curr &&
+				    (curr->prio < MAX_RT_PRIO ||
+				     (vip_lvl > 0 &&
+				      mi_metis_task_level(curr) >= vip_lvl));
+			rcu_read_unlock();
+			if (skip)
+				continue;
+		}
+
+		util = cpu_util_next(cpu, p, cpu);
+		cap = capacity_of(cpu);
+		if (util < (cap * 85) / 100 && util < best_util) {
+			best_util = util;
+			best_cpu = cpu;
+		}
+	}
+
+	if (best_cpu >= 0 && want_big)
+		atomic64_inc(&metis_stat_big_place);
+
+	return best_cpu;
+}
+#endif
+
 static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sync)
 {
 	struct cpumask *cpus = this_cpu_cpumask_var_ptr(select_rq_mask);
@@ -7340,6 +7418,12 @@ static int find_energy_efficient_cpu(struct task_struct *p, int prev_cpu, int sy
 	trace_android_rvh_find_energy_efficient_cpu(p, prev_cpu, sync, &new_cpu);
 	if (new_cpu != INT_MAX)
 		return new_cpu;
+
+#ifdef CONFIG_MI_METIS
+	new_cpu = mi_metis_select_cpu(p, prev_cpu);
+	if (new_cpu >= 0)
+		return new_cpu;
+#endif
 
 	sync_entity_load_avg(&p->se);
 
@@ -7803,7 +7887,8 @@ static void check_preempt_wakeup(struct rq *rq, struct task_struct *p, int wake_
 		return;
 
 #ifdef CONFIG_MI_METIS
-	if (unlikely(mi_metis_task_level(p) > mi_metis_task_level(curr))) {
+	if (mi_metis_wakeup_preempt_on() &&
+	    unlikely(mi_metis_task_level(p) > mi_metis_task_level(curr))) {
 		if (!next_buddy_marked)
 			set_next_buddy(pse);
 		atomic64_inc(&metis_stat_preempt_hit);

@@ -29,6 +29,9 @@
 #include <linux/interrupt.h>
 #include <linux/debug_locks.h>
 #include <linux/osq_lock.h>
+#ifdef CONFIG_MI_METIS
+#include <linux/mi_metis.h>
+#endif
 
 #define CREATE_TRACE_POINTS
 #include <trace/events/lock.h>
@@ -216,8 +219,31 @@ __mutex_add_waiter(struct mutex *lock, struct mutex_waiter *waiter,
 	debug_mutex_add_waiter(lock, waiter, current);
 
 	trace_android_vh_alter_mutex_list_add(lock, waiter, list, &already_on_list);
-	if (!already_on_list)
-		list_add_tail(&waiter->list, list);
+	if (!already_on_list) {
+#ifdef CONFIG_MI_METIS
+		if (mi_metis_protect_cs_on()) {
+			int cur_lvl = mi_metis_task_level(current);
+
+			if (unlikely(cur_lvl > 0)) {
+				struct mutex_waiter *w;
+				bool inserted = false;
+
+				list_for_each_entry(w, list, list) {
+					if (mi_metis_task_level(w->task) < cur_lvl) {
+						list_add_tail(&waiter->list, &w->list);
+						inserted = true;
+						break;
+					}
+				}
+				if (!inserted)
+					list_add_tail(&waiter->list, list);
+				already_on_list = true;
+			}
+		}
+#endif
+		if (!already_on_list)
+			list_add_tail(&waiter->list, list);
+	}
 	if (__mutex_waiter_is_first(lock, waiter))
 		__mutex_set_flag(lock, MUTEX_FLAG_WAITERS);
 }
@@ -670,6 +696,20 @@ __mutex_lock_common(struct mutex *lock, unsigned int state, unsigned int subclas
 	}
 
 	trace_android_vh_mutex_wait_start(lock);
+#ifdef CONFIG_MI_METIS
+	if (mi_metis_protect_cs_on() && unlikely(mi_metis_task_level(current) > 0)) {
+		struct task_struct *owner;
+
+		rcu_read_lock();
+		owner = __mutex_owner(lock);
+		if (owner && owner != current &&
+		    owner == __mutex_owner(lock) &&
+		    owner->policy == SCHED_NORMAL &&
+		    mi_metis_task_level(owner) == 0)
+			mi_metis_set_lock_vip(owner);
+		rcu_read_unlock();
+	}
+#endif
 	set_current_state(state);
 	trace_contention_begin(lock, LCB_F_MUTEX);
 	for (;;) {
@@ -976,6 +1016,9 @@ static noinline void __sched __mutex_unlock_slowpath(struct mutex *lock, unsigne
 
 	trace_android_vh_mutex_unlock_slowpath(lock);
 	raw_spin_unlock(&lock->wait_lock);
+#ifdef CONFIG_MI_METIS
+	mi_metis_clear_lock_vip(current);
+#endif
 
 	wake_up_q(&wake_q);
 }

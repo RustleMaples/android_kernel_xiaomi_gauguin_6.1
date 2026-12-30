@@ -886,16 +886,23 @@ static void binder_transaction_priority(struct binder_thread *thread,
 
 	binder_set_priority(thread, &desired);
 #ifdef CONFIG_MI_METIS
-	if (!(t->flags & TF_ONE_WAY) && mi_metis_vip_link_on()) {
-		struct binder_thread *from;
-		struct task_struct *from_task = NULL;
+	if ((!(t->flags & TF_ONE_WAY) && mi_metis_vip_link_on()) ||
+	    ((t->flags & TF_ONE_WAY) && mi_metis_async_binder_link_on())) {
+		bool from_vip = t->metis_from_vip;
 
-		spin_lock(&t->lock);
-		from = t->from;
-		if (from)
-			from_task = from->task;
-		spin_unlock(&t->lock);
-		if (from_task && mi_metis_task_level(from_task) > 0)
+		if (!from_vip && !(t->flags & TF_ONE_WAY)) {
+			struct binder_thread *from;
+			struct task_struct *from_task = NULL;
+
+			spin_lock(&t->lock);
+			from = t->from;
+			if (from)
+				from_task = from->task;
+			spin_unlock(&t->lock);
+			if (from_task && mi_metis_task_level(from_task) > 0)
+				from_vip = true;
+		}
+		if (from_vip)
 			mi_metis_set_binder_vip(task);
 	}
 #endif
@@ -3557,6 +3564,9 @@ static void binder_transaction(struct binder_proc *proc,
 	t->to_thread = target_thread;
 	t->code = tr->code;
 	t->flags = tr->flags;
+#ifdef CONFIG_MI_METIS
+	t->metis_from_vip = (mi_metis_task_level(current) > 0);
+#endif
 	t->is_nested = is_nested;
 	if (!(t->flags & TF_ONE_WAY) &&
 	    binder_supported_policy(current->policy)) {

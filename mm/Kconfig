@@ -1247,6 +1247,15 @@ config LOCK_MM_AND_FIND_VMA
 	bool
 	depends on !STACK_GROWSUP
 
+config MI_MTMR
+	bool "Xiaomi HyperOS MTMR Memory Engine"
+	default n
+	help
+	  Enable Xiaomi HyperOS MTMR memory engine including async kshrink_slabd
+	  slab offload, /sys/kernel/mi_mtmr/*, /proc/mi_mem_engine/*,
+	  /sys/kernel/mi_reclaim/*, /sys/kernel/mm/rtmm/reclaim/*, and
+	  /sys/kernel/mi_memory_monitor/*.
+
 source "mm/damon/Kconfig"
 
 endmenu

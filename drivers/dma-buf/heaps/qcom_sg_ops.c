@@ -32,6 +32,15 @@
 #include <linux/qcom_dma_heap.h>
 #include <linux/msm_dma_iommu_mapping.h>
 #include <linux/qti-smmu-proxy-callbacks.h>
+#include <uapi/linux/ion.h>
+#include <uapi/linux/msm_ion.h>
+
+#ifndef ION_FLAG_CACHED
+#define ION_FLAG_CACHED 1
+#endif
+#ifndef ION_FLAG_SECURE
+#define ION_FLAG_SECURE BIT(31)
+#endif
 
 #include "qcom_sg_ops.h"
 
@@ -598,6 +607,23 @@ struct mem_buf_vmperm *qcom_sg_lookup_vmperm(struct dma_buf *dmabuf)
 	return buffer->vmperm;
 }
 
+int qcom_sg_get_flags(struct dma_buf *dmabuf, unsigned long *flags)
+{
+	struct qcom_sg_buffer *buffer = dmabuf->priv;
+	unsigned long f = 0;
+
+	if (!buffer->uncached)
+		f |= ION_FLAG_CACHED;
+	if (buffer->vmperm) {
+		mem_buf_vmperm_pin(buffer->vmperm);
+		if (!mem_buf_vmperm_can_cmo(buffer->vmperm))
+			f |= ION_FLAG_SECURE;
+		mem_buf_vmperm_unpin(buffer->vmperm);
+	}
+	*flags = f;
+	return 0;
+}
+
 struct mem_buf_dma_buf_ops qcom_sg_buf_ops = {
 	.attach = qcom_sg_attach,
 	.lookup = qcom_sg_lookup_vmperm,
@@ -614,6 +640,7 @@ struct mem_buf_dma_buf_ops qcom_sg_buf_ops = {
 		.vmap = qcom_sg_vmap,
 		.vunmap = qcom_sg_vunmap,
 		.release = qcom_sg_dmabuf_release,
+		.get_flags = qcom_sg_get_flags,
 	}
 };
 EXPORT_SYMBOL(qcom_sg_buf_ops);

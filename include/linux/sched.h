@@ -1523,6 +1523,7 @@ struct task_struct {
 #ifdef CONFIG_MI_METIS
 	unsigned long			metis_vip_flags;
 	u64				metis_boost_expire;
+	u64				metis_lock_expire;
 #endif
 
 #ifdef CONFIG_KRETPROBES

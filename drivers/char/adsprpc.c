@@ -1220,7 +1220,7 @@ static int fastrpc_mmap_create(struct fastrpc_file *fl, int fd,
 		if (err)
 			goto bail;
 
-		map->uncached = !(flags & ION_FLAG_CACHED);
+		map->uncached = (map->buf->ops->get_flags && !(flags & ION_FLAG_CACHED));
 		if (map->attr & FASTRPC_ATTR_NOVA && !sess->smmu.coherent)
 			map->uncached = 1;
 
@@ -2324,8 +2324,6 @@ static void inv_args(struct smq_invoke_ctx *ctx)
 				if ((buf_page_size(ctx->overps[i]->mend -
 				ctx->overps[i]->mstart)) == map->size) {
 					dma_buf_begin_cpu_access(map->buf,
-						DMA_TO_DEVICE);
-					dma_buf_end_cpu_access(map->buf,
 						DMA_FROM_DEVICE);
 					pr_debug("Debug: adsprpc: %s: %s: sc 0x%x pv 0x%llx, mend 0x%llx mstart 0x%llx, len %zu size %zu\n",
 					current->comm, __func__, sc,
@@ -2359,10 +2357,7 @@ static void inv_args(struct smq_invoke_ctx *ctx)
 					}
 					mmap_read_unlock(current->mm);
 					dma_buf_begin_cpu_access_partial(
-						map->buf, DMA_TO_DEVICE, offset,
-						inv_len);
-					dma_buf_end_cpu_access_partial(map->buf,
-						DMA_FROM_DEVICE, offset,
+						map->buf, DMA_FROM_DEVICE, offset,
 						inv_len);
 					pr_debug("Debug: adsprpc: %s: %s: sc 0x%x vm_start 0x%llx pv 0x%llx, offset 0x%llx, mend 0x%llx mstart 0x%llx, len %zu size %zu\n",
 					current->comm, __func__, sc,

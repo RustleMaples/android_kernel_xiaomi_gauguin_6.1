@@ -21,6 +21,11 @@
 #include <linux/scatterlist.h>
 #include <linux/slab.h>
 #include <linux/vmalloc.h>
+#include <uapi/linux/ion.h>
+
+#ifndef ION_FLAG_CACHED
+#define ION_FLAG_CACHED 1
+#endif
 
 
 struct cma_heap {
@@ -262,6 +267,12 @@ static void cma_heap_dma_buf_release(struct dma_buf *dmabuf)
 	kfree(buffer);
 }
 
+static int cma_heap_get_flags(struct dma_buf *dmabuf, unsigned long *flags)
+{
+	*flags = ION_FLAG_CACHED;
+	return 0;
+}
+
 static const struct dma_buf_ops cma_heap_buf_ops = {
 	.attach = cma_heap_attach,
 	.detach = cma_heap_detach,
@@ -273,6 +284,7 @@ static const struct dma_buf_ops cma_heap_buf_ops = {
 	.vmap = cma_heap_vmap,
 	.vunmap = cma_heap_vunmap,
 	.release = cma_heap_dma_buf_release,
+	.get_flags = cma_heap_get_flags,
 };
 
 static struct dma_buf *cma_heap_allocate(struct dma_heap *heap,

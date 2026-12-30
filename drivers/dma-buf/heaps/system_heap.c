@@ -20,6 +20,11 @@
 #include <linux/scatterlist.h>
 #include <linux/slab.h>
 #include <linux/vmalloc.h>
+#include <uapi/linux/ion.h>
+
+#ifndef ION_FLAG_CACHED
+#define ION_FLAG_CACHED 1
+#endif
 
 #include "page_pool.h"
 
@@ -350,6 +355,14 @@ static void system_heap_dma_buf_release(struct dma_buf *dmabuf)
 	kfree(buffer);
 }
 
+static int system_heap_get_flags(struct dma_buf *dmabuf, unsigned long *flags)
+{
+	struct system_heap_buffer *buffer = dmabuf->priv;
+
+	*flags = buffer->uncached ? 0 : ION_FLAG_CACHED;
+	return 0;
+}
+
 static const struct dma_buf_ops system_heap_buf_ops = {
 	.attach = system_heap_attach,
 	.detach = system_heap_detach,
@@ -361,6 +374,7 @@ static const struct dma_buf_ops system_heap_buf_ops = {
 	.vmap = system_heap_vmap,
 	.vunmap = system_heap_vunmap,
 	.release = system_heap_dma_buf_release,
+	.get_flags = system_heap_get_flags,
 };
 
 static struct page *alloc_largest_available(unsigned long size,

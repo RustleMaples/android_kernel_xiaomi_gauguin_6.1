@@ -19,6 +19,13 @@ static int mi_temp_state;
 static int mi_balance_mode;
 static int mi_market_download_limit;
 static int mi_modem_limit;
+static int mi_perf_status;
+static int mi_display_status;
+static int mi_video_mode;
+static int mi_wifi_limit;
+static int mi_super_hdr;
+static int mi_cloud_game;
+static int mi_thermal_qos_level;
 static char mi_boost_buf[64] = "0";
 
 static const char * const board_zone_candidates[] = {
@@ -71,6 +78,7 @@ static ssize_t sconfig_store(struct device *dev,
 	if (kstrtoint(buf, 10, &val))
 		return -EINVAL;
 	mi_sconfig = val;
+	sysfs_notify(&mi_thermal_dev->kobj, NULL, attr->attr.name);
 	return count;
 }
 
@@ -89,6 +97,7 @@ static ssize_t temp_state_store(struct device *dev,
 	if (kstrtoint(buf, 10, &val))
 		return -EINVAL;
 	mi_temp_state = val;
+	sysfs_notify(&mi_thermal_dev->kobj, NULL, attr->attr.name);
 	return count;
 }
 
@@ -107,6 +116,7 @@ static ssize_t balance_mode_store(struct device *dev,
 	if (kstrtoint(buf, 10, &val))
 		return -EINVAL;
 	mi_balance_mode = val;
+	sysfs_notify(&mi_thermal_dev->kobj, NULL, attr->attr.name);
 	return count;
 }
 
@@ -125,6 +135,7 @@ static ssize_t market_download_limit_store(struct device *dev,
 	if (kstrtoint(buf, 10, &val))
 		return -EINVAL;
 	mi_market_download_limit = val;
+	sysfs_notify(&mi_thermal_dev->kobj, NULL, attr->attr.name);
 	return count;
 }
 
@@ -143,6 +154,7 @@ static ssize_t modem_limit_store(struct device *dev,
 	if (kstrtoint(buf, 10, &val))
 		return -EINVAL;
 	mi_modem_limit = val;
+	sysfs_notify(&mi_thermal_dev->kobj, NULL, attr->attr.name);
 	return count;
 }
 
@@ -161,8 +173,43 @@ static ssize_t boost_store(struct device *dev,
 	memcpy(mi_boost_buf, buf, len);
 	mi_boost_buf[len] = '\0';
 	strim(mi_boost_buf);
+	sysfs_notify(&mi_thermal_dev->kobj, NULL, attr->attr.name);
 	return count;
 }
+
+#define MI_THERMAL_INT_RW(_name, _var) \
+static ssize_t _name##_show(struct device *dev, \
+			    struct device_attribute *attr, char *buf) \
+{ \
+	return scnprintf(buf, PAGE_SIZE, "%d\n", _var); \
+} \
+static ssize_t _name##_store(struct device *dev, \
+			     struct device_attribute *attr, \
+			     const char *buf, size_t count) \
+{ \
+	int val; \
+	if (kstrtoint(buf, 10, &val)) \
+		return -EINVAL; \
+	_var = val; \
+	sysfs_notify(&mi_thermal_dev->kobj, NULL, attr->attr.name); \
+	return count; \
+} \
+static DEVICE_ATTR_RW(_name)
+
+static ssize_t ambient_sensor_temp_show(struct device *dev,
+					struct device_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE, "%d\n", read_board_temp_mc());
+}
+
+MI_THERMAL_INT_RW(perf_status, mi_perf_status);
+MI_THERMAL_INT_RW(display_status, mi_display_status);
+MI_THERMAL_INT_RW(video_mode, mi_video_mode);
+MI_THERMAL_INT_RW(wifi_limit, mi_wifi_limit);
+MI_THERMAL_INT_RW(super_hdr, mi_super_hdr);
+MI_THERMAL_INT_RW(cloud_game, mi_cloud_game);
+MI_THERMAL_INT_RW(mi_thermal_qos_level, mi_thermal_qos_level);
+static DEVICE_ATTR_RO(ambient_sensor_temp);
 
 static DEVICE_ATTR_RO(board_sensor_temp);
 static DEVICE_ATTR_RO(board_sensor);
@@ -176,12 +223,20 @@ static DEVICE_ATTR_RW(boost);
 static struct attribute *mi_thermal_attrs[] = {
 	&dev_attr_board_sensor_temp.attr,
 	&dev_attr_board_sensor.attr,
+	&dev_attr_ambient_sensor_temp.attr,
 	&dev_attr_sconfig.attr,
 	&dev_attr_temp_state.attr,
 	&dev_attr_balance_mode.attr,
 	&dev_attr_market_download_limit.attr,
 	&dev_attr_modem_limit.attr,
 	&dev_attr_boost.attr,
+	&dev_attr_perf_status.attr,
+	&dev_attr_display_status.attr,
+	&dev_attr_video_mode.attr,
+	&dev_attr_wifi_limit.attr,
+	&dev_attr_super_hdr.attr,
+	&dev_attr_cloud_game.attr,
+	&dev_attr_mi_thermal_qos_level.attr,
 	NULL,
 };
 

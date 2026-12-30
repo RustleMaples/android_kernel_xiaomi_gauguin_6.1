@@ -43,6 +43,18 @@ struct metis_str_param {
 atomic_t metis_vip_link_enabled = ATOMIC_INIT(1);
 EXPORT_SYMBOL_GPL(metis_vip_link_enabled);
 
+atomic_t metis_vip_async_binder_enabled = ATOMIC_INIT(1);
+EXPORT_SYMBOL_GPL(metis_vip_async_binder_enabled);
+
+atomic_t metis_protect_cs_enabled = ATOMIC_INIT(1);
+EXPORT_SYMBOL_GPL(metis_protect_cs_enabled);
+
+atomic_t metis_force_select_rq_enabled = ATOMIC_INIT(1);
+EXPORT_SYMBOL_GPL(metis_force_select_rq_enabled);
+
+atomic_t metis_wakeup_preempt_enabled = ATOMIC_INIT(1);
+EXPORT_SYMBOL_GPL(metis_wakeup_preempt_enabled);
+
 atomic64_t metis_stat_binder_link = ATOMIC64_INIT(0);
 EXPORT_SYMBOL_GPL(metis_stat_binder_link);
 
@@ -51,6 +63,12 @@ EXPORT_SYMBOL_GPL(metis_stat_preempt_hit);
 
 atomic64_t metis_stat_big_place = ATOMIC64_INIT(0);
 EXPORT_SYMBOL_GPL(metis_stat_big_place);
+
+atomic64_t metis_stat_lock_inherit = ATOMIC64_INIT(0);
+EXPORT_SYMBOL_GPL(metis_stat_lock_inherit);
+
+static atomic_t metis_fboost_enabled = ATOMIC_INIT(1);
+static atomic_t sserver_tgid_val = ATOMIC_INIT(0);
 
 static atomic64_t stat_vip_set = ATOMIC64_INIT(0);
 static atomic64_t stat_persist_vip = ATOMIC64_INIT(0);
@@ -244,7 +262,7 @@ static int active_vip_count;
 
 static DEFINE_SPINLOCK(param_store_lock);
 
-static char metis_version_str[] = "4.0";
+static char metis_version_str[] = "4.5";
 
 static void metis_mark_pid(pid_t pid, int bit, bool enable, unsigned int duration_ms)
 {
@@ -275,6 +293,12 @@ static void metis_mark_pid(pid_t pid, int bit, bool enable, unsigned int duratio
 	}
 	rcu_read_unlock();
 }
+
+void mi_metis_mark_pid_vip(pid_t pid, int bit, bool enable, unsigned int duration_ms)
+{
+	metis_mark_pid(pid, bit, enable, duration_ms);
+}
+EXPORT_SYMBOL_GPL(mi_metis_mark_pid_vip);
 
 static int metis_parse_tids(const char *buf, int *out, int max_n)
 {
@@ -640,14 +664,16 @@ static const struct kernel_param_ops ops_metis_version = {
 static int get_metis_stats(char *buf, const struct kernel_param *kp)
 {
 	return scnprintf(buf, PAGE_SIZE,
-		"version=4.0 vip_set=%lld persist_vip=%lld binder_link=%lld "
-		"preempt_hit=%lld big_place=%lld ioctl_boost=%lld ioctl_cluster=%lld "
+		"version=4.5 vip_set=%lld persist_vip=%lld binder_link=%lld "
+		"preempt_hit=%lld big_place=%lld lock_inherit=%lld "
+		"ioctl_boost=%lld ioctl_cluster=%lld "
 		"ioctl_dynvip=%lld touch_boost=%lld cold_start=%lld\n",
 		(long long)atomic64_read(&stat_vip_set),
 		(long long)atomic64_read(&stat_persist_vip),
 		(long long)atomic64_read(&metis_stat_binder_link),
 		(long long)atomic64_read(&metis_stat_preempt_hit),
 		(long long)atomic64_read(&metis_stat_big_place),
+		(long long)atomic64_read(&metis_stat_lock_inherit),
 		(long long)atomic64_read(&stat_ioctl_boost),
 		(long long)atomic64_read(&stat_ioctl_cluster),
 		(long long)atomic64_read(&stat_ioctl_dynvip),
@@ -701,6 +727,75 @@ static const struct kernel_param_ops ops_metis_store = {
 	static struct metis_str_param store_##_name = { .val = _init }; \
 	module_param_cb(_name, &ops_metis_store, &store_##_name, 0664)
 
+static int set_metis_sserver_tgid(const char *buf, const struct kernel_param *kp)
+{
+	int vals[2];
+	int prev = atomic_read(&sserver_tgid_val);
+
+	if (metis_parse_tids(buf, vals, 2) >= 1) {
+		if (prev > 0 && prev != vals[0])
+			metis_mark_pid(prev, METIS_VIP_PERSIST_BIT, false, 0);
+		if (vals[0] > 0) {
+			atomic_set(&sserver_tgid_val, vals[0]);
+			metis_mark_pid(vals[0], METIS_VIP_PERSIST_BIT, true, 0);
+			atomic64_inc(&stat_persist_vip);
+		} else {
+			atomic_set(&sserver_tgid_val, 0);
+		}
+	}
+	return 0;
+}
+
+static int get_metis_sserver_tgid(char *buf, const struct kernel_param *kp)
+{
+	return scnprintf(buf, PAGE_SIZE, "%d\n", atomic_read(&sserver_tgid_val));
+}
+
+static int set_metis_atomic_bool(const char *buf, const struct kernel_param *kp)
+{
+	atomic_t *flag = kp->arg;
+	int vals[2];
+
+	if (flag && metis_parse_tids(buf, vals, 2) >= 1)
+		atomic_set(flag, vals[0] ? 1 : 0);
+	return 0;
+}
+
+static int get_metis_atomic_bool(char *buf, const struct kernel_param *kp)
+{
+	atomic_t *flag = kp->arg;
+
+	return scnprintf(buf, PAGE_SIZE, "%d\n", flag ? atomic_read(flag) : 0);
+}
+
+static int set_metis_speed_touch(const char *buf, const struct kernel_param *kp)
+{
+	int vals[2];
+
+	if (metis_parse_tids(buf, vals, 2) >= 1)
+		WRITE_ONCE(input_boost_enable, vals[0] != 0);
+	return 0;
+}
+
+static int get_metis_speed_touch(char *buf, const struct kernel_param *kp)
+{
+	return scnprintf(buf, PAGE_SIZE, "%d\n",
+			 READ_ONCE(input_boost_enable) ? 1 : 0);
+}
+
+static const struct kernel_param_ops ops_metis_sserver_tgid = {
+	.set = set_metis_sserver_tgid,
+	.get = get_metis_sserver_tgid,
+};
+static const struct kernel_param_ops ops_metis_atomic_bool = {
+	.set = set_metis_atomic_bool,
+	.get = get_metis_atomic_bool,
+};
+static const struct kernel_param_ops ops_metis_speed_touch = {
+	.set = set_metis_speed_touch,
+	.get = get_metis_speed_touch,
+};
+
 /* Functional HyperOS 4 Metis parameters */
 module_param_cb(version, &ops_metis_version, metis_version_str, 0444);
 module_param_cb(metis_stats, &ops_metis_stats, NULL, 0444);
@@ -719,11 +814,15 @@ module_param_cb(metis_wakeup_task, &ops_metis_wakeup_task, NULL, 0664);
 module_param_cb(trace_motion_event, &ops_metis_motion_event, NULL, 0664);
 module_param_cb(mi_boost_duration, &ops_metis_boost_duration, NULL, 0664);
 module_param_cb(vip_link_enable, &ops_metis_vip_link, NULL, 0664);
+module_param_cb(sserver_tgid, &ops_metis_sserver_tgid, NULL, 0664);
+module_param_cb(vip_link_async_binder, &ops_metis_atomic_bool, &metis_vip_async_binder_enabled, 0664);
+module_param_cb(mi_fboost_enable, &ops_metis_atomic_bool, &metis_fboost_enabled, 0664);
+module_param_cb(protect_cs, &ops_metis_atomic_bool, &metis_protect_cs_enabled, 0664);
+module_param_cb(metis_wakeup_enable, &ops_metis_atomic_bool, &metis_wakeup_preempt_enabled, 0664);
+module_param_cb(speed_touch_enable, &ops_metis_speed_touch, NULL, 0664);
+module_param_cb(force_viptask_select_rq, &ops_metis_atomic_bool, &metis_force_select_rq_enabled, 0664);
 
 /* Stored compatibility HyperOS 4 parameters */
-METIS_STORE_PARAM(sserver_tgid, "0");
-METIS_STORE_PARAM(vip_link_async_binder, "1");
-METIS_STORE_PARAM(mi_fboost_enable, "1");
 METIS_STORE_PARAM(mi_freq_enable, "1");
 METIS_STORE_PARAM(mi_link_enable, "1");
 METIS_STORE_PARAM(mi_switch_enable, "1");
@@ -733,12 +832,8 @@ METIS_STORE_PARAM(thermal_break_enable, "0");
 METIS_STORE_PARAM(mi_viptask_balance, "1");
 METIS_STORE_PARAM(metis_schlat_enable, "1");
 METIS_STORE_PARAM(metis_schlat_monitor, "0");
-METIS_STORE_PARAM(metis_wakeup_enable, "1");
-METIS_STORE_PARAM(speed_touch_enable, "1");
-METIS_STORE_PARAM(force_viptask_select_rq, "0");
 METIS_STORE_PARAM(force_cluster_sched_enable, "0");
 METIS_STORE_PARAM(force_forbidden_walt_lb, "0");
-METIS_STORE_PARAM(protect_cs, "1");
 METIS_STORE_PARAM(limit_bgtask_sched, "0");
 METIS_STORE_PARAM(in_perf_mod, "0");
 METIS_STORE_PARAM(fperiod, "0");

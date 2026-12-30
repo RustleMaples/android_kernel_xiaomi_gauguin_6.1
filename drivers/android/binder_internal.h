@@ -665,6 +665,9 @@ struct binder_transaction {
 	 * during thread teardown
 	 */
 	spinlock_t lock;
+#ifdef CONFIG_MI_METIS
+	bool metis_from_vip;
+#endif
 	ANDROID_VENDOR_DATA(1);
 };
 

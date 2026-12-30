@@ -4554,6 +4554,7 @@ static void __sched_fork(unsigned long clone_flags, struct task_struct *p)
 #ifdef CONFIG_MI_METIS
 	p->metis_vip_flags		= 0;
 	p->metis_boost_expire		= 0;
+	p->metis_lock_expire		= 0;
 #endif
 
 	p->se.on_rq			= 0;

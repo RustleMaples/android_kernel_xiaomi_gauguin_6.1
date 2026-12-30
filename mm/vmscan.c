@@ -43,6 +43,8 @@
 #include <linux/migrate.h>
 #include <linux/delayacct.h>
 #include <linux/sysctl.h>
+#include <linux/ktime.h>
+#include <linux/mi_mtmr.h>
 #include <linux/memory-tiers.h>
 #include <linux/oom.h>
 #include <linux/pagevec.h>
@@ -1013,6 +1015,11 @@ unsigned long shrink_slab(gfp_t gfp_mask, int nid,
 	trace_android_vh_shrink_slab_bypass(gfp_mask, nid, memcg, priority, &bypass);
 	if (bypass)
 		return 0;
+
+#ifdef CONFIG_MI_MTMR
+	if (mi_mtmr_kshrinkslabd_try_async(gfp_mask, nid, memcg, priority))
+		return 0;
+#endif
 
 	/*
 	 * The root memcg might be allocated even though memcg is disabled
@@ -6316,6 +6323,11 @@ static int __init init_lru_gen(void)
 	if (sysfs_create_group(mm_kobj, &lru_gen_attr_group))
 		pr_err("lru_gen: failed to create sysfs group\n");
 
+#ifdef CONFIG_MI_MTMR
+	if (!READ_ONCE(lru_gen_min_ttl))
+		WRITE_ONCE(lru_gen_min_ttl, msecs_to_jiffies(1000));
+#endif
+
 	debugfs_create_file("lru_gen", 0644, NULL, NULL, &lru_gen_rw_fops);
 	debugfs_create_file("lru_gen_full", 0444, NULL, NULL, &lru_gen_ro_fops);
 
@@ -7177,13 +7189,45 @@ unsigned long try_to_free_pages(struct zonelist *zonelist, int order,
 	set_task_reclaim_state(current, &sc.reclaim_state);
 	trace_mm_vmscan_direct_reclaim_begin(order, sc.gfp_mask);
 
-	nr_reclaimed = do_try_to_free_pages(zonelist, &sc);
+	{
+#ifdef CONFIG_MI_MTMR
+		u64 start_ns = ktime_get_ns();
+#endif
+		nr_reclaimed = do_try_to_free_pages(zonelist, &sc);
+#ifdef CONFIG_MI_MTMR
+		mi_mtmr_record_direct_reclaim(ktime_get_ns() - start_ns,
+					      nr_reclaimed);
+#endif
+	}
 
 	trace_mm_vmscan_direct_reclaim_end(nr_reclaimed);
 	set_task_reclaim_state(current, NULL);
 
 	return nr_reclaimed;
 }
+
+#ifdef CONFIG_MI_MTMR
+unsigned long mi_mtmr_proactive_reclaim(unsigned long nr_pages)
+{
+	unsigned long nr_reclaimed;
+	struct scan_control sc = {
+		.nr_to_reclaim = nr_pages,
+		.gfp_mask = GFP_KERNEL,
+		.reclaim_idx = MAX_NR_ZONES - 1,
+		.priority = DEF_PRIORITY,
+		.may_writepage = 0,
+		.may_unmap = 1,
+		.may_swap = 1,
+		.proactive = 1,
+	};
+
+	set_task_reclaim_state(current, &sc.reclaim_state);
+	nr_reclaimed = do_try_to_free_pages(node_zonelist(numa_node_id(),
+							  GFP_KERNEL), &sc);
+	set_task_reclaim_state(current, NULL);
+	return nr_reclaimed;
+}
+#endif
 
 #ifdef CONFIG_MEMCG
 
@@ -7503,6 +7547,9 @@ static int balance_pgdat(pg_data_t *pgdat, int order, int highest_zoneidx)
 	unsigned long nr_boost_reclaim;
 	unsigned long zone_boosts[MAX_NR_ZONES] = { 0, };
 	bool boosted;
+#ifdef CONFIG_MI_MTMR
+	u64 kswapd_start_ns = ktime_get_ns();
+#endif
 	struct zone *zone;
 	struct scan_control sc = {
 		.gfp_mask = GFP_KERNEL,
@@ -7694,6 +7741,9 @@ out:
 	__fs_reclaim_release(_THIS_IP_);
 	psi_memstall_leave(&pflags);
 	set_task_reclaim_state(current, NULL);
+#ifdef CONFIG_MI_MTMR
+	mi_mtmr_record_kswapd(ktime_get_ns() - kswapd_start_ns, sc.nr_reclaimed);
+#endif
 
 	/*
 	 * Return the order kswapd stopped reclaiming at as
