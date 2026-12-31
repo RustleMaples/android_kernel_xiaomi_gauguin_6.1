@@ -720,7 +720,8 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 
 	if (!init_done || old_soc <= 0 || old_soc > 100) {
 		if (old_soc > 0 && old_soc <= 100 &&
-		    abs(old_soc - (int)target_soc) <= 15)
+		    (abs(ibat_ua) > 500000 ||
+		     abs(old_soc - (int)target_soc) <= 15))
 			cc_soc_x100 = old_soc * 100;
 		else
 			cc_soc_x100 = clamp((int)target_soc * 100, 100, 10000);
@@ -767,10 +768,11 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 			} else if (abs(ibat_ua) < 350000) {
 				diverge_cnt = 0;
 				cc_soc_x100 += clamp(diff / 8, -100, 100);
-			} else if (dt_s > 60 && abs(diff) > 500) {
+			} else if (dt_s > 60 && abs(diff) > 500 &&
+				   abs(ibat_ua) <= 1000000) {
 				diverge_cnt = 0;
 				cc_soc_x100 += clamp(diff / 4, -500, 500);
-			} else if (abs(diff) > 800) {
+			} else if (abs(diff) > 800 && abs(ibat_ua) <= 1000000) {
 				diverge_cnt = 0;
 				cc_soc_x100 += clamp(diff / 16, -50, 50);
 			} else {
@@ -3418,6 +3420,9 @@ static ssize_t qg_psy_soh_show(struct device *dev,
 
 	if (!chip)
 		return -ENODEV;
+
+	if (chip->soh < 0)
+		return -ENODATA;
 
 	return scnprintf(buf, PAGE_SIZE, "%d\n", chip->soh);
 }

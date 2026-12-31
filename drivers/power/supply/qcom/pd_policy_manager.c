@@ -581,7 +581,7 @@ static int usbpd_pm_check_sw_enabled(struct usbpd_pm *pdpm)
 		pdpm->sw_charging = !!val.intval;
 	}
 
-	pr_info("check sw enabled en = %d, ret = %d\n", pdpm->sw_charging, ret);
+	pr_debug("check sw enabled en = %d, ret = %d\n", pdpm->sw_charging, ret);
 
 	return ret;
 }
