@@ -2742,8 +2742,11 @@ static void compact_nodes(void)
  * Tunable for proactive compaction. It determines how
  * aggressively the kernel should compact memory in the
  * background. It takes values in the range [0, 100].
+ * Disabled by default: on-demand kcompactd still handles high-order
+ * allocation pressure, while proactive background compaction scans
+ * millions of pages/min with zero THP benefit on mobile workloads.
  */
-unsigned int __read_mostly sysctl_compaction_proactiveness = 20;
+unsigned int __read_mostly sysctl_compaction_proactiveness = 0;
 
 int compaction_proactiveness_sysctl_handler(struct ctl_table *table, int write,
 		void *buffer, size_t *length, loff_t *ppos)

@@ -908,6 +908,7 @@ static int _opp_config_regulator_single(struct device *dev,
 }
 
 static int _set_opp_bw(const struct opp_table *opp_table,
+		       struct dev_pm_opp *old_opp,
 		       struct dev_pm_opp *opp, struct device *dev)
 {
 	u32 avg, peak;
@@ -923,6 +924,11 @@ static int _set_opp_bw(const struct opp_table *opp_table,
 		} else {
 			avg = opp->bandwidth[i].avg;
 			peak = opp->bandwidth[i].peak;
+			if (opp_table->enabled && old_opp &&
+			    old_opp->bandwidth &&
+			    old_opp->bandwidth[i].avg == avg &&
+			    old_opp->bandwidth[i].peak == peak)
+				continue;
 		}
 		ret = icc_set_bw(opp_table->paths[i], avg, peak);
 		if (ret) {
@@ -1080,7 +1086,7 @@ static int _disable_opp_table(struct device *dev, struct opp_table *opp_table)
 	if (!_get_opp_count(opp_table))
 		return 0;
 
-	ret = _set_opp_bw(opp_table, NULL, dev);
+	ret = _set_opp_bw(opp_table, NULL, NULL, dev);
 	if (ret)
 		return ret;
 
@@ -1140,7 +1146,7 @@ static int _set_opp(struct device *dev, struct opp_table *opp_table,
 		if (ret)
 			return ret;
 
-		ret = _set_opp_bw(opp_table, opp, dev);
+		ret = _set_opp_bw(opp_table, old_opp, opp, dev);
 		if (ret) {
 			dev_err(dev, "Failed to set bw: %d\n", ret);
 			return ret;
@@ -1177,7 +1183,7 @@ static int _set_opp(struct device *dev, struct opp_table *opp_table,
 			}
 		}
 
-		ret = _set_opp_bw(opp_table, opp, dev);
+		ret = _set_opp_bw(opp_table, old_opp, opp, dev);
 		if (ret) {
 			dev_err(dev, "Failed to set bw: %d\n", ret);
 			return ret;
