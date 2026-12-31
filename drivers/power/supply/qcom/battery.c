@@ -1762,9 +1762,11 @@ static ssize_t fg1_soh_show(struct class *c,
 		bq = power_supply_get_drvdata(psy_fg);
 		if (!IS_ERR_OR_NULL(bq)) {
 			soh = bq->pfg_read_soh(bq);
+			power_supply_put(psy_fg);
 			return snprintf(ubuf, PAGE_SIZE, "%d\n", soh);
 		} else
 			pr_err("get fg psy drv data failed\n");
+		power_supply_put(psy_fg);
 	} else
 		pr_debug("get fg psy failed\n");
 
@@ -1953,13 +1955,17 @@ static ssize_t soh_new_show(struct class *c,
 				ret = bq->pfg_mac_read_block(bq, FG_MAC_CMD_MANU_INFOC, bq->mi_infoC, 32);
 				if (ret) {
 					pr_err("read FG_MAC_CMD_MANU_INFOC failed:%d\n", ret);
+					power_supply_put(psy_fg);
 					return -EPERM;
 				} else
 					bq->mi_infoC_valid = 1;
 			}
-			return snprintf(ubuf, PAGE_SIZE, "%u\n", bq->mi_infoC[0]);
+			ret = snprintf(ubuf, PAGE_SIZE, "%u\n", bq->mi_infoC[0]);
+			power_supply_put(psy_fg);
+			return ret;
 		} else
 			pr_err("get fg psy drv data failed\n");
+		power_supply_put(psy_fg);
 	} else
 		pr_debug("get fg psy failed\n");
 
@@ -1973,18 +1979,31 @@ static ssize_t fg1_cycle_show(struct class *c,
 	int cycle_count;
 	struct bq_fg_chip *bq;
 	struct power_supply *psy_fg = NULL;
+	union power_supply_propval pval = {0, };
 
 	psy_fg = power_supply_get_by_name("bq28z610");
 	if (!IS_ERR_OR_NULL(psy_fg)) {
 		bq = power_supply_get_drvdata(psy_fg);
 		if (!IS_ERR_OR_NULL(bq)) {
 			cycle_count = bq->pfg_read_cyclecount(bq);
+			power_supply_put(psy_fg);
 			return snprintf(ubuf, PAGE_SIZE, "%d\n", cycle_count);
 		}
 		else
 			pr_err("get fg psy drv data failed\n");
-	} else
-		pr_err("get fg psy failed\n");
+		power_supply_put(psy_fg);
+	} else {
+		psy_fg = power_supply_get_by_name("bms");
+		if (!IS_ERR_OR_NULL(psy_fg)) {
+			if (!power_supply_get_property(psy_fg,
+					POWER_SUPPLY_PROP_CYCLE_COUNT, &pval)) {
+				power_supply_put(psy_fg);
+				return snprintf(ubuf, PAGE_SIZE, "%d\n", pval.intval);
+			}
+			power_supply_put(psy_fg);
+		}
+		pr_debug("get fg psy failed\n");
+	}
 
 	return -EINVAL;
 }
