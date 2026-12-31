@@ -2321,11 +2321,12 @@
 		qcom,id = <0>;
 		qcom,chipid = <0x06010900>;
 		qcom,gpu-quirk-hfi-use-reg;
+		qcom,gpu-quirk-secvid-set-once;
 		qcom,initial-pwrlevel = <5>;
 		qcom,idle-timeout = <80>;
 		qcom,highest-bank-bit = <14>;
 		qcom,min-access-length = <32>;
-		qcom,ubwc-mode = <3>;
+		qcom,ubwc-mode = <2>;
 		qcom,no-nap;
 		qcom,snapshot-size = <2048576>;
 		clocks = <&gpucc GPU_CC_CXO_CLK>,
