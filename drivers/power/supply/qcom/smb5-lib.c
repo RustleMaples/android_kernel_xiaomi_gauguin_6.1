@@ -4966,7 +4966,7 @@ int smblib_get_prop_usb_pmic_vbat_now(struct smb_charger *chg,
 		return rc;
 	}
 
-	val->intval = DIV_ROUND_CLOSEST(val->intval * 100,buck_scale);
+	val->intval = DIV_ROUND_CLOSEST(val->intval, buck_scale);
 	pr_debug("%s: pmic_vbat: %d, rc=%d\n", __func__, val->intval, rc);
 	} else {
 		val->intval = 0;

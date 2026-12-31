@@ -1123,6 +1123,83 @@ static const struct power_supply_desc usb_psy_desc = {
 	.property_is_writeable = smb5_usb_prop_is_writeable,
 };
 
+static const char *smb5_usb_real_type_name(struct smb_charger *chg)
+{
+	if (chg->typec_mode == QTI_POWER_SUPPLY_TYPEC_SINK ||
+	    chg->typec_mode == QTI_POWER_SUPPLY_TYPEC_SINK_POWERED_CABLE)
+		return "Unknown";
+
+	if (chg->real_charger_type == POWER_SUPPLY_TYPE_USB_PD &&
+	    chg->pd_active == 2)
+		return "USB_PPS";
+
+	switch (chg->real_charger_type) {
+	case POWER_SUPPLY_TYPE_BATTERY:
+		return "Battery";
+	case POWER_SUPPLY_TYPE_UPS:
+		return "UPS";
+	case POWER_SUPPLY_TYPE_MAINS:
+		return "Mains";
+	case POWER_SUPPLY_TYPE_USB:
+		return "USB";
+	case POWER_SUPPLY_TYPE_USB_DCP:
+		return "USB_DCP";
+	case POWER_SUPPLY_TYPE_USB_CDP:
+		return "USB_CDP";
+	case POWER_SUPPLY_TYPE_USB_ACA:
+		return "USB_ACA";
+	case POWER_SUPPLY_TYPE_USB_TYPE_C:
+		return "USB_C";
+	case POWER_SUPPLY_TYPE_USB_PD:
+		return "USB_PD";
+	case POWER_SUPPLY_TYPE_USB_PD_DRP:
+		return "USB_PD_DRP";
+	case POWER_SUPPLY_TYPE_APPLE_BRICK_ID:
+		return "BrickID";
+	case POWER_SUPPLY_TYPE_WIRELESS:
+		return "Wireless";
+	case QTI_POWER_SUPPLY_TYPE_USB_HVDCP:
+		return "USB_HVDCP";
+	case QTI_POWER_SUPPLY_TYPE_USB_HVDCP_3:
+		return "USB_HVDCP_3";
+	case QTI_POWER_SUPPLY_TYPE_USB_HVDCP_3P5:
+		return "USB_HVDCP_3P5";
+	case QTI_POWER_SUPPLY_TYPE_USB_FLOAT:
+		return "USB_FLOAT";
+	default:
+		return "Unknown";
+	}
+}
+
+static ssize_t smb5_usb_real_type_show(struct device *dev,
+				       struct device_attribute *attr,
+				       char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct smb5 *chip = power_supply_get_drvdata(psy);
+
+	if (!chip)
+		return -ENODEV;
+
+	return scnprintf(buf, PAGE_SIZE, "%s\n",
+			 smb5_usb_real_type_name(&chip->chg));
+}
+static DEVICE_ATTR(real_type, 0444, smb5_usb_real_type_show, NULL);
+
+static struct attribute *smb5_usb_attrs[] = {
+	&dev_attr_real_type.attr,
+	NULL,
+};
+
+static const struct attribute_group smb5_usb_attr_group = {
+	.attrs = smb5_usb_attrs,
+};
+
+static const struct attribute_group *smb5_usb_attr_groups[] = {
+	&smb5_usb_attr_group,
+	NULL,
+};
+
 static int smb5_init_usb_psy(struct smb5 *chip)
 {
 	struct power_supply_config usb_cfg = {};
@@ -1130,6 +1207,7 @@ static int smb5_init_usb_psy(struct smb5 *chip)
 
 	usb_cfg.drv_data = chip;
 	usb_cfg.of_node = chg->dev->of_node;
+	usb_cfg.attr_grp = smb5_usb_attr_groups;
 	chg->usb_psy = devm_power_supply_register(chg->dev,
 						  &usb_psy_desc,
 						  &usb_cfg);
@@ -1371,6 +1449,8 @@ static enum power_supply_property smb5_batt_props[] = {
 	POWER_SUPPLY_PROP_VOLTAGE_NOW,
 	POWER_SUPPLY_PROP_VOLTAGE_MAX,
 	POWER_SUPPLY_PROP_CURRENT_NOW,
+	POWER_SUPPLY_PROP_CURRENT_AVG,
+	POWER_SUPPLY_PROP_POWER_NOW,
 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX,
 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
 	POWER_SUPPLY_PROP_CHARGE_TERM_CURRENT,
@@ -1450,6 +1530,31 @@ static int smb5_batt_get_prop(struct power_supply *psy,
 		}
 
 		break;
+	case POWER_SUPPLY_PROP_CURRENT_AVG: {
+		struct power_supply *bms_psy = power_supply_get_by_name("bms");
+
+		if (bms_psy) {
+			rc = power_supply_get_property(bms_psy,
+					POWER_SUPPLY_PROP_CURRENT_AVG, pval);
+			power_supply_put(bms_psy);
+		} else {
+			rc = -ENODEV;
+		}
+		break;
+	}
+	case POWER_SUPPLY_PROP_POWER_NOW: {
+		int vbat_uv = 0, ibat_ua = 0;
+
+		rc = smblib_get_prop_from_bms(chg,
+				SMB5_QG_VOLTAGE_NOW, &vbat_uv);
+		if (!rc)
+			rc = smblib_get_prop_from_bms(chg,
+					SMB5_QG_CURRENT_NOW, &ibat_ua);
+		if (!rc)
+			pval->intval = (int)div_s64((s64)vbat_uv * ibat_ua,
+						    1000000);
+		break;
+	}
 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX:
 		pval->intval = get_client_vote(chg->fcc_votable,
 					      BATT_PROFILE_VOTER);

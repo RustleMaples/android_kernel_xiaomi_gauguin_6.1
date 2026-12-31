@@ -3168,14 +3168,334 @@ static int qg_psy_get_property(struct power_supply *psy,
 			       enum power_supply_property psp,
 			       union power_supply_propval *pval)
 {
-	if (psp == POWER_SUPPLY_PROP_TYPE)
+	struct qpnp_qg *chip = power_supply_get_drvdata(psy);
+	int64_t temp = 0;
+	int vbat_uv = 0, ibat_ua = 0;
+	int rc = 0;
+
+	if (!chip)
+		return -ENODEV;
+
+	switch (psp) {
+	case POWER_SUPPLY_PROP_TYPE:
 		pval->intval = POWER_SUPPLY_TYPE_MAINS;
+		break;
+	case POWER_SUPPLY_PROP_CAPACITY:
+		rc = qg_get_battery_capacity(chip, &pval->intval);
+		if (chip->param.batt_soc >= 0)
+			pval->intval = chip->param.batt_soc;
+		if (pval->intval <= 1)
+			qg_get_prop_shutdown_delay(chip, &pval->intval);
+		break;
+	case POWER_SUPPLY_PROP_TEMP:
+		rc = qg_get_battery_temp(chip, &pval->intval);
+		break;
+	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
+		rc = qg_get_battery_voltage(chip, &pval->intval);
+		break;
+	case POWER_SUPPLY_PROP_VOLTAGE_AVG:
+		rc = qg_get_vbat_avg(chip, &pval->intval);
+		break;
+	case POWER_SUPPLY_PROP_VOLTAGE_OCV:
+		rc = qg_sdam_read(SDAM_OCV_UV, &pval->intval);
+		break;
+	case POWER_SUPPLY_PROP_VOLTAGE_MIN:
+		pval->intval = chip->dt.vbatt_cutoff_mv * 1000;
+		break;
+	case POWER_SUPPLY_PROP_VOLTAGE_MAX:
+		pval->intval = chip->bp.float_volt_uv;
+		break;
+	case POWER_SUPPLY_PROP_CURRENT_NOW:
+		rc = qg_get_battery_current(chip, &pval->intval);
+		break;
+	case POWER_SUPPLY_PROP_CURRENT_AVG:
+		rc = qg_get_ibat_avg(chip, &pval->intval);
+		break;
+	case POWER_SUPPLY_PROP_POWER_NOW:
+		rc = qg_get_battery_voltage(chip, &vbat_uv);
+		if (!rc)
+			rc = qg_get_battery_current(chip, &ibat_ua);
+		if (!rc)
+			pval->intval = (int)div_s64((s64)vbat_uv * ibat_ua,
+						    1000000);
+		break;
+	case POWER_SUPPLY_PROP_POWER_AVG:
+		rc = qg_get_vbat_avg(chip, &vbat_uv);
+		if (!rc)
+			rc = qg_get_ibat_avg(chip, &ibat_ua);
+		if (!rc)
+			pval->intval = (int)div_s64((s64)vbat_uv * ibat_ua,
+						    1000000);
+		break;
+	case POWER_SUPPLY_PROP_CHARGE_COUNTER:
+		rc = qg_get_charge_counter(chip, &pval->intval);
+		break;
+	case POWER_SUPPLY_PROP_CHARGE_FULL:
+		if (!chip->dt.cl_disable && chip->dt.cl_feedback_on)
+			rc = qg_get_learned_capacity(chip, &temp);
+		else
+			rc = qg_get_nominal_capacity((int *)&temp, 250, true);
+		if (!rc)
+			pval->intval = (int)temp;
+		break;
+	case POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN:
+		rc = qg_get_nominal_capacity((int *)&temp, 250, true);
+		if (!rc)
+			pval->intval = (int)temp;
+		break;
+	case POWER_SUPPLY_PROP_CYCLE_COUNT:
+		if (chip->counter)
+			rc = get_cycle_count(chip->counter, &pval->intval);
+		else
+			pval->intval = 0;
+		break;
+	case POWER_SUPPLY_PROP_TIME_TO_FULL_NOW:
+	case POWER_SUPPLY_PROP_TIME_TO_FULL_AVG:
+		if (chip->ttf)
+			rc = ttf_get_time_to_full(chip->ttf, &pval->intval);
+		else
+			pval->intval = -1;
+		break;
+	case POWER_SUPPLY_PROP_TIME_TO_EMPTY_AVG:
+		if (chip->ttf)
+			rc = ttf_get_time_to_empty(chip->ttf, &pval->intval);
+		else
+			pval->intval = -1;
+		break;
+	case POWER_SUPPLY_PROP_TECHNOLOGY:
+		pval->intval = POWER_SUPPLY_TECHNOLOGY_LION;
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	if (rc < 0)
+		return -ENODATA;
 
 	return 0;
 }
 
+static ssize_t qg_psy_capacity_raw_show(struct device *dev,
+					struct device_attribute *attr,
+					char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct qpnp_qg *chip = power_supply_get_drvdata(psy);
+
+	if (!chip)
+		return -ENODEV;
+
+	return scnprintf(buf, PAGE_SIZE, "%d\n", chip->sys_soc);
+}
+static DEVICE_ATTR(capacity_raw, 0444, qg_psy_capacity_raw_show, NULL);
+
+static ssize_t qg_psy_real_capacity_show(struct device *dev,
+					 struct device_attribute *attr,
+					 char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct qpnp_qg *chip = power_supply_get_drvdata(psy);
+	int val = 0, rc;
+
+	if (!chip)
+		return -ENODEV;
+
+	rc = qg_get_battery_capacity_real(chip, &val);
+	if (rc < 0)
+		return rc;
+
+	return scnprintf(buf, PAGE_SIZE, "%d\n", val);
+}
+static DEVICE_ATTR(real_capacity, 0444, qg_psy_real_capacity_show, NULL);
+
+static ssize_t qg_psy_soc_decimal_show(struct device *dev,
+				       struct device_attribute *attr,
+				       char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct qpnp_qg *chip = power_supply_get_drvdata(psy);
+	int val = 0, rc;
+
+	if (!chip)
+		return -ENODEV;
+
+	rc = qg_get_soc_decimal(chip, &val);
+	if (rc < 0)
+		return rc;
+
+	return scnprintf(buf, PAGE_SIZE, "%d\n", val);
+}
+static DEVICE_ATTR(soc_decimal, 0444, qg_psy_soc_decimal_show, NULL);
+
+static ssize_t qg_psy_soc_decimal_rate_show(struct device *dev,
+					    struct device_attribute *attr,
+					    char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct qpnp_qg *chip = power_supply_get_drvdata(psy);
+	int val = 0;
+
+	if (!chip)
+		return -ENODEV;
+
+	qg_get_soc_decimal_rate(chip, &val);
+	return scnprintf(buf, PAGE_SIZE, "%d\n", val);
+}
+static DEVICE_ATTR(soc_decimal_rate, 0444, qg_psy_soc_decimal_rate_show, NULL);
+
+static ssize_t qg_psy_resistance_now_show(struct device *dev,
+					  struct device_attribute *attr,
+					  char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct qpnp_qg *chip = power_supply_get_drvdata(psy);
+
+	if (!chip)
+		return -ENODEV;
+
+	return scnprintf(buf, PAGE_SIZE, "%d\n", chip->esr_last);
+}
+static DEVICE_ATTR(resistance_now, 0444, qg_psy_resistance_now_show, NULL);
+
+static ssize_t qg_psy_resistance_id_show(struct device *dev,
+					 struct device_attribute *attr,
+					 char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct qpnp_qg *chip = power_supply_get_drvdata(psy);
+
+	if (!chip)
+		return -ENODEV;
+
+	return scnprintf(buf, PAGE_SIZE, "%d\n", chip->batt_id_ohm);
+}
+static DEVICE_ATTR(resistance_id, 0444, qg_psy_resistance_id_show, NULL);
+
+static ssize_t qg_psy_resistance_show(struct device *dev,
+				      struct device_attribute *attr,
+				      char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct qpnp_qg *chip = power_supply_get_drvdata(psy);
+	int val = 0, rc;
+
+	if (!chip)
+		return -ENODEV;
+
+	rc = qg_sdam_read(SDAM_RBAT_MOHM, &val);
+	if (rc < 0)
+		return rc;
+
+	return scnprintf(buf, PAGE_SIZE, "%d\n", val * 1000);
+}
+static DEVICE_ATTR(resistance, 0444, qg_psy_resistance_show, NULL);
+
+static ssize_t qg_psy_cc_soc_show(struct device *dev,
+				  struct device_attribute *attr,
+				  char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct qpnp_qg *chip = power_supply_get_drvdata(psy);
+	int val = 0, rc;
+
+	if (!chip)
+		return -ENODEV;
+
+	rc = qg_get_cc_soc(chip, &val);
+	if (rc < 0)
+		return rc;
+
+	return scnprintf(buf, PAGE_SIZE, "%d\n", val);
+}
+static DEVICE_ATTR(cc_soc, 0444, qg_psy_cc_soc_show, NULL);
+
+static ssize_t qg_psy_soh_show(struct device *dev,
+			       struct device_attribute *attr,
+			       char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct qpnp_qg *chip = power_supply_get_drvdata(psy);
+
+	if (!chip)
+		return -ENODEV;
+
+	return scnprintf(buf, PAGE_SIZE, "%d\n", chip->soh);
+}
+static DEVICE_ATTR(soh, 0444, qg_psy_soh_show, NULL);
+
+static ssize_t qg_psy_fastcharge_mode_show(struct device *dev,
+					   struct device_attribute *attr,
+					   char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct qpnp_qg *chip = power_supply_get_drvdata(psy);
+
+	if (!chip)
+		return -ENODEV;
+
+	return scnprintf(buf, PAGE_SIZE, "%d\n", chip->fastcharge_mode_enabled);
+}
+static DEVICE_ATTR(fastcharge_mode, 0444, qg_psy_fastcharge_mode_show, NULL);
+
+static ssize_t qg_psy_shutdown_delay_show(struct device *dev,
+					  struct device_attribute *attr,
+					  char *buf)
+{
+	struct power_supply *psy = dev_get_drvdata(dev);
+	struct qpnp_qg *chip = power_supply_get_drvdata(psy);
+
+	if (!chip)
+		return -ENODEV;
+
+	return scnprintf(buf, PAGE_SIZE, "%d\n", chip->shutdown_delay);
+}
+static DEVICE_ATTR(shutdown_delay, 0444, qg_psy_shutdown_delay_show, NULL);
+
+static struct attribute *qg_psy_attrs[] = {
+	&dev_attr_capacity_raw.attr,
+	&dev_attr_real_capacity.attr,
+	&dev_attr_soc_decimal.attr,
+	&dev_attr_soc_decimal_rate.attr,
+	&dev_attr_resistance_now.attr,
+	&dev_attr_resistance_id.attr,
+	&dev_attr_resistance.attr,
+	&dev_attr_cc_soc.attr,
+	&dev_attr_soh.attr,
+	&dev_attr_fastcharge_mode.attr,
+	&dev_attr_shutdown_delay.attr,
+	NULL,
+};
+
+static const struct attribute_group qg_psy_attr_group = {
+	.attrs = qg_psy_attrs,
+};
+
+static const struct attribute_group *qg_psy_attr_groups[] = {
+	&qg_psy_attr_group,
+	NULL,
+};
+
 static enum power_supply_property qg_psy_props[] = {
 	POWER_SUPPLY_PROP_TYPE,
+	POWER_SUPPLY_PROP_CAPACITY,
+	POWER_SUPPLY_PROP_TEMP,
+	POWER_SUPPLY_PROP_VOLTAGE_NOW,
+	POWER_SUPPLY_PROP_VOLTAGE_AVG,
+	POWER_SUPPLY_PROP_VOLTAGE_OCV,
+	POWER_SUPPLY_PROP_VOLTAGE_MIN,
+	POWER_SUPPLY_PROP_VOLTAGE_MAX,
+	POWER_SUPPLY_PROP_CURRENT_NOW,
+	POWER_SUPPLY_PROP_CURRENT_AVG,
+	POWER_SUPPLY_PROP_POWER_NOW,
+	POWER_SUPPLY_PROP_POWER_AVG,
+	POWER_SUPPLY_PROP_CHARGE_COUNTER,
+	POWER_SUPPLY_PROP_CHARGE_FULL,
+	POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
+	POWER_SUPPLY_PROP_CYCLE_COUNT,
+	POWER_SUPPLY_PROP_TIME_TO_FULL_NOW,
+	POWER_SUPPLY_PROP_TIME_TO_FULL_AVG,
+	POWER_SUPPLY_PROP_TIME_TO_EMPTY_AVG,
+	POWER_SUPPLY_PROP_TECHNOLOGY,
 };
 
 static const struct power_supply_desc qg_psy_desc = {
@@ -3192,6 +3512,7 @@ static int qg_init_psy(struct qpnp_qg *chip)
 	int rc;
 
 	qg_psy_cfg.drv_data = chip;
+	qg_psy_cfg.attr_grp = qg_psy_attr_groups;
 	chip->qg_psy = devm_power_supply_register(chip->dev,
 				&qg_psy_desc, &qg_psy_cfg);
 	if (IS_ERR_OR_NULL(chip->qg_psy)) {
