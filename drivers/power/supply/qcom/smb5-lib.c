@@ -2979,7 +2979,7 @@ int smblib_get_prop_batt_charge_done(struct smb_charger *chg,
 		effective_fv_uv = get_effective_result_locked(chg->fv_votable);
 	}
 
-	pr_err("%s: charge_done:%d , effective_fv_uv: %d\n", __func__, *val, effective_fv_uv);
+	pr_debug("%s: charge_done:%d , effective_fv_uv: %d\n", __func__, *val, effective_fv_uv);
 	if (*val == 1) {
 		/*disable FFC when charge done*/
 		if (smblib_get_fastcharge_mode(chg) == 1) {

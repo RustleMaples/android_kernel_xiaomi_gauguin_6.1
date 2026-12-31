@@ -1497,7 +1497,7 @@ static int config_step_chg_cycle_count(struct step_chg_info *chip)
 	chip->fg_vbat_uv = jeita_get_gauge_vbat(chip);
 	gauge_ffc_mode = get_gauge_fastcharg_mode(chip);
 	chip->cp_enable = check_cp_enable(chip);
-	pr_info("final_fv:%d by %s, targer_fv_uv:%d, fg_vbat_uv:%d, gauge_ffc_mode:%d, cp_enable:%d, batt_temp:%d, plugin =%d, smart_batt:%d\n",
+	pr_debug("final_fv:%d by %s, targer_fv_uv:%d, fg_vbat_uv:%d, gauge_ffc_mode:%d, cp_enable:%d, batt_temp:%d, plugin =%d, smart_batt:%d\n",
 				chip->final_fv_uv,
 				final_fv_client,
 				chip->targer_fv_uv,
@@ -2087,7 +2087,7 @@ static int handle_jeita(struct step_chg_info *chip)
 	chip->fg_rsoc = jeita_get_gauge_rsoc(chip);
 	is_eu_mode = get_eu_mode();
 	chip->fg_temp = temp;
-	pr_info("temp:%d, FCM:%d, fg_rsoc:%d, fg_vbat_uv(%d), targer_fcc_ua(%d):%d, fv_uv(%d):%d, iterm_uA:%d, ibat:%d, cp_enable:%d, final_fcc_ua:%d by %s, flag_fcc_taper:%d, is_eu_mode:%d\n",
+	pr_debug("temp:%d, FCM:%d, fg_rsoc:%d, fg_vbat_uv(%d), targer_fcc_ua(%d):%d, fv_uv(%d):%d, iterm_uA:%d, ibat:%d, cp_enable:%d, final_fcc_ua:%d by %s, flag_fcc_taper:%d, is_eu_mode:%d\n",
 				temp,
 				fastcharge_mode,
 				chip->fg_rsoc,

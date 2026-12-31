@@ -542,7 +542,7 @@ static int usbpd_pm_check_cp_enabled(struct usbpd_pm *pdpm)
 					    CHARGE_PUMP_SMB1396_ENABLE, &val.intval);
 		if (!ret)
 			pdpm->cp_charging = !!val.intval;
-		pr_info("smb1396 cp charging is %d, ret=%d\n", val.intval, ret);
+		pr_debug("smb1396 cp charging is %d, ret=%d\n", val.intval, ret);
 		return ret;
 	}
 
@@ -645,6 +645,8 @@ static void usbpd_pm_update_info(struct usbpd_pm *pdpm)
 			if (!ret)
 				usb_ibus_ma = max(0, val.intval / 1000);
 		}
+		int cp_switching = 0;
+
 		ret = usbpd_get_iio_channel(pdpm, CP_MASTER,
 					    CHARGE_PUMP_SMB1396_ENABLE, &val.intval);
 		if (!ret)
@@ -653,11 +655,22 @@ static void usbpd_pm_update_info(struct usbpd_pm *pdpm)
 			int cp_ibus_ma = 0;
 
 			ret = usbpd_get_iio_channel(pdpm, CP_MASTER,
-						    CHARGE_PUMP_SMB1396_ISNS, &val.intval);
-			if (ret == 0 && val.intval > 0)
-				cp_ibus_ma = val.intval / 1000;
-			else
-				cp_ibus_ma = max(0, pdpm->ibat / 2 - usb_ibus_ma);
+						    CHARGE_PUMP_SMB1396_SWITCHER_EN,
+						    &val.intval);
+			if (!ret)
+				cp_switching = !!val.intval;
+
+			if (cp_switching) {
+				ret = usbpd_get_iio_channel(pdpm, CP_MASTER,
+							    CHARGE_PUMP_SMB1396_ISNS,
+							    &val.intval);
+				if (ret == 0 && val.intval > 0)
+					cp_ibus_ma = val.intval / 1000;
+				/* Reject uncalibrated TEMP_MUX/ISNS readings (e.g. 7.68A while idle) */
+				if (cp_ibus_ma <= 0 || cp_ibus_ma > 6000 ||
+				    (pdpm->ibat < 1500 && cp_ibus_ma > 2500))
+					cp_ibus_ma = max(0, pdpm->ibat / 2 - usb_ibus_ma);
+			}
 			pdpm->ibus = max(usb_ibus_ma + cp_ibus_ma, pdpm->ibat / 2);
 		} else {
 			pdpm->ibus = usb_ibus_ma;
@@ -897,7 +910,7 @@ static int usbpd_pm_fc2_charge_algo(struct usbpd_pm *pdpm)
 	} else {
 		ibus_limit = (fcc_limit >> 1) + IBUS_RISE_HYS_MA;
 		ibus_limit = min(ibus_limit, val.intval);
-		pr_info("ibus_limit = %d\n", ibus_limit);
+		pr_debug("ibus_limit = %d\n", ibus_limit);
 	}
 
 #if IS_ENABLED(CONFIG_XIAOMI_SMART_CHG)
@@ -960,7 +973,7 @@ static int usbpd_pm_fc2_charge_algo(struct usbpd_pm *pdpm)
 	else if (pdpm->ibus > ibus_limit - 80)
 		step_ibus = -pm_config.fc2_steps;
 
-	pr_info("vbat:%d,rsoc:%d,lmt:%d; ibat:%d,lmt:%d; ibus:%d,lmt:%d,fg_vbat:%d,fg_cv:%d,iterm:%d",
+	pr_debug("vbat:%d,rsoc:%d,lmt:%d; ibat:%d,lmt:%d; ibus:%d,lmt:%d,fg_vbat:%d,fg_cv:%d,iterm:%d",
 			pdpm->vbat, pdpm->fg_rsoc, pm_config.bat_volt_lp_lmt, pdpm->ibat, fcc_limit, pdpm->ibus, ibus_limit, pdpm->fg_vbat, pdpm->fg_cv, pdpm->iterm);
 
 	sw_ctrl_steps = min(min(step_vbat, step_ibus), step_ibat);
@@ -1036,7 +1049,7 @@ static int usbpd_pm_fc2_charge_algo(struct usbpd_pm *pdpm)
 	if(pdpm->ibat > 0 && pdpm->ibus > 0 && time_delta < QUICK_RAISE_VOLT_INTERVAL_S) {
 		fcc_ibatt_diff = (pdpm->ibat > fcc_limit) ? (pdpm->ibat - fcc_limit) : (fcc_limit - pdpm->ibat);
 		sicl_ibus_diff = (pdpm->ibus > ibus_limit) ? (pdpm->ibus - ibus_limit) : (ibus_limit - pdpm->ibus);
-		pr_err("fcc_ibatt_diff:%d sicl_ibus_diff:%d\n", fcc_ibatt_diff, sicl_ibus_diff);
+		pr_debug("fcc_ibatt_diff:%d sicl_ibus_diff:%d\n", fcc_ibatt_diff, sicl_ibus_diff);
 		if (fcc_ibatt_diff > 1200 && sicl_ibus_diff > 500) {
 			pdpm->pm_work_time_ms = fast_work_time;
 			steps = steps * fast_tune_step;
@@ -1046,7 +1059,7 @@ static int usbpd_pm_fc2_charge_algo(struct usbpd_pm *pdpm)
 			steps = steps * stable_tune_step;
 		}
 	}
-	pr_info("step_vbat:%d step_ibat:%d step_ibus:%d sw_ctrl_steps:%d steps:%d\n",
+	pr_debug("step_vbat:%d step_ibat:%d step_ibus:%d sw_ctrl_steps:%d steps:%d\n",
 		step_vbat, step_ibat, step_ibus, sw_ctrl_steps, steps);
 	pdpm->request_vbus += steps * 20;
 

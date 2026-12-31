@@ -407,6 +407,9 @@ static int smb1398_read(struct smb1398_chip *chip, u16 reg, u8 *val)
 {
 	int rc = 0, value = 0;
 
+	if (READ_ONCE(chip->in_suspend))
+		return -EBUSY;
+
 	rc = regmap_read(chip->regmap, reg, &value);
 	if (rc < 0)
 		dev_err(chip->dev, "Couldn't read register 0x%x, rc=%d\n",
@@ -421,6 +424,9 @@ static int smb1398_masked_write(struct smb1398_chip *chip,
 		u16 reg, u8 mask, u8 val)
 {
 	int rc = 0;
+
+	if (READ_ONCE(chip->in_suspend))
+		return -EBUSY;
 
 	rc = regmap_update_bits(chip->regmap, reg, mask, val);
 	if (rc < 0)
@@ -867,12 +873,19 @@ static int smb1398_div2_cp_get_master_isns(
 {
 	int rc = 0, temp, val;
 
+	if (READ_ONCE(chip->in_suspend)) {
+		*isns_ua = 0;
+		return 0;
+	}
+
 	rc = smb1398_get_enable_status(chip);
 	if (rc < 0)
 		return rc;
 
-	if (!chip->smb_en)
-		return -ENODATA;
+	if (!chip->smb_en || !chip->switcher_en) {
+		*isns_ua = 0;
+		return 0;
+	}
 
 	/*
 	 * Follow this procedure to read master CP ISNS:
@@ -3089,11 +3102,26 @@ static int smb1398_remove(struct platform_device *pdev)
 	return 0;
 }
 
+static int smb1398_prepare(struct device *dev)
+{
+	struct smb1398_chip *chip = dev_get_drvdata(dev);
+
+	WRITE_ONCE(chip->in_suspend, true);
+	return 0;
+}
+
+static void smb1398_complete(struct device *dev)
+{
+	struct smb1398_chip *chip = dev_get_drvdata(dev);
+
+	WRITE_ONCE(chip->in_suspend, false);
+}
+
 static int smb1398_suspend(struct device *dev)
 {
 	struct smb1398_chip *chip = dev_get_drvdata(dev);
 
-	chip->in_suspend = true;
+	WRITE_ONCE(chip->in_suspend, true);
 	return 0;
 }
 
@@ -3101,7 +3129,7 @@ static int smb1398_resume(struct device *dev)
 {
 	struct smb1398_chip *chip = dev_get_drvdata(dev);
 
-	chip->in_suspend = false;
+	WRITE_ONCE(chip->in_suspend, false);
 
 	if (chip->div2_cp_role == DIV2_CP_MASTER) {
 		rerun_election(chip->div2_cp_ilim_votable);
@@ -3126,9 +3154,13 @@ static void smb1398_shutdown(struct platform_device *pdev)
 	rc = smb1398_toggle_uvlo(chip);
 	if (rc < 0)
 		dev_err(chip->dev, "Couldn't toggle uvlo rc= %d\n", rc);
+
+	WRITE_ONCE(chip->in_suspend, true);
 }
 
 static const struct dev_pm_ops smb1398_pm_ops = {
+	.prepare	= smb1398_prepare,
+	.complete	= smb1398_complete,
 	.suspend	= smb1398_suspend,
 	.resume		= smb1398_resume,
 };

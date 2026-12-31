@@ -667,10 +667,12 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 	static int ocv_ema_uv;
 	static ktime_t last_cc_ns;
 	static bool init_done;
+	static int diverge_cnt;
+	static int low_vbat_cnt;
 	int rc, vbat_uv = 0, ibat_ua = 0, batt_temp = 250;
 	int rbat_mohm, old_soc, new_soc, i, valid_cnt = 0;
 	int ocv_soc_x100, diff;
-	s64 sum_v = 0, sum_i = 0, ocv_calc, dt_s, delta_soc_x100;
+	s64 sum_v = 0, sum_i = 0, ocv_calc, dt_s = 0, delta_soc_x100;
 	u32 ocv_est_uv, target_soc = 0, fcc_uah = 0;
 	ktime_t now;
 
@@ -716,10 +718,16 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 	mutex_lock(&chip->soc_lock);
 	old_soc = chip->msoc;
 
-	if (!init_done || old_soc < 0 || old_soc > 100) {
-		cc_soc_x100 = clamp((int)target_soc * 100, 0, 10000);
+	if (!init_done || old_soc <= 0 || old_soc > 100) {
+		if (old_soc > 0 && old_soc <= 100 &&
+		    abs(old_soc - (int)target_soc) <= 15)
+			cc_soc_x100 = old_soc * 100;
+		else
+			cc_soc_x100 = clamp((int)target_soc * 100, 100, 10000);
 		ocv_ema_uv = (int)ocv_est_uv;
 		last_cc_ns = now;
+		diverge_cnt = 0;
+		low_vbat_cnt = 0;
 		init_done = true;
 	} else {
 		rc = qg_get_nominal_capacity(&fcc_uah, batt_temp, ibat_ua < 0);
@@ -730,13 +738,20 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 				 NSEC_PER_SEC);
 		if (dt_s < 0)
 			dt_s = 0;
-		if (dt_s > 3600)
-			dt_s = 3600;
 		last_cc_ns = now;
 
-		delta_soc_x100 = -div64_s64((s64)ibat_ua * dt_s * 10000LL,
-					    (s64)fcc_uah * 3600LL);
-		cc_soc_x100 = clamp(cc_soc_x100 + (int)delta_soc_x100, 0, 10000);
+		/*
+		 * Never extrapolate a single instantaneous FIFO current sample
+		 * across suspend or long idle gaps (> 60s): doing so caused
+		 * 45% -> 1% drops when waking under heavy load.
+		 */
+		if (dt_s <= 60) {
+			delta_soc_x100 = -div64_s64((s64)ibat_ua * dt_s * 10000LL,
+						    (s64)fcc_uah * 3600LL);
+			delta_soc_x100 = clamp(delta_soc_x100, -150LL, 250LL);
+			cc_soc_x100 = clamp(cc_soc_x100 + (int)delta_soc_x100,
+					    0, 10000);
+		}
 
 		ocv_ema_uv = (ocv_ema_uv * 3 + (int)ocv_est_uv) / 4;
 		rc = lookup_soc_ocv(&target_soc, (u32)ocv_ema_uv, batt_temp,
@@ -744,10 +759,22 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 		if (rc == 0) {
 			ocv_soc_x100 = clamp((int)target_soc * 100, 0, 10000);
 			diff = ocv_soc_x100 - cc_soc_x100;
-			if (abs(ibat_ua) < 350000) {
+			if (abs(ibat_ua) < 400000 && abs(diff) >= 2000) {
+				if (++diverge_cnt >= 3) {
+					cc_soc_x100 += clamp(diff / 2, -1000, 1000);
+					diverge_cnt = 0;
+				}
+			} else if (abs(ibat_ua) < 350000) {
+				diverge_cnt = 0;
 				cc_soc_x100 += clamp(diff / 8, -100, 100);
+			} else if (dt_s > 60 && abs(diff) > 500) {
+				diverge_cnt = 0;
+				cc_soc_x100 += clamp(diff / 4, -500, 500);
 			} else if (abs(diff) > 800) {
+				diverge_cnt = 0;
 				cc_soc_x100 += clamp(diff / 16, -50, 50);
+			} else {
+				diverge_cnt = 0;
 			}
 			cc_soc_x100 = clamp(cc_soc_x100, 0, 10000);
 		}
@@ -755,8 +782,15 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 
 	if (chip->charge_done && cc_soc_x100 >= 9500)
 		cc_soc_x100 = 10000;
-	if (vbat_uv < 3350000 && ibat_ua > 0 && cc_soc_x100 > 100)
-		cc_soc_x100 = max(100, cc_soc_x100 - 200);
+
+	if (vbat_uv < 3300000 && ibat_ua > 0 && cc_soc_x100 > 100) {
+		if (++low_vbat_cnt >= 3) {
+			cc_soc_x100 = max(100, cc_soc_x100 - 200);
+			low_vbat_cnt = 0;
+		}
+	} else {
+		low_vbat_cnt = 0;
+	}
 
 	new_soc = clamp((cc_soc_x100 + 50) / 100, 0, 100);
 
@@ -776,8 +810,8 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 	if (new_soc != old_soc) {
 		qg_write_monotonic_soc(chip, new_soc);
 		qg_store_soc_params(chip);
-		pr_info("qg_fallback: v=%duV i=%duA fifo=%d ocv_ema=%duV t=%d soc %d->%d (cc=%d ocv_soc=%u)\n",
-			vbat_uv, ibat_ua, valid_cnt, ocv_ema_uv, batt_temp,
+		pr_info("qg_fallback: v=%duV i=%duA fifo=%d dt=%llds ocv_ema=%duV t=%d soc %d->%d (cc=%d ocv_soc=%u)\n",
+			vbat_uv, ibat_ua, valid_cnt, dt_s, ocv_ema_uv, batt_temp,
 			old_soc, new_soc, cc_soc_x100, target_soc);
 		if (chip->qg_psy)
 			power_supply_changed(chip->qg_psy);

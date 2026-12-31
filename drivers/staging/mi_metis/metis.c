@@ -68,6 +68,7 @@ atomic64_t metis_stat_lock_inherit = ATOMIC64_INIT(0);
 EXPORT_SYMBOL_GPL(metis_stat_lock_inherit);
 
 static atomic_t metis_fboost_enabled = ATOMIC_INIT(1);
+static atomic_t metis_speed_touch_en = ATOMIC_INIT(1);
 static atomic_t sserver_tgid_val = ATOMIC_INIT(0);
 
 static atomic64_t stat_vip_set = ATOMIC64_INIT(0);
@@ -772,15 +773,16 @@ static int set_metis_speed_touch(const char *buf, const struct kernel_param *kp)
 {
 	int vals[2];
 
+	/* Do not disable kernel input_boost_enable when HyperOS toggles speed_touch */
 	if (metis_parse_tids(buf, vals, 2) >= 1)
-		WRITE_ONCE(input_boost_enable, vals[0] != 0);
+		atomic_set(&metis_speed_touch_en, vals[0] ? 1 : 0);
 	return 0;
 }
 
 static int get_metis_speed_touch(char *buf, const struct kernel_param *kp)
 {
 	return scnprintf(buf, PAGE_SIZE, "%d\n",
-			 READ_ONCE(input_boost_enable) ? 1 : 0);
+			 atomic_read(&metis_speed_touch_en));
 }
 
 static const struct kernel_param_ops ops_metis_sserver_tgid = {
@@ -969,7 +971,9 @@ static void metis_input_event(struct input_handle *handle,
 	if (type == EV_ABS &&
 	    ((code == ABS_MT_TRACKING_ID && value >= 0) ||
 	     code == ABS_MT_POSITION_X)) {
-		if (metis_kick_boost(80, 1))
+		unsigned int dur = atomic_read(&metis_speed_touch_en) ? 90U : 80U;
+
+		if (metis_kick_boost(dur, 1))
 			atomic64_inc(&stat_touch_boost);
 	} else if (type == EV_KEY && code == KEY_POWER && value == 1) {
 		cpu_boost_kick_high(250);
