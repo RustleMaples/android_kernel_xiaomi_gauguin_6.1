@@ -3288,7 +3288,6 @@
 	power-domains = <&CPU_PD6>;
 	power-domain-names = "psci";
 	operating-points-v2 = <&cpu6_opp_table>;
-	dynamic-power-coefficient = <380>;
 	interconnects = <&gem_noc MASTER_AMPSS_M0 3 &clk_virt SLAVE_EBI_CH0 3>,
 			<&osm_l3 MASTER_OSM_L3_APPS &osm_l3 SLAVE_OSM_L3>;
 };
@@ -3296,7 +3295,6 @@
 	power-domains = <&CPU_PD7>;
 	power-domain-names = "psci";
 	operating-points-v2 = <&cpu6_opp_table>;
-	dynamic-power-coefficient = <380>;
 	interconnects = <&gem_noc MASTER_AMPSS_M0 3 &clk_virt SLAVE_EBI_CH0 3>,
 			<&osm_l3 MASTER_OSM_L3_APPS &osm_l3 SLAVE_OSM_L3>;
 };

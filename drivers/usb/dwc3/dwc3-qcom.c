@@ -14,14 +14,17 @@
 #include <linux/kernel.h>
 #include <linux/extcon.h>
 #include <linux/interconnect.h>
+#include <linux/mutex.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <linux/phy/phy.h>
+#include <linux/power_supply.h>
 #include <linux/usb/of.h>
 #include <linux/reset.h>
 #include <linux/iopoll.h>
 #include <linux/usb/hcd.h>
 #include <linux/usb.h>
+#include <linux/workqueue.h>
 #include "core.h"
 
 /* USB QSCRATCH Hardware registers */
@@ -89,8 +92,16 @@ struct dwc3_qcom {
 	enum usb_dr_mode	mode;
 	bool			is_suspended;
 	bool			pm_suspended;
+	bool			icc_active;
+	bool			usb_present;
+	struct mutex		icc_lock;
 	struct icc_path		*icc_path_ddr;
 	struct icc_path		*icc_path_apps;
+#if IS_ENABLED(CONFIG_POWER_SUPPLY)
+	struct power_supply	*usb_psy;
+	struct notifier_block	psy_nb;
+	struct work_struct	icc_work;
+#endif
 };
 
 static inline void dwc3_qcom_setbits(void __iomem *base, u32 offset, u32 val)
@@ -322,6 +333,51 @@ static bool dwc3_qcom_is_host(struct dwc3_qcom *qcom)
 	return dwc->xhci;
 }
 
+#if IS_ENABLED(CONFIG_POWER_SUPPLY)
+static void dwc3_qcom_icc_work(struct work_struct *work)
+{
+	struct dwc3_qcom *qcom = container_of(work, struct dwc3_qcom, icc_work);
+	union power_supply_propval val = { 0 };
+	bool present = true;
+	bool need_icc;
+
+	if (!qcom->usb_psy)
+		qcom->usb_psy = power_supply_get_by_name("usb");
+	if (qcom->usb_psy &&
+	    power_supply_get_property(qcom->usb_psy,
+				      POWER_SUPPLY_PROP_PRESENT, &val) == 0)
+		present = (val.intval > 0);
+
+	mutex_lock(&qcom->icc_lock);
+	qcom->usb_present = present;
+	need_icc = present || dwc3_qcom_is_host(qcom);
+	if (!qcom->is_suspended && need_icc != qcom->icc_active) {
+		if (need_icc) {
+			if (!dwc3_qcom_interconnect_enable(qcom))
+				qcom->icc_active = true;
+		} else {
+			if (!dwc3_qcom_interconnect_disable(qcom))
+				qcom->icc_active = false;
+		}
+	}
+	mutex_unlock(&qcom->icc_lock);
+}
+
+static int dwc3_qcom_psy_notifier(struct notifier_block *nb,
+				  unsigned long event, void *ptr)
+{
+	struct dwc3_qcom *qcom = container_of(nb, struct dwc3_qcom, psy_nb);
+	struct power_supply *psy = ptr;
+
+	if (event == PSY_EVENT_PROP_CHANGED && psy &&
+	    psy->desc && psy->desc->name &&
+	    !strcmp(psy->desc->name, "usb"))
+		schedule_work(&qcom->icc_work);
+
+	return NOTIFY_OK;
+}
+#endif
+
 static enum usb_device_speed dwc3_qcom_read_usb2_speed(struct dwc3_qcom *qcom)
 {
 	struct dwc3 *dwc = platform_get_drvdata(qcom->dwc3);
@@ -433,9 +489,16 @@ static int dwc3_qcom_suspend(struct dwc3_qcom *qcom, bool wakeup)
 	for (i = qcom->num_clocks - 1; i >= 0; i--)
 		clk_disable_unprepare(qcom->clks[i]);
 
-	ret = dwc3_qcom_interconnect_disable(qcom);
-	if (ret)
-		dev_warn(qcom->dev, "failed to disable interconnect: %d\n", ret);
+	mutex_lock(&qcom->icc_lock);
+	if (qcom->icc_active) {
+		ret = dwc3_qcom_interconnect_disable(qcom);
+		if (ret)
+			dev_warn(qcom->dev, "failed to disable interconnect: %d\n", ret);
+		else
+			qcom->icc_active = false;
+	}
+	qcom->is_suspended = true;
+	mutex_unlock(&qcom->icc_lock);
 
 	/*
 	 * The role is stable during suspend as role switching is done from a
@@ -445,8 +508,6 @@ static int dwc3_qcom_suspend(struct dwc3_qcom *qcom, bool wakeup)
 		qcom->usb2_speed = dwc3_qcom_read_usb2_speed(qcom);
 		dwc3_qcom_enable_interrupts(qcom);
 	}
-
-	qcom->is_suspended = true;
 
 	return 0;
 }
@@ -471,15 +532,26 @@ static int dwc3_qcom_resume(struct dwc3_qcom *qcom, bool wakeup)
 		}
 	}
 
-	ret = dwc3_qcom_interconnect_enable(qcom);
-	if (ret)
-		dev_warn(qcom->dev, "failed to enable interconnect: %d\n", ret);
+	mutex_lock(&qcom->icc_lock);
+	if (!qcom->icc_active &&
+	    (qcom->usb_present || dwc3_qcom_is_host(qcom))) {
+		ret = dwc3_qcom_interconnect_enable(qcom);
+		if (ret)
+			dev_warn(qcom->dev, "failed to enable interconnect: %d\n", ret);
+		else
+			qcom->icc_active = true;
+	}
 
 	/* Clear existing events from PHY related to L2 in/out */
 	dwc3_qcom_setbits(qcom->qscratch_base, PWR_EVNT_IRQ_STAT_REG,
 			  PWR_EVNT_LPM_IN_L2_MASK | PWR_EVNT_LPM_OUT_L2_MASK);
 
 	qcom->is_suspended = false;
+	mutex_unlock(&qcom->icc_lock);
+
+#if IS_ENABLED(CONFIG_POWER_SUPPLY)
+	schedule_work(&qcom->icc_work);
+#endif
 
 	return 0;
 }
@@ -926,6 +998,10 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	if (ret)
 		goto depopulate;
 
+	mutex_init(&qcom->icc_lock);
+	qcom->icc_active = true;
+	qcom->usb_present = true;
+
 	qcom->mode = usb_get_dr_mode(&qcom->dwc3->dev);
 
 	/* enable vbus override for device mode */
@@ -945,6 +1021,13 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	pm_runtime_set_active(dev);
 	pm_runtime_enable(dev);
 	pm_runtime_forbid(dev);
+
+#if IS_ENABLED(CONFIG_POWER_SUPPLY)
+	INIT_WORK(&qcom->icc_work, dwc3_qcom_icc_work);
+	qcom->psy_nb.notifier_call = dwc3_qcom_psy_notifier;
+	if (!power_supply_reg_notifier(&qcom->psy_nb))
+		schedule_work(&qcom->icc_work);
+#endif
 
 	return 0;
 
@@ -978,6 +1061,13 @@ static int dwc3_qcom_remove(struct platform_device *pdev)
 	struct device_node *np = pdev->dev.of_node;
 	struct device *dev = &pdev->dev;
 	int i;
+
+#if IS_ENABLED(CONFIG_POWER_SUPPLY)
+	power_supply_unreg_notifier(&qcom->psy_nb);
+	cancel_work_sync(&qcom->icc_work);
+	if (qcom->usb_psy)
+		power_supply_put(qcom->usb_psy);
+#endif
 
 	if (np) {
 		of_platform_depopulate(&pdev->dev);

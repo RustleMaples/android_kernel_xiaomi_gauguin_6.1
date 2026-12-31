@@ -542,23 +542,31 @@ static void sugov_update_min_rate_limit_ns(struct sugov_policy *sg_policy)
 	sg_policy->freq_update_delay_ns = sg_policy->min_rate_limit_ns;
 }
 
+#define SUGOV_MIN_UP_RATE_LIMIT_US	4000U
+#define SUGOV_MIN_DOWN_RATE_LIMIT_US	2000U
+#define SUGOV_MAX_DOWN_RATE_LIMIT_US	6000U
+
 static ssize_t
 rate_limit_us_store(struct gov_attr_set *attr_set, const char *buf, size_t count)
 {
 	struct sugov_tunables *tunables = to_sugov_tunables(attr_set);
 	struct sugov_policy *sg_policy;
-	unsigned int rate_limit_us;
+	unsigned int rate_limit_us, up_us, down_us;
 
 	if (kstrtouint(buf, 10, &rate_limit_us))
 		return -EINVAL;
 
-	tunables->rate_limit_us = rate_limit_us;
-	tunables->up_rate_limit_us = rate_limit_us;
-	tunables->down_rate_limit_us = rate_limit_us;
+	up_us = max(rate_limit_us, SUGOV_MIN_UP_RATE_LIMIT_US);
+	down_us = clamp(rate_limit_us, SUGOV_MIN_DOWN_RATE_LIMIT_US,
+			SUGOV_MAX_DOWN_RATE_LIMIT_US);
+
+	tunables->rate_limit_us = up_us;
+	tunables->up_rate_limit_us = up_us;
+	tunables->down_rate_limit_us = down_us;
 
 	list_for_each_entry(sg_policy, &attr_set->policy_list, tunables_hook) {
-		sg_policy->up_rate_delay_ns = rate_limit_us * NSEC_PER_USEC;
-		sg_policy->down_rate_delay_ns = rate_limit_us * NSEC_PER_USEC;
+		sg_policy->up_rate_delay_ns = up_us * NSEC_PER_USEC;
+		sg_policy->down_rate_delay_ns = down_us * NSEC_PER_USEC;
 		sugov_update_min_rate_limit_ns(sg_policy);
 	}
 
@@ -582,6 +590,7 @@ up_rate_limit_us_store(struct gov_attr_set *attr_set, const char *buf, size_t co
 	if (kstrtouint(buf, 10, &val))
 		return -EINVAL;
 
+	val = max(val, SUGOV_MIN_UP_RATE_LIMIT_US);
 	tunables->up_rate_limit_us = val;
 	tunables->rate_limit_us = val;
 
@@ -610,6 +619,8 @@ down_rate_limit_us_store(struct gov_attr_set *attr_set, const char *buf, size_t 
 	if (kstrtouint(buf, 10, &val))
 		return -EINVAL;
 
+	val = clamp(val, SUGOV_MIN_DOWN_RATE_LIMIT_US,
+		    SUGOV_MAX_DOWN_RATE_LIMIT_US);
 	tunables->down_rate_limit_us = val;
 
 	list_for_each_entry(sg_policy, &attr_set->policy_list, tunables_hook) {
@@ -791,8 +802,8 @@ static int sugov_init(struct cpufreq_policy *policy)
 		goto stop_kthread;
 	}
 
-	tunables->up_rate_limit_us = 500;
-	tunables->down_rate_limit_us = 20000;
+	tunables->up_rate_limit_us = SUGOV_MIN_UP_RATE_LIMIT_US;
+	tunables->down_rate_limit_us = SUGOV_MIN_UP_RATE_LIMIT_US;
 	tunables->rate_limit_us = tunables->up_rate_limit_us;
 
 	policy->governor_data = sg_policy;
