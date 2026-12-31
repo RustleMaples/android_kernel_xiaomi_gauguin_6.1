@@ -667,11 +667,11 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 	static int ocv_ema_uv;
 	static ktime_t last_cc_ns;
 	static bool init_done;
-	static int diverge_cnt;
 	static int low_vbat_cnt;
 	int rc, vbat_uv = 0, ibat_ua = 0, batt_temp = 250;
 	int rbat_mohm, old_soc, new_soc, i, valid_cnt = 0;
 	int ocv_soc_x100, diff;
+	bool is_charging;
 	s64 sum_v = 0, sum_i = 0, ocv_calc, dt_s = 0, delta_soc_x100;
 	u32 ocv_est_uv, target_soc = 0, fcc_uah = 0;
 	ktime_t now;
@@ -704,11 +704,18 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 	if (rc < 0)
 		batt_temp = 250;
 
+	/*
+	 * Use learned ESR when valid; otherwise fall back to 85 mOhm
+	 * (typical healthy BM4X cell ESR) instead of 150 mOhm which
+	 * over-estimates IR drop and causes false high OCV estimates.
+	 */
 	rbat_mohm = (chip->esr_actual > 0 && chip->esr_actual < 500) ?
-		chip->esr_actual : 150;
+		chip->esr_actual : 85;
 	/* qpnp-qg convention: ibat_ua > 0 discharging, < 0 charging */
 	ocv_calc = (s64)vbat_uv + div_s64((s64)ibat_ua * rbat_mohm, 1000);
 	ocv_est_uv = (u32)CAP(3000000LL, 4470000LL, ocv_calc);
+	is_charging = (chip->charge_status == POWER_SUPPLY_STATUS_CHARGING) ||
+		      (ibat_ua < -100000);
 
 	rc = lookup_soc_ocv(&target_soc, ocv_est_uv, batt_temp, ibat_ua < 0);
 	if (rc < 0)
@@ -720,18 +727,17 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 
 	if (!init_done || old_soc <= 0 || old_soc > 100) {
 		if (old_soc > 0 && old_soc <= 100 &&
-		    (abs(ibat_ua) > 500000 ||
-		     abs(old_soc - (int)target_soc) <= 15))
+		    (abs(ibat_ua) > 400000 ||
+		     abs(old_soc - (int)target_soc) <= 20))
 			cc_soc_x100 = old_soc * 100;
 		else
 			cc_soc_x100 = clamp((int)target_soc * 100, 100, 10000);
 		ocv_ema_uv = (int)ocv_est_uv;
 		last_cc_ns = now;
-		diverge_cnt = 0;
 		low_vbat_cnt = 0;
 		init_done = true;
 	} else {
-		rc = qg_get_nominal_capacity(&fcc_uah, batt_temp, ibat_ua < 0);
+		rc = qg_get_nominal_capacity(&fcc_uah, batt_temp, is_charging);
 		if (rc < 0 || fcc_uah < 1000000)
 			fcc_uah = 4775000;
 
@@ -750,51 +756,68 @@ static void qg_kernel_soc_fallback(struct qpnp_qg *chip)
 			delta_soc_x100 = -div64_s64((s64)ibat_ua * dt_s * 10000LL,
 						    (s64)fcc_uah * 3600LL);
 			delta_soc_x100 = clamp(delta_soc_x100, -150LL, 250LL);
+			if (!is_charging && delta_soc_x100 > 0)
+				delta_soc_x100 = 0;
+			else if (is_charging && delta_soc_x100 < 0)
+				delta_soc_x100 = 0;
 			cc_soc_x100 = clamp(cc_soc_x100 + (int)delta_soc_x100,
 					    0, 10000);
 		}
 
 		ocv_ema_uv = (ocv_ema_uv * 3 + (int)ocv_est_uv) / 4;
 		rc = lookup_soc_ocv(&target_soc, (u32)ocv_ema_uv, batt_temp,
-				    ibat_ua < 0);
+				    is_charging);
 		if (rc == 0) {
 			ocv_soc_x100 = clamp((int)target_soc * 100, 0, 10000);
 			diff = ocv_soc_x100 - cc_soc_x100;
-			if (abs(ibat_ua) < 400000 && abs(diff) >= 2000) {
-				if (++diverge_cnt >= 3) {
-					cc_soc_x100 += clamp(diff / 2, -1000, 1000);
-					diverge_cnt = 0;
-				}
-			} else if (abs(ibat_ua) < 350000) {
-				diverge_cnt = 0;
-				cc_soc_x100 += clamp(diff / 8, -100, 100);
-			} else if (dt_s > 60 && abs(diff) > 500 &&
-				   abs(ibat_ua) <= 1000000) {
-				diverge_cnt = 0;
-				cc_soc_x100 += clamp(diff / 4, -500, 500);
-			} else if (abs(diff) > 800 && abs(ibat_ua) <= 1000000) {
-				diverge_cnt = 0;
-				cc_soc_x100 += clamp(diff / 16, -50, 50);
+			/*
+			 * Apply only small, monotonic OCV drift corrections.
+			 * Large +5%/+10% snaps during screen-off relaxation
+			 * caused 40%+ -> 50% -> 60% SOC jumps while unplugged.
+			 */
+			if (is_charging) {
+				if (abs(ibat_ua) < 350000 && diff > 300)
+					cc_soc_x100 += clamp(diff / 16, 0, 50);
 			} else {
-				diverge_cnt = 0;
+				if (abs(ibat_ua) < 350000 && diff < -300)
+					cc_soc_x100 += clamp(diff / 16, -50, 0);
+				else if (abs(ibat_ua) < 400000 && diff > 500 &&
+					 old_soc > 0)
+					/* Pause downward decay until CC/OCV reconverge */
+					cc_soc_x100 = max(cc_soc_x100, old_soc * 100);
 			}
 			cc_soc_x100 = clamp(cc_soc_x100, 0, 10000);
 		}
 	}
 
 	if (chip->charge_done && cc_soc_x100 >= 9500)
-		cc_soc_x100 = 10000;
+		cc_soc_x100 = min(10000, cc_soc_x100 + 100);
 
 	if (vbat_uv < 3300000 && ibat_ua > 0 && cc_soc_x100 > 100) {
 		if (++low_vbat_cnt >= 3) {
-			cc_soc_x100 = max(100, cc_soc_x100 - 200);
+			cc_soc_x100 = max(100, cc_soc_x100 - 100);
 			low_vbat_cnt = 0;
 		}
 	} else {
 		low_vbat_cnt = 0;
 	}
 
-	new_soc = clamp((cc_soc_x100 + 50) / 100, 0, 100);
+	new_soc = clamp((cc_soc_x100 + 50) / 100, 1, 100);
+
+	/* Strict monotonicity and +/-1% per-update step cap */
+	if (old_soc > 0 && old_soc <= 100) {
+		if (!is_charging && new_soc > old_soc)
+			new_soc = old_soc;
+		else if (is_charging && !chip->charge_done && new_soc < old_soc)
+			new_soc = old_soc;
+		new_soc = clamp(new_soc, max(1, old_soc - 1),
+				min(100, old_soc + 1));
+	}
+
+	/* Keep cc_soc_x100 aligned with clamped display SOC */
+	cc_soc_x100 = clamp(cc_soc_x100,
+			    max(0, new_soc * 100 - 50),
+			    min(10000, new_soc * 100 + 49));
 
 	chip->msoc = new_soc;
 	chip->catch_up_soc = new_soc;

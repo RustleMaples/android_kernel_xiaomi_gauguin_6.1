@@ -332,6 +332,8 @@ struct sde_encoder_irq {
  * @irq:			IRQ tracking structures
  * @has_intf_te:		Interface TE configuration support
  * @cont_splash_enabled:	Variable to store continuous splash settings.
+ * @splash_fetch_hold:		Keep programmable fetch off until the first full
+ *				enable after the splash handoff.
  * @in_clone_mode		Indicates if encoder is in clone mode ref@CWB
  * @vfp_cached:			cached vertical front porch to be used for
  *				programming ROT and MDP fetch start
@@ -385,6 +387,7 @@ struct sde_encoder_phys {
 	struct sde_encoder_irq irq[INTR_IDX_MAX];
 	bool has_intf_te;
 	bool cont_splash_enabled;
+	bool splash_fetch_hold;
 	bool in_clone_mode;
 	int vfp_cached;
 	u32 pf_time_in_us;
