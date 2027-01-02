@@ -7,6 +7,7 @@
 #include <linux/bitops.h>
 #include <linux/jiffies.h>
 #include <linux/sched.h>
+#include <linux/string.h>
 
 #define METIS_VIP_PERSIST_BIT	0
 #define METIS_VIP_STATIC_BIT	1
@@ -60,8 +61,17 @@ static inline int mi_metis_task_level(struct task_struct *p)
 		return 0;
 
 	flags = READ_ONCE(p->metis_vip_flags);
-	if (likely(!flags))
+	if (likely(!flags)) {
+		/* Auto-UX VIP for ColorOS/Android critical render & UI threads */
+		if (p->mm) {
+			const char *c = p->comm;
+			if ((c[0] == 'R' && (!strcmp(c, "RenderThread") || !strcmp(c, "RenderEngine"))) ||
+			    (c[0] == 's' && !strcmp(c, "surfaceflinger")) ||
+			    (c[0] == 'a' && (!strcmp(c, "android.anim") || !strcmp(c, "android.ui"))))
+				return 1;
+		}
 		return 0;
+	}
 
 	if (flags & BIT(METIS_VIP_LIT_BIT))
 		return 0;
